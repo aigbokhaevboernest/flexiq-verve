@@ -3,7 +3,7 @@ import { Card } from "@/components/ui/card";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { ShieldCheck, ExternalLink, CheckCircle2, Lock, Clock, ArrowLeft, BadgeCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -67,12 +67,36 @@ const Verify = () => {
   const inReview = status === "pending" || status === "submitted";
   const verified = status === "approved" || status === "verified";
 
+  // While under review, quietly re-check so the admin's decision shows up without a manual refresh
+  useEffect(() => {
+    if (!inReview) return;
+    const t = setInterval(() => qc.invalidateQueries({ queryKey }), 15000);
+    return () => clearInterval(t);
+  }, [inReview, qc, user?.id]);
+
   const confirmVerified = async () => {
     if (!user || submitting || inReview || verified) return;
     setSubmitting(true);
-    const { error } = await (supabase as any)
+    const now = new Date().toISOString();
+
+    // Reuse the user's existing ID.me row (rejected, or reset by the admin) instead of adding duplicates
+    const { data: existing } = await (supabase as any)
       .from("id_verifications")
-      .insert({ user_id: user.id, provider: "idme", status: "pending" });
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("provider", "idme")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const { error } = existing
+      ? await (supabase as any)
+          .from("id_verifications")
+          .update({ status: "pending", submitted_at: now, reviewed_at: null, rejection_reason: null })
+          .eq("id", existing.id)
+      : await (supabase as any)
+          .from("id_verifications")
+          .insert({ user_id: user.id, provider: "idme", status: "pending", submitted_at: now });
     setSubmitting(false);
 
     if (error && error.code !== "23505") {
