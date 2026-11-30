@@ -1,14 +1,14 @@
 // Save as src/components/DepositFlow.tsx
 // One deposit UI for both /dashboard/wallets/:currency/deposit and /dashboard/receive.
 // The parent page owns the database insert, emails and navigation (onSubmit).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Bitcoin, ChevronRight, Copy, Landmark, Mail, MessageCircle, Upload, Wallet } from "lucide-react";
+import { ArrowLeft, Bitcoin, ChevronRight, Copy, Landmark, Mail, MessageCircle, Upload, User, Wallet } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useAppSettings } from "@/hooks/useAppSettings";
 import { useToast } from "@/hooks/use-toast";
@@ -17,15 +17,11 @@ import { supabase } from "@/integrations/supabase/client";
 
 const SUPPORT_EMAIL = "support@flexiqverve.com";
 
-// ─── Bank details shown on "Pay by bank" (edit these) ───────────────────────
-const BANK_DETAILS = [
-  { label: "Account Name", value: "Flexiq Verve Ltd" },
-  { label: "Account Number", value: "1234567890" },
-  { label: "Recipient Email", value: "support@flexiqverve.com" },
-];
-
 type Method = "crypto" | "bank";
-type Step = "choose" | "crypto_method" | "crypto_pay" | "bank";
+// What the user picked on the first screen. "flexiq" only shows the user's own
+// Flexiq account details to copy; it is not a payment method and submits nothing.
+type Choice = Method | "flexiq";
+type Step = "choose" | "crypto_method" | "crypto_pay" | "bank" | "flexiq";
 type Asset = "BTC" | "ETH" | "USDT";
 
 export type DepositSubmit = {
@@ -102,11 +98,32 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
   const { user } = useAuth();
 
   const [step, setStep] = useState<Step>("choose");
-  const [method, setMethod] = useState<Method>("crypto");
+  const [method, setMethod] = useState<Choice>("crypto");
+  // The signed-in user's own Flexiq account (nothing hard coded)
+  const [account, setAccount] = useState<{ name: string; number: string; email: string } | null>(null);
   const [amount, setAmount] = useState("");
   const [crypto, setCrypto] = useState<Asset>("BTC");
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    (async () => {
+      // Adjust the table/column names below if your profile schema differs.
+      const { data } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
+      const p = (data ?? {}) as any;
+      if (!active) return;
+      setAccount({
+        name: p.full_name || [p.first_name, p.last_name].filter(Boolean).join(" ") || "—",
+        number: p.account_number || "—",
+        email: p.email || user.email || "—",
+      });
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   if (isLoading)
     return (
@@ -146,6 +163,10 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
   };
 
   const handleContinue = () => {
+    if (method === "flexiq") {
+      setStep("flexiq");
+      return;
+    }
     if (!amount || Number(amount) <= 0) {
       return toast({ title: "Enter an amount", variant: "destructive" });
     }
@@ -186,7 +207,20 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
     if (err) toast({ title: "Failed to submit", description: err, variant: "destructive" });
   };
 
-  const methodCard = (m: Method, label: string, sub: string, Icon: any) => (
+  // Pay-by-bank details come from app settings (set by admin), not hard coded.
+  const bankDetails = [
+    { label: "Account Name", value: (settings as any)?.bank_account_name || "—" },
+    { label: "Account Number", value: (settings as any)?.bank_account_number || "—" },
+    { label: "Recipient Email", value: (settings as any)?.bank_email || SUPPORT_EMAIL },
+  ];
+
+  const flexiqDetails = [
+    { label: "Account Name", value: account?.name ?? "…" },
+    { label: "Account Number", value: account?.number ?? "…" },
+    { label: "Email", value: account?.email ?? "…" },
+  ];
+
+  const methodCard = (m: Choice, label: string, sub: string, Icon: any) => (
     <button
       type="button"
       onClick={() => setMethod(m)}
@@ -254,26 +288,29 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
       <h1 className="font-display text-2xl font-bold">{title}</h1>
 
       {/* ---------- STEP 1: choose method + amount ---------- */}
-      {(step === "choose" || step === "bank") && (
+      {(step === "choose" || step === "bank" || step === "flexiq") && (
         <div key="choose" className="w-full min-w-0 animate-in fade-in slide-in-from-bottom-2 space-y-4 duration-300">
           {methodCard("crypto", "Crypto", "BTC, ETH, USDT", Bitcoin)}
-          {methodCard("bank", "Bank transfer", "Make a bank transfer", Landmark)}
+          {methodCard("bank", "Pay by bank transfer", "Send money from your bank", Landmark)}
+          {methodCard("flexiq", "Flexiq bank transfer", "Copy your Flexiq account details", User)}
 
-          <div className="w-full min-w-0">
-            <Input
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              value={amount}
-              onChange={(e) => onAmountChange(e.target.value)}
-              placeholder="Amount"
-              aria-label="Amount"
-              className="h-14 w-full min-w-0 rounded-2xl bg-card px-4 text-base"
-            />
-          </div>
+          {method !== "flexiq" && (
+            <div className="w-full min-w-0">
+              <Input
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={amount}
+                onChange={(e) => onAmountChange(e.target.value)}
+                placeholder="Amount"
+                aria-label="Amount"
+                className="h-14 w-full min-w-0 rounded-2xl bg-card px-4 text-base"
+              />
+            </div>
+          )}
 
           <Button type="button" onClick={handleContinue} className="h-14 w-full rounded-full text-base font-semibold">
-            Continue
+            {method === "flexiq" ? "View account details" : "Continue"}
           </Button>
         </div>
       )}
@@ -392,7 +429,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
 
           {/* Bank details with individual copy buttons */}
           <div className="space-y-3 rounded-2xl border border-border/60 bg-muted/30 p-4">
-            {BANK_DETAILS.map((item) => (
+            {bankDetails.map((item) => (
               <div key={item.label} className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs text-muted-foreground">{item.label}</p>
@@ -416,7 +453,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
               variant="secondary"
               className="mt-1 h-9 w-full rounded-xl text-sm"
               onClick={() => {
-                const all = BANK_DETAILS.map((d) => `${d.label}: ${d.value}`).join("\n");
+                const all = bankDetails.map((d) => `${d.label}: ${d.value}`).join("\n");
                 copy(all, "Bank details");
               }}
             >
@@ -447,6 +484,62 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
             className="h-12 w-full rounded-2xl text-base font-semibold"
           >
             {submitting ? "Submitting…" : "I have made the transfer"}
+          </Button>
+        </DialogContent>
+      </Dialog>
+
+      {/* ---------- Flexiq account details: copy only, no payment, no amount ---------- */}
+      <Dialog
+        open={step === "flexiq"}
+        onOpenChange={(open) => {
+          if (!open) setStep("choose");
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto font-sans sm:max-w-md">
+          <DialogHeader className="items-center text-center sm:text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted">
+              <User className="h-6 w-6" />
+            </span>
+            <DialogTitle className="mt-2">Your Flexiq account</DialogTitle>
+            <DialogDescription className="text-center">
+              Use these details to receive money into your Flexiq account.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 rounded-2xl border border-border/60 bg-muted/30 p-4">
+            {flexiqDetails.map((item) => (
+              <div key={item.label} className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">{item.label}</p>
+                  <p className="truncate font-medium">{item.value}</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8 shrink-0"
+                  disabled={!account || item.value === "—"}
+                  onClick={() => copy(item.value, item.label)}
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            ))}
+
+            <Button
+              type="button"
+              variant="secondary"
+              className="mt-1 h-9 w-full rounded-xl text-sm"
+              disabled={!account}
+              onClick={() => copy(flexiqDetails.map((d) => `${d.label}: ${d.value}`).join("\n"), "Account details")}
+            >
+              <Copy className="mr-2 h-3.5 w-3.5" />
+              Copy all details
+            </Button>
+          </div>
+
+          <Button type="button" onClick={() => setStep("choose")} className="h-12 w-full rounded-2xl text-base font-semibold">
+            Done
           </Button>
         </DialogContent>
       </Dialog>
