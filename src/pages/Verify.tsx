@@ -130,7 +130,7 @@ const Verify = () => {
               </p>
               <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
                 We received your ID.me verification. Our team will review it shortly.
-                You\'ll be notified once it\'s complete.
+                You’ll be notified once it’s complete.
               </p>
             </>
           )}
@@ -142,7 +142,7 @@ const Verify = () => {
   }
 
   return (
-    <div className="relative mx-auto max-w-4xl space-y-6 pb-28">
+    <div className="relative mx-auto max-w-4xl space-y-6 pb-44 md:pb-28">
       <Button variant="ghost" size="sm" asChild>
         <Link to="/dashboard/profile">
           <ArrowLeft className="mr-2 h-4 w-4" /> Back to profile
@@ -212,8 +212,8 @@ const Verify = () => {
 
           <div className="mt-8 rounded-2xl border border-border/60 bg-muted/40 p-5">
             <p className="text-sm">
-              <span className="font-semibold">What you\'ll need:</span> a government-issued photo
-              ID (passport, driver\'s license, or national ID), a smartphone or webcam for a
+              <span className="font-semibold">What you’ll need:</span> a government-issued photo
+              ID (passport, driver’s license, or national ID), a smartphone or webcam for a
               selfie, and a few minutes of your time.
             </p>
           </div>
@@ -224,7 +224,7 @@ const Verify = () => {
               <ExternalLink className="ml-1 h-4 w-4" />
             </Button>
             <p className="text-xs text-muted-foreground">
-              You\'ll leave Flexiq Verve and continue on id.me
+              You’ll leave Flexiq Verve and continue on id.me
             </p>
           </div>
 
@@ -236,8 +236,11 @@ const Verify = () => {
         </div>
       </Card>
 
-      {/* Floating "I\'ve verified" button at the bottom of the page */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-background/95 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:static md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+      {/* Floating "I've verified" button: sits above the mobile bottom nav (nav height 64px + 18px offset) */}
+      <div
+        className="fixed inset-x-3 z-40 rounded-2xl border border-border/60 bg-background/95 p-3 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/80 md:static md:inset-auto md:rounded-none md:border-0 md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none"
+        style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 18px + 64px + 12px)" }}
+      >
         <div className="mx-auto flex max-w-4xl flex-col items-center gap-2 sm:flex-row sm:justify-center">
           <p className="text-center text-sm text-muted-foreground sm:text-left">
             Finished verifying on ID.me? Let us know so we can review it.
