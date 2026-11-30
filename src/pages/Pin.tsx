@@ -173,16 +173,37 @@ const Pin = () => {
       return;
     }
 
-    const cached = localStorage.getItem(`hasPinSetup:${user.id}`);
+    let cached: string | null = null;
+    try {
+      cached = localStorage.getItem(`hasPinSetup:${user.id}`);
+    } catch {
+      /* ignore */
+    }
     if (cached === "1") setMode("enter");
     else if (cached === "0") setMode("create");
 
     (async () => {
-      const { data } = await (supabase as any)
+      const { data, error } = await (supabase as any)
         .from("profiles")
         .select("pin,status")
         .eq("id", user.id)
-        .single();
+        .maybeSingle();
+
+      // FIX: a failed read must NEVER be treated as "no PIN yet".
+      // Previously an error left `data` undefined, so hasPin became false and the
+      // page switched to "Create PIN" (and overwrote the cache with "0").
+      if (error) {
+        console.error("Could not load profile for PIN check:", error);
+        if (!cached) {
+          toast({
+            title: "Could not load your account",
+            description: "Please check your connection and refresh the page.",
+          });
+        }
+        // Keep whatever we already know (cached mode). If nothing is cached the
+        // page stays on the loading state instead of showing the wrong form.
+        return;
+      }
 
       if (data?.status === "blocked") {
         sessionStorage.setItem("flexiq_blocked", "1");
@@ -193,7 +214,11 @@ const Pin = () => {
       }
 
       const hasPin = !!data?.pin;
-      localStorage.setItem(`hasPinSetup:${user.id}`, hasPin ? "1" : "0");
+      try {
+        localStorage.setItem(`hasPinSetup:${user.id}`, hasPin ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
       setMode(hasPin ? "enter" : "create");
     })();
   }, [user, loading, navigate]);
@@ -268,18 +293,36 @@ const Pin = () => {
     if (pinValue !== confirmValue) return failConfirm("PINs don't match");
 
     setBusy(true);
-    const { error } = await (supabase as any)
+
+    // FIX: ask Supabase to return the updated row and verify the PIN was really saved.
+    // If Row Level Security blocks the update, Supabase returns NO error but updates
+    // 0 rows, so the old code showed "PIN set" even though nothing was stored.
+    // That is why "Create PIN" appeared again on the next visit.
+    const { data: saved, error } = await (supabase as any)
       .from("profiles")
       .update({ pin: pinValue })
-      .eq("id", user!.id);
+      .eq("id", user!.id)
+      .select("id,pin")
+      .maybeSingle();
 
-    if (error) {
+    if (error || !saved?.pin) {
+      console.error("PIN was not saved:", error ?? "no row updated (check RLS policies on profiles)");
+      // Make sure we don't keep a wrong cache saying a PIN exists
+      try {
+        localStorage.setItem(`hasPinSetup:${user!.id}`, "0");
+      } catch {
+        /* ignore */
+      }
       return failConfirm("Could not save PIN. Please try again.");
     }
 
     setPinStatus("success");
     setConfirmStatus("success");
-    localStorage.setItem(`hasPinSetup:${user!.id}`, "1");
+    try {
+      localStorage.setItem(`hasPinSetup:${user!.id}`, "1");
+    } catch {
+      /* ignore */
+    }
     sessionStorage.setItem("flexiq_pin_ok", "1");
     toast({ title: "PIN set" });
 
@@ -330,9 +373,25 @@ Flexiq Verve Support Team`,
       .from("profiles")
       .select("pin,application_status")
       .eq("id", user!.id)
-      .single();
+      .maybeSingle();
 
     if (error || !data) return failPin("Could not check your PIN. Please try again.");
+
+    // FIX: if the account somehow has no PIN stored, send the user to "create"
+    // instead of showing "Incorrect PIN" forever.
+    if (!data.pin) {
+      setBusy(false);
+      submittingRef.current = false;
+      setPin("");
+      try {
+        localStorage.setItem(`hasPinSetup:${user!.id}`, "0");
+      } catch {
+        /* ignore */
+      }
+      setMode("create");
+      return;
+    }
+
     if (data.pin !== pinValue) return failPin("Incorrect PIN");
 
     setPinStatus("success");
