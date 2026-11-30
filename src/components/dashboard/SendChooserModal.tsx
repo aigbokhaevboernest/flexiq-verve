@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { ArrowRightLeft, Building2, ChevronRight, Repeat, Smartphone } from "lucide-react";
 
 const OPTIONS = [
-  { to: "/dashboard/local", label: "Local transfer", hint: "Flexiq Verve users or local banks", icon: Repeat },
+  { to: "/dashboard/local", label: "Bank transfer", hint: "Flexiq Verve users or local banks", icon: Repeat },
   { to: "/dashboard/send", label: "Digital payment", hint: "Wallets and payment apps", icon: Smartphone },
   { to: "/dashboard/send/wire", label: "Wire transfer", hint: "Bank-to-bank, international", icon: Building2 },
   { to: "/dashboard/send/fx", label: "FX transfer", hint: "Send in another currency", icon: ArrowRightLeft },
