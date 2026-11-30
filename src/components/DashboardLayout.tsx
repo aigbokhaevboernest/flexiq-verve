@@ -150,7 +150,7 @@ const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
         </Collapsible>
 
         <NavLink to="/dashboard/local" onClick={handleFrozenNav} className={linkClass}>
-          <Repeat className="h-4 w-4" /> Local Transfer
+          <Repeat className="h-4 w-4" /> Bank Transfer
         </NavLink>
         <NavLink to="/dashboard/wallets" onClick={onNavigate} className={linkClass}>
           <WalletCards className="h-4 w-4" /> Wallets
