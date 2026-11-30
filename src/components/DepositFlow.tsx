@@ -206,8 +206,8 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
   };
 
   const flexiqDetails = [
-    { label: "Account Name", value: account?.name ?? "…" },
     { label: "Account Number", value: account?.number ?? "…" },
+    { label: "Account Name", value: account?.name ?? "…" },
     { label: "Email", value: account?.email ?? "…" },
   ];
 
