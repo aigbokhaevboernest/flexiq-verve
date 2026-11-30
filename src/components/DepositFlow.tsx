@@ -8,12 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Bitcoin, ChevronRight, Copy, Landmark, MessageCircle, Upload, User, Wallet } from "lucide-react";
+import { ArrowLeft, Bitcoin, ChevronRight, Copy, Landmark, Mail, MessageCircle, Upload, User, Wallet } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useAppSettings } from "@/hooks/useAppSettings";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+
+const SUPPORT_EMAIL = "support@flexiqverve.com";
 
 type Method = "crypto" | "bank";
 // What the user picked on the first screen. "flexiq" only shows the user's own
@@ -419,6 +421,13 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
           </DialogHeader>
 
           <div className="space-y-3 text-center">
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="flex items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium hover:bg-muted"
+            >
+              <Mail className="h-4 w-4" /> {SUPPORT_EMAIL}
+            </a>
+            <p className="text-xs text-muted-foreground">or</p>
             <div className="flex items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium">
               <MessageCircle className="h-4 w-4" /> Use the Live Chat on your dashboard
             </div>
