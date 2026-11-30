@@ -8,14 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Bitcoin, ChevronRight, Copy, Landmark, Mail, MessageCircle, Upload, User, Wallet } from "lucide-react";
+import { ArrowLeft, Bitcoin, ChevronRight, Copy, Landmark, MessageCircle, Upload, User, Wallet } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useAppSettings } from "@/hooks/useAppSettings";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-
-const SUPPORT_EMAIL = "support@flexiqverve.com";
 
 type Method = "crypto" | "bank";
 // What the user picked on the first screen. "flexiq" only shows the user's own
@@ -206,13 +204,6 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
     setSubmitting(false);
     if (err) toast({ title: "Failed to submit", description: err, variant: "destructive" });
   };
-
-  // Pay-by-bank details come from app settings (set by admin), not hard coded.
-  const bankDetails = [
-    { label: "Account Name", value: (settings as any)?.bank_account_name || "—" },
-    { label: "Account Number", value: (settings as any)?.bank_account_number || "—" },
-    { label: "Recipient Email", value: (settings as any)?.bank_email || SUPPORT_EMAIL },
-  ];
 
   const flexiqDetails = [
     { label: "Account Name", value: account?.name ?? "…" },
@@ -423,53 +414,11 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
             </span>
             <DialogTitle className="mt-2">Pay by bank transfer</DialogTitle>
             <DialogDescription className="text-center">
-              Use the bank details below to fund your {fundTarget} with {amount}. After sending, upload your receipt.
+              Fund your {fundTarget} with {amount}. After sending, upload your receipt.
             </DialogDescription>
           </DialogHeader>
 
-          {/* Bank details with individual copy buttons */}
-          <div className="space-y-3 rounded-2xl border border-border/60 bg-muted/30 p-4">
-            {bankDetails.map((item) => (
-              <div key={item.label} className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs text-muted-foreground">{item.label}</p>
-                  <p className="truncate font-medium">{item.value}</p>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="h-8 w-8 shrink-0"
-                  onClick={() => copy(item.value, item.label)}
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            ))}
-
-            {/* Optional: copy everything at once */}
-            <Button
-              type="button"
-              variant="secondary"
-              className="mt-1 h-9 w-full rounded-xl text-sm"
-              onClick={() => {
-                const all = bankDetails.map((d) => `${d.label}: ${d.value}`).join("\n");
-                copy(all, "Bank details");
-              }}
-            >
-              <Copy className="mr-2 h-3.5 w-3.5" />
-              Copy all details
-            </Button>
-          </div>
-
           <div className="space-y-3 text-center">
-            <a
-              href={`mailto:${SUPPORT_EMAIL}`}
-              className="flex items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium hover:bg-muted"
-            >
-              <Mail className="h-4 w-4" /> {SUPPORT_EMAIL}
-            </a>
-            <p className="text-xs text-muted-foreground">or</p>
             <div className="flex items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium">
               <MessageCircle className="h-4 w-4" /> Use the Live Chat on your dashboard
             </div>
