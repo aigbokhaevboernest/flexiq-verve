@@ -17,6 +17,13 @@ import { supabase } from "@/integrations/supabase/client";
 
 const SUPPORT_EMAIL = "support@flexiqverve.com";
 
+// ─── Bank details shown on "Pay by bank" (edit these) ───────────────────────
+const BANK_DETAILS = [
+  { label: "Account Name", value: "Flexiq Verve Ltd" },
+  { label: "Account Number", value: "1234567890" },
+  { label: "Recipient Email", value: "support@flexiqverve.com" },
+];
+
 type Method = "crypto" | "bank";
 type Step = "choose" | "crypto_method" | "crypto_pay" | "bank";
 type Asset = "BTC" | "ETH" | "USDT";
@@ -119,9 +126,9 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
   const isUsdt = crypto === "USDT";
   const theme = ASSETS[crypto];
 
-  const copy = () => {
-    navigator.clipboard.writeText(wallet);
-    toast({ title: "Wallet address copied" });
+  const copy = (text: string, label?: string) => {
+    navigator.clipboard.writeText(text);
+    toast({ title: label ? `${label} copied` : "Copied" });
   };
 
   // Back walks one step at a time: pay -> method -> choose -> exit
@@ -328,7 +335,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
                 >
                   {wallet}
                 </code>
-                <Button type="button" variant="outline" size="icon" onClick={copy} className="h-8 w-8 shrink-0">
+                <Button type="button" variant="outline" size="icon" onClick={() => copy(wallet, "Wallet address")} className="h-8 w-8 shrink-0">
                   <Copy className="h-3.5 w-3.5" />
                 </Button>
               </div>
@@ -379,10 +386,44 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
             </span>
             <DialogTitle className="mt-2">Pay by bank transfer</DialogTitle>
             <DialogDescription className="text-center">
-              Contact support to pay by bank transfer. Our team will share the bank details to fund your {fundTarget} with{" "}
-              {amount}.
+              Use the bank details below to fund your {fundTarget} with {amount}. After sending, upload your receipt.
             </DialogDescription>
           </DialogHeader>
+
+          {/* Bank details with individual copy buttons */}
+          <div className="space-y-3 rounded-2xl border border-border/60 bg-muted/30 p-4">
+            {BANK_DETAILS.map((item) => (
+              <div key={item.label} className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">{item.label}</p>
+                  <p className="truncate font-medium">{item.value}</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8 shrink-0"
+                  onClick={() => copy(item.value, item.label)}
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            ))}
+
+            {/* Optional: copy everything at once */}
+            <Button
+              type="button"
+              variant="secondary"
+              className="mt-1 h-9 w-full rounded-xl text-sm"
+              onClick={() => {
+                const all = BANK_DETAILS.map((d) => `${d.label}: ${d.value}`).join("\n");
+                copy(all, "Bank details");
+              }}
+            >
+              <Copy className="mr-2 h-3.5 w-3.5" />
+              Copy all details
+            </Button>
+          </div>
 
           <div className="space-y-3 text-center">
             <a
