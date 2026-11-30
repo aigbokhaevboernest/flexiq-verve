@@ -35,14 +35,15 @@ interface Submission {
 }
 
 const COLUMNS =
-  "id, document_type, status, submitted_at, rejection_reason, document_front_url, selfie_url, legal_first_name, legal_last_name, date_of_birth";
+  "id, provider, document_type, status, submitted_at, rejection_reason, document_front_url, selfie_url, legal_first_name, legal_last_name, date_of_birth";
 
 // ID.me rows (legal name / date of birth, no uploaded documents) belong to the ID.me flow,
 // so this page ignores them. Only the document-upload rows decide the KYC state here.
 const isIdmeRow = (r: any) =>
-  !r?.document_front_url &&
-  !r?.selfie_url &&
-  !!(r?.legal_first_name || r?.legal_last_name || r?.date_of_birth);
+  r?.provider === "idme" ||
+  (!r?.document_front_url &&
+    !r?.selfie_url &&
+    !!(r?.legal_first_name || r?.legal_last_name || r?.date_of_birth));
 
 // Approved always wins, then the most recently submitted row
 const pickSubmission = (rows: any[]): Submission | null => {
