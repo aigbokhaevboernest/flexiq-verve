@@ -1,10 +1,17 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Mail, MessageCircle, LifeBuoy, Loader2, CheckCircle2 } from "lucide-react";
 import { MarketingPage } from "@/components/MarketingPage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { sendEmail } from "@/lib/sendEmail";
@@ -24,7 +31,7 @@ const FIELD_CLS =
 
 const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
-const TicketForm = () => {
+const TicketForm = ({ onDone }: { onDone: () => void }) => {
   const { user } = useAuth();
   const [form, setForm] = useState({
     name: "",
@@ -143,36 +150,27 @@ Flexiq Verve Support Team`,
     }
   };
 
-  const reset = () => {
-    setTicketRef("");
-    setForm((f) => ({ ...f, category: "", subject: "", message: "", website: "" }));
-    setErrors({});
-  };
-
   if (ticketRef) {
     return (
-      <div className="rounded-2xl border border-border bg-white p-8 text-center shadow-sm">
+      <div className="py-4 text-center">
         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100">
           <CheckCircle2 className="h-7 w-7 text-emerald-600" />
         </div>
         <h3 className="font-display text-xl font-bold text-foreground">Ticket submitted</h3>
         <p className="mt-2 text-sm text-muted-foreground">
-          Your reference number is <span className="font-semibold text-foreground">{ticketRef}</span>.
-          We've also sent a confirmation to your email. Our team will respond shortly.
+          Your reference number is{" "}
+          <span className="font-semibold text-foreground">{ticketRef}</span>. We've also sent a
+          confirmation to your email. Our team will respond shortly.
         </p>
-        <Button onClick={reset} variant="outline" className="mt-6 rounded-xl">
-          Submit another ticket
+        <Button onClick={onDone} className="mt-6 h-11 w-full rounded-xl">
+          Close
         </Button>
       </div>
     );
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      noValidate
-      className="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm sm:p-8"
-    >
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <Label htmlFor="tk_name">Full name</Label>
@@ -277,16 +275,14 @@ Flexiq Verve Support Team`,
 };
 
 const Contact = () => {
-  const { hash } = useLocation();
+  const { hash, pathname } = useLocation();
+  const navigate = useNavigate();
 
-  // Scroll to the ticket form when the page is opened with #ticket
-  useEffect(() => {
-    if (hash === "#ticket") {
-      setTimeout(() => {
-        document.getElementById("ticket")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 100);
-    }
-  }, [hash]);
+  // The modal is open whenever the URL ends in #ticket. The "Open a support ticket"
+  // button links to /contact#ticket, so clicking it opens the modal.
+  const open = hash === "#ticket";
+
+  const closeModal = () => navigate({ pathname, hash: "" }, { replace: true });
 
   return (
     <>
@@ -302,17 +298,18 @@ const Contact = () => {
         ]}
       />
 
-      <section id="ticket" className="relative mx-auto w-full max-w-2xl scroll-mt-24 px-4 pb-20 pt-4">
-        <div className="mb-6 text-center">
-          <h2 className="font-display text-2xl font-bold tracking-tight text-foreground">
-            Open a support ticket
-          </h2>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            Tell us what's going on and we'll get back to you by email.
-          </p>
-        </div>
-        <TicketForm />
-      </section>
+      <Dialog open={open} onOpenChange={(o) => !o && closeModal()}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl bg-white sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="font-display text-xl font-bold">Open a support ticket</DialogTitle>
+            <DialogDescription>
+              Tell us what's going on and we'll get back to you by email.
+            </DialogDescription>
+          </DialogHeader>
+          {/* key remounts the form each time the modal opens, so it always starts fresh */}
+          {open && <TicketForm key="ticket-form" onDone={closeModal} />}
+        </DialogContent>
+      </Dialog>
     </>
   );
 };
