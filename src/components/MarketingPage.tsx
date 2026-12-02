@@ -34,7 +34,7 @@ export const MarketingPage = ({ eyebrow, title, intro, sections, cta }: Props) =
             <Link to={cta?.to ?? "/signup"}>{cta?.label ?? "Open an Account"} <ArrowRight className="ml-1 h-4 w-4" /></Link>
           </Button>
           <Button asChild size="lg" variant="outline" className="border-white/30 bg-white/10 text-on-dark hover:bg-white/20 hover:text-white">
-            <Link to="/contact">Talk to us</Link>
+            <a href="mailto:support@flexiqverve.com">Talk to us</a>
           </Button>
         </div>
       </div>
