@@ -16,6 +16,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { sendEmail } from "@/lib/sendEmail";
 
+const SUPPORT_EMAIL = "support@flexiqverve.com";
+
 const CATEGORIES = [
   "Account & login",
   "PIN / security",
@@ -117,9 +119,32 @@ const TicketForm = ({ onDone }: { onDone: () => void }) => {
 
       if (error) throw error;
 
-      // Best-effort confirmation email to the customer
-      try {
-        await sendEmail({
+      // Emails are best-effort: the ticket is already saved, so a failed email
+      // must never make the submission look like it failed.
+      await Promise.allSettled([
+        // 1) Notify the support inbox with the full ticket
+        sendEmail({
+          email: SUPPORT_EMAIL,
+          first_name: "Support",
+          subject: `New support ticket ${ref}: ${form.subject.trim()}`,
+          message:
+`A new support ticket has been submitted.
+
+Ticket reference: ${ref}
+Name: ${form.name.trim()}
+Customer email: ${form.email.trim()}
+Account user ID: ${user?.id ?? "Not logged in"}
+Category: ${form.category}
+Subject: ${form.subject.trim()}
+
+Message:
+${form.message.trim()}
+
+Reply to the customer at ${form.email.trim()}.`,
+        }),
+
+        // 2) Confirmation to the customer
+        sendEmail({
           email: form.email.trim(),
           first_name: form.name.trim().split(" ")[0],
           subject: `We received your request (${ref}) — Flexiq Verve`,
@@ -130,14 +155,12 @@ Ticket reference: ${ref}
 Category: ${form.category}
 Subject: ${form.subject.trim()}
 
-Please keep this reference number if you need to follow up. You can also reach us at support@flexiqverve.com or via Live Chat in your dashboard.
+Please keep this reference number if you need to follow up. You can also reach us at ${SUPPORT_EMAIL} or via Live Chat in your dashboard.
 
 Kind Regards,
 Flexiq Verve Support Team`,
-        });
-      } catch {
-        /* the ticket is saved; the email is a bonus */
-      }
+        }),
+      ]);
 
       setTicketRef(ref);
     } catch (err: any) {
