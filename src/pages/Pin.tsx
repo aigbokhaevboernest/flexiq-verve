@@ -102,7 +102,7 @@ const PinDots = ({
   );
 };
 
-// ─── Custom numeric keypad ────────────────────────────────────────────────────
+// ─── Custom numeric keypad (standalone dark panel) ────────────────────────────
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"] as const;
 
@@ -114,47 +114,62 @@ const NumericKeypad = ({
   onDigit: (d: string) => void;
   onBackspace: () => void;
   disabled?: boolean;
-}) => (
-  <div
-    className="mx-auto grid w-full max-w-[280px] grid-cols-3 gap-2.5"
-    role="group"
-    aria-label="PIN keypad"
-  >
-    {KEYS.map((key, i) => {
-      if (key === "") {
-        return <div key={`empty-${i}`} className="h-14" aria-hidden />;
-      }
+}) => {
+  // Shared key look: dark grey, soft top highlight, clear pressed state
+  const keyBase =
+    "group flex h-[60px] touch-manipulation select-none items-center justify-center rounded-2xl " +
+    "bg-gradient-to-b from-zinc-700 to-zinc-800 text-white " +
+    "shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_0_rgba(0,0,0,0.45)] " +
+    "transition-all duration-100 ease-out " +
+    "active:translate-y-[1px] active:scale-[0.94] active:from-zinc-600 active:to-zinc-700 active:shadow-none " +
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 " +
+    "disabled:pointer-events-none disabled:opacity-40";
 
-      if (key === "back") {
-        return (
-          <button
-            key="back"
-            type="button"
-            disabled={disabled}
-            aria-label="Delete last digit"
-            onClick={() => onBackspace()}
-            className="flex h-14 items-center justify-center rounded-2xl bg-slate-200/90 text-slate-700 transition active:scale-95 active:bg-slate-300 disabled:pointer-events-none disabled:opacity-40"
-          >
-            <Delete className="h-5 w-5" strokeWidth={2} />
-          </button>
-        );
-      }
+  return (
+    <div
+      className="mx-auto w-full max-w-[320px] rounded-[28px] border border-white/10 bg-zinc-900/95 p-3.5 shadow-[0_24px_60px_-18px_rgba(0,0,0,0.85)] backdrop-blur-md"
+      role="group"
+      aria-label="PIN keypad"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div className="grid grid-cols-3 gap-2.5">
+        {KEYS.map((key, i) => {
+          if (key === "") {
+            return <div key={`empty-${i}`} className="h-[60px]" aria-hidden />;
+          }
 
-      return (
-        <button
-          key={key}
-          type="button"
-          disabled={disabled}
-          aria-label={`Digit ${key}`}
-          onClick={() => onDigit(key)}
-          className="flex h-14 items-center justify-center rounded-2xl bg-slate-200/90 text-xl font-semibold text-slate-800 transition active:scale-95 active:bg-slate-300 disabled:pointer-events-none disabled:opacity-40"
-        >
-          {key}
-        </button>
-      );
-    })}
-  </div>
-);
+          if (key === "back") {
+            return (
+              <button
+                key="back"
+                type="button"
+                disabled={disabled}
+                aria-label="Delete last digit"
+                onClick={() => onBackspace()}
+                className={`${keyBase} !from-zinc-800 !to-zinc-800 text-zinc-300 active:!from-zinc-700 active:!to-zinc-700`}
+              >
+                <Delete className="h-6 w-6" strokeWidth={1.75} />
+              </button>
+            );
+          }
+
+          return (
+            <button
+              key={key}
+              type="button"
+              disabled={disabled}
+              aria-label={`Digit ${key}`}
+              onClick={() => onDigit(key)}
+              className={`${keyBase} text-[26px] font-medium tabular-nums`}
+            >
+              {key}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -216,9 +231,7 @@ const Pin = () => {
         .eq("id", user.id)
         .maybeSingle();
 
-      // FIX: a failed read must NEVER be treated as "no PIN yet".
-      // Previously an error left `data` undefined, so hasPin became false and the
-      // page switched to "Create PIN" (and overwrote the cache with "0").
+      // A failed read must NEVER be treated as "no PIN yet".
       if (error) {
         console.error("Could not load profile for PIN check:", error);
         if (!cached) {
@@ -227,8 +240,6 @@ const Pin = () => {
             description: "Please check your connection and refresh the page.",
           });
         }
-        // Keep whatever we already know (cached mode). If nothing is cached the
-        // page stays on the loading state instead of showing the wrong form.
         return;
       }
 
@@ -329,10 +340,8 @@ const Pin = () => {
 
     setBusy(true);
 
-    // FIX: ask Supabase to return the updated row and verify the PIN was really saved.
-    // If Row Level Security blocks the update, Supabase returns NO error but updates
-    // 0 rows, so the old code showed "PIN set" even though nothing was stored.
-    // That is why "Create PIN" appeared again on the next visit.
+    // Ask Supabase to return the updated row and verify the PIN was really saved.
+    // If Row Level Security blocks the update, Supabase returns NO error but updates 0 rows.
     const { data: saved, error } = await (supabase as any)
       .from("profiles")
       .update({ pin: pinValue })
@@ -342,7 +351,6 @@ const Pin = () => {
 
     if (error || !saved?.pin) {
       console.error("PIN was not saved:", error ?? "no row updated (check RLS policies on profiles)");
-      // Make sure we don't keep a wrong cache saying a PIN exists
       try {
         localStorage.setItem(`hasPinSetup:${user!.id}`, "0");
       } catch {
@@ -414,8 +422,7 @@ const Pin = () => {
 
     if (error || !data) return failPin("Could not check your PIN. Please try again.");
 
-    // FIX: if the account somehow has no PIN stored, send the user to "create"
-    // instead of showing "Incorrect PIN" forever.
+    // If the account somehow has no PIN stored, send the user to "create"
     if (!data.pin) {
       setBusy(false);
       submittingRef.current = false;
@@ -472,7 +479,6 @@ const Pin = () => {
       if (pinError) setPinError("");
     } else {
       if (confirmPin.length === 0 && pin.length === PIN_LENGTH) {
-        // Optional: step back to first field if confirm is empty
         setActiveField("pin");
         setPin((prev) => prev.slice(0, -1));
       } else {
@@ -508,7 +514,7 @@ const Pin = () => {
           />
         </div>
 
-        {/* ── Card 1: title + PIN dots only ─────────────────────────────────── */}
+        {/* ── 1. Title + PIN dots ───────────────────────────────────────────── */}
         <div className="relative rounded-2xl border border-white/10 bg-white p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)]">
           <button
             type="button"
@@ -561,16 +567,10 @@ const Pin = () => {
           </div>
         </div>
 
-        {/* ── Card 2: keypad + unlock button (separate grey card) ───────────── */}
         {ready && (
-          <form onSubmit={handleSubmit} noValidate>
-            <div className="rounded-2xl border border-slate-200/60 bg-slate-100 p-4 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.55)] sm:p-5">
-              <NumericKeypad
-                onDigit={onDigit}
-                onBackspace={onBackspace}
-                disabled={locked}
-              />
-
+          <>
+            {/* ── 2. Unlock button: its own row, not attached to anything ───── */}
+            <form onSubmit={handleSubmit} noValidate>
               <Button
                 type="submit"
                 disabled={
@@ -580,7 +580,7 @@ const Pin = () => {
                   pin.length !== PIN_LENGTH ||
                   (mode === "create" && confirmPin.length !== PIN_LENGTH)
                 }
-                className="mt-4 h-11 w-full rounded-xl bg-primary text-base font-semibold text-primary-foreground hover:bg-primary/90"
+                className="h-12 w-full rounded-xl bg-primary text-base font-semibold text-primary-foreground shadow-[0_12px_30px_-12px_rgba(0,0,0,0.6)] hover:bg-primary/90"
               >
                 {buttonDone ? (
                   <span className="flex items-center gap-2">
@@ -595,8 +595,11 @@ const Pin = () => {
                   "Unlock"
                 )}
               </Button>
-            </div>
-          </form>
+            </form>
+
+            {/* ── 3. Keypad: standalone dark grey panel ─────────────────────── */}
+            <NumericKeypad onDigit={onDigit} onBackspace={onBackspace} disabled={locked} />
+          </>
         )}
       </div>
     </div>
