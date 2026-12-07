@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { BrandLogo } from "@/components/BrandLogo";
 import { sendEmail } from "@/lib/sendEmail";
-import { Loader2, CheckCircle2 } from "lucide-react";
+import { Loader2, CheckCircle2, Delete } from "lucide-react";
 
 // Photo lives in public/login-bg.JPG (name is case-sensitive)
 const BG_IMAGE = "/login-bg.JPG";
+const PIN_LENGTH = 4;
 
 type BoxStatus = "idle" | "error" | "success";
 
@@ -20,41 +21,25 @@ const InlineError = ({ msg }: { msg: string }) =>
     </p>
   ) : null;
 
-// ─── Segmented PIN input ──────────────────────────────────────────────────────
-// One hidden real <input> holds the value (so paste, backspace and autofill work
-// natively). The boxes are a visual layer with a pop-in animation and feedback.
+// ─── Visual PIN dots only (no <input> → no native keyboard) ───────────────────
 
-const PinInput = ({
+const PinDots = ({
   value,
-  onChange,
-  inputRef,
-  length = 4,
+  length = PIN_LENGTH,
   status = "idle",
-  disabled = false,
-  autoFocus = false,
+  active = false,
   label,
 }: {
   value: string;
-  onChange: (v: string) => void;
-  inputRef: React.RefObject<HTMLInputElement>;
   length?: number;
   status?: BoxStatus;
-  disabled?: boolean;
-  autoFocus?: boolean;
+  active?: boolean;
   label: string;
 }) => {
-  const [focused, setFocused] = useState(false);
-
-  useEffect(() => {
-    if (!autoFocus) return;
-    const t = setTimeout(() => inputRef.current?.focus(), 150);
-    return () => clearTimeout(t);
-  }, [autoFocus, inputRef]);
-
   const activeIndex = Math.min(value.length, length - 1);
 
   return (
-    <div className="relative">
+    <div className="relative" role="group" aria-label={label}>
       <style>{`
         @keyframes pin-pop {
           0%   { transform: scale(0.4); opacity: 0; }
@@ -82,7 +67,7 @@ const PinInput = ({
       <div className={`flex justify-center gap-2.5 ${status === "error" ? "pin-shake" : ""}`}>
         {Array.from({ length }).map((_, i) => {
           const filled = i < value.length;
-          const isActive = focused && i === activeIndex && status === "idle" && !disabled;
+          const isActive = active && i === activeIndex && status === "idle";
 
           const tone =
             status === "error"
@@ -99,9 +84,10 @@ const PinInput = ({
             <div
               key={i}
               className={`relative flex h-12 w-12 items-center justify-center rounded-xl border text-2xl font-semibold shadow-[0_3px_10px_-5px_rgba(15,23,42,0.25)] transition-all duration-200 ${tone}`}
+              aria-hidden
             >
               {filled && (
-                <span key={`${i}-${value[i]}`} className="pin-pop leading-none">
+                <span key={`${i}-${value.length}`} className="pin-pop leading-none">
                   •
                 </span>
               )}
@@ -112,30 +98,63 @@ const PinInput = ({
           );
         })}
       </div>
-
-      <input
-        ref={inputRef}
-        type="password"
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        pattern="[0-9]*"
-        maxLength={length}
-        value={value}
-        disabled={disabled}
-        aria-label={label}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, length))}
-        onFocus={(e) => {
-          setFocused(true);
-          const end = e.target.value.length;
-          e.target.setSelectionRange(end, end);
-        }}
-        onBlur={() => setFocused(false)}
-        className="absolute inset-0 h-full w-full cursor-text opacity-0"
-        style={{ caretColor: "transparent" }}
-      />
     </div>
   );
 };
+
+// ─── Custom numeric keypad (only input method on this page) ───────────────────
+
+const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"] as const;
+
+const NumericKeypad = ({
+  onDigit,
+  onBackspace,
+  disabled = false,
+}: {
+  onDigit: (d: string) => void;
+  onBackspace: () => void;
+  disabled?: boolean;
+}) => (
+  <div
+    className="mx-auto mt-2 grid w-full max-w-[280px] grid-cols-3 gap-3"
+    role="group"
+    aria-label="PIN keypad"
+  >
+    {KEYS.map((key, i) => {
+      if (key === "") {
+        return <div key={`empty-${i}`} className="h-14" aria-hidden />;
+      }
+
+      if (key === "back") {
+        return (
+          <button
+            key="back"
+            type="button"
+            disabled={disabled}
+            aria-label="Delete last digit"
+            onClick={() => onBackspace()}
+            className="flex h-14 items-center justify-center rounded-2xl border border-border/80 bg-muted/40 text-foreground transition active:scale-95 active:bg-muted disabled:pointer-events-none disabled:opacity-40"
+          >
+            <Delete className="h-5 w-5" strokeWidth={2} />
+          </button>
+        );
+      }
+
+      return (
+        <button
+          key={key}
+          type="button"
+          disabled={disabled}
+          aria-label={`Digit ${key}`}
+          onClick={() => onDigit(key)}
+          className="flex h-14 items-center justify-center rounded-2xl border border-border/80 bg-white text-xl font-semibold text-foreground shadow-[0_2px_8px_-4px_rgba(15,23,42,0.2)] transition active:scale-95 active:bg-muted/60 disabled:pointer-events-none disabled:opacity-40"
+        >
+          {key}
+        </button>
+      );
+    })}
+  </div>
+);
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -154,6 +173,8 @@ const Pin = () => {
   const ready = mode !== "loading";
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
+  // In create mode: which field the keypad writes to
+  const [activeField, setActiveField] = useState<"pin" | "confirm">("pin");
   const [busy, setBusy] = useState(false);
   const [pinStatus, setPinStatus] = useState<BoxStatus>("idle");
   const [confirmStatus, setConfirmStatus] = useState<BoxStatus>("idle");
@@ -162,9 +183,15 @@ const Pin = () => {
   const [pinError, setPinError] = useState("");
   const [confirmError, setConfirmError] = useState("");
 
-  const pinRef = useRef<HTMLInputElement>(null);
-  const confirmRef = useRef<HTMLInputElement>(null);
   const submittingRef = useRef(false);
+
+  // Clear sensitive state when leaving the page
+  useEffect(() => {
+    return () => {
+      setPin("");
+      setConfirmPin("");
+    };
+  }, []);
 
   useEffect(() => {
     if (loading) return;
@@ -220,23 +247,29 @@ const Pin = () => {
         /* ignore */
       }
       setMode(hasPin ? "enter" : "create");
+      setActiveField("pin");
     })();
   }, [user, loading, navigate]);
 
-  // Create mode: once the first PIN is complete, jump to the confirm boxes
+  // Create mode: once the first PIN is complete, switch keypad to confirm
   useEffect(() => {
-    if (mode === "create" && pin.length === 4 && confirmPin.length === 0) {
-      confirmRef.current?.focus();
+    if (mode === "create" && pin.length === PIN_LENGTH && confirmPin.length === 0) {
+      setActiveField("confirm");
     }
   }, [pin, mode, confirmPin.length]);
 
-  // Auto-submit when the last digit is typed
+  // Auto-submit when the last digit is entered via the keypad
   useEffect(() => {
     if (!ready || busy || submittingRef.current) return;
-    if (mode === "enter" && pin.length === 4 && pinStatus === "idle") {
+    if (mode === "enter" && pin.length === PIN_LENGTH && pinStatus === "idle") {
       void doEnter(pin);
     }
-    if (mode === "create" && pin.length === 4 && confirmPin.length === 4 && confirmStatus === "idle") {
+    if (
+      mode === "create" &&
+      pin.length === PIN_LENGTH &&
+      confirmPin.length === PIN_LENGTH &&
+      confirmStatus === "idle"
+    ) {
       void doCreate(pin, confirmPin);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -245,6 +278,8 @@ const Pin = () => {
   // The ✕ must sign the user out. If it only navigated to /login, the guards would see a
   // logged-in user without the PIN flag and send them straight back here.
   const handleCancel = async () => {
+    setPin("");
+    setConfirmPin("");
     sessionStorage.removeItem("flexiq_pin_ok");
     sessionStorage.removeItem("flexiq_blocked");
     try {
@@ -263,8 +298,8 @@ const Pin = () => {
     setTimeout(() => {
       setPin("");
       setPinStatus("idle");
+      setActiveField("pin");
       submittingRef.current = false;
-      pinRef.current?.focus();
     }, 650);
   };
 
@@ -275,8 +310,8 @@ const Pin = () => {
     setTimeout(() => {
       setConfirmPin("");
       setConfirmStatus("idle");
+      setActiveField("confirm");
       submittingRef.current = false;
-      confirmRef.current?.focus();
     }, 650);
   };
 
@@ -329,23 +364,25 @@ const Pin = () => {
     // Best-effort PIN confirmation email
     try {
       const { data: prof } = await (supabase as any)
-        .from("profiles").select("first_name,email").eq("id", user!.id).maybeSingle();
+        .from("profiles")
+        .select("first_name,email")
+        .eq("id", user!.id)
+        .maybeSingle();
       const fn = prof?.first_name || "";
       const em = prof?.email || user!.email || "";
       if (em) {
         await sendEmail({
-          email: em, first_name: fn,
+          email: em,
+          first_name: fn,
           subject: "Your Account PIN Has Been Set — Flexiq Verve",
-          message:
-`Your Flexiq Verve account PIN has been successfully created. Your account is now secured with a PIN. Do not share your PIN or login credentials with anyone for your security.
-
-If you did not set this PIN, please contact us immediately at support@flexiqverve.com.
-
-Kind Regards,
-Flexiq Verve Support Team`,
+          message: `Your Flexiq Verve account PIN has been successfully created. Your account is now secured with a PIN. Do not share your PIN or login credentials with anyone for your security.\n\nIf you did not set this PIN, please contact us immediately at support@flexiqverve.com.\n\nKind Regards,\nFlexiq Verve Support Team`,
         });
       }
     } catch {}
+
+    // Clear PIN from memory after successful save
+    setPin("");
+    setConfirmPin("");
 
     // Gate dashboard access on admin approval of the application
     const { data: appData } = await (supabase as any)
@@ -389,6 +426,7 @@ Flexiq Verve Support Team`,
         /* ignore */
       }
       setMode("create");
+      setActiveField("pin");
       return;
     }
 
@@ -396,6 +434,8 @@ Flexiq Verve Support Team`,
 
     setPinStatus("success");
     sessionStorage.setItem("flexiq_pin_ok", "1");
+    // Clear PIN from memory after successful unlock
+    setPin("");
     // Brief green confirmation before moving on
     setTimeout(() => {
       setBusy(false);
@@ -409,8 +449,38 @@ Flexiq Verve Support Team`,
     else void doEnter(pin);
   };
 
-  const locked = busy || pinStatus !== "idle";
+  const locked = busy || pinStatus === "success" || confirmStatus === "success";
   const buttonDone = pinStatus === "success";
+
+  const onDigit = (d: string) => {
+    if (locked || !ready) return;
+    if (mode === "enter" || activeField === "pin") {
+      if (pin.length >= PIN_LENGTH) return;
+      setPin((prev) => (prev + d).slice(0, PIN_LENGTH));
+      if (pinError) setPinError("");
+    } else {
+      if (confirmPin.length >= PIN_LENGTH) return;
+      setConfirmPin((prev) => (prev + d).slice(0, PIN_LENGTH));
+      if (confirmError) setConfirmError("");
+    }
+  };
+
+  const onBackspace = () => {
+    if (locked || !ready) return;
+    if (mode === "enter" || activeField === "pin") {
+      setPin((prev) => prev.slice(0, -1));
+      if (pinError) setPinError("");
+    } else {
+      if (confirmPin.length === 0 && pin.length === PIN_LENGTH) {
+        // Optional: step back to first field if confirm is empty
+        setActiveField("pin");
+        setPin((prev) => prev.slice(0, -1));
+      } else {
+        setConfirmPin((prev) => prev.slice(0, -1));
+      }
+      if (confirmError) setConfirmError("");
+    }
+  };
 
   return (
     <div className="page-enter relative flex min-h-screen items-center justify-center bg-navy px-4 py-8">
@@ -421,7 +491,10 @@ Flexiq Verve Support Team`,
       />
       <div
         className="fixed inset-0"
-        style={{ background: "linear-gradient(180deg, rgba(8,14,32,0.72) 0%, rgba(8,14,32,0.62) 50%, rgba(8,14,32,0.82) 100%)" }}
+        style={{
+          background:
+            "linear-gradient(180deg, rgba(8,14,32,0.72) 0%, rgba(8,14,32,0.62) 50%, rgba(8,14,32,0.82) 100%)",
+        }}
       />
 
       <div className="relative z-10 w-full max-w-sm animate-fade-in">
@@ -463,18 +536,11 @@ Flexiq Verve Support Team`,
               {mode === "create" && (
                 <p className="mb-2 text-center text-sm font-medium text-foreground">New PIN</p>
               )}
-              <PinInput
+              <PinDots
                 value={pin}
-                inputRef={pinRef}
                 label={mode === "create" ? "New PIN" : "PIN"}
                 status={pinStatus}
-                disabled={!ready || busy || pinStatus === "success"}
-                autoFocus={ready}
-                onChange={(v) => {
-                  if (locked) return;
-                  setPin(v);
-                  if (pinError) setPinError("");
-                }}
+                active={ready && !locked && (mode === "enter" || activeField === "pin")}
               />
               <InlineError msg={pinError} />
             </div>
@@ -482,20 +548,23 @@ Flexiq Verve Support Team`,
             {mode === "create" && (
               <div>
                 <p className="mb-2 text-center text-sm font-medium text-foreground">Confirm PIN</p>
-                <PinInput
+                <PinDots
                   value={confirmPin}
-                  inputRef={confirmRef}
                   label="Confirm PIN"
                   status={confirmStatus}
-                  disabled={busy || confirmStatus === "success"}
-                  onChange={(v) => {
-                    if (busy || confirmStatus !== "idle") return;
-                    setConfirmPin(v);
-                    if (confirmError) setConfirmError("");
-                  }}
+                  active={ready && !locked && activeField === "confirm"}
                 />
                 <InlineError msg={confirmError} />
               </div>
+            )}
+
+            {/* Custom in-app keypad — only method of PIN entry; no native keyboard */}
+            {ready && (
+              <NumericKeypad
+                onDigit={onDigit}
+                onBackspace={onBackspace}
+                disabled={locked}
+              />
             )}
 
             <Button
@@ -504,8 +573,8 @@ Flexiq Verve Support Team`,
                 busy ||
                 !ready ||
                 buttonDone ||
-                pin.length !== 4 ||
-                (mode === "create" && confirmPin.length !== 4)
+                pin.length !== PIN_LENGTH ||
+                (mode === "create" && confirmPin.length !== PIN_LENGTH)
               }
               className="h-11 w-full rounded-xl bg-primary text-base font-semibold text-primary-foreground hover:bg-primary/90"
             >
