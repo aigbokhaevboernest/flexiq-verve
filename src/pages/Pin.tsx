@@ -87,9 +87,10 @@ const PinDots = ({
               aria-hidden
             >
               {filled && (
-                <span key={`${i}-${value.length}`} className="pin-pop leading-none">
-                  •
-                </span>
+                <span
+                  key={`${i}-${value.length}`}
+                  className="pin-pop block h-3.5 w-3.5 rounded-full bg-current"
+                />
               )}
               {isActive && !filled && (
                 <span className="pin-caret absolute h-5 w-0.5 rounded-full bg-primary" />
@@ -102,7 +103,7 @@ const PinDots = ({
   );
 };
 
-// ─── Custom numeric keypad (standalone dark panel) ────────────────────────────
+// ─── Custom numeric keypad (standalone, frosted glass, round keys) ────────────
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"] as const;
 
@@ -115,27 +116,32 @@ const NumericKeypad = ({
   onBackspace: () => void;
   disabled?: boolean;
 }) => {
-  // Shared key look: dark grey, soft top highlight, clear pressed state
+  const buzz = () => {
+    try {
+      navigator.vibrate?.(8); // light haptic on Android; ignored on iOS
+    } catch {
+      /* ignore */
+    }
+  };
+
+  // Round keys, smaller on short screens so everything fits without scrolling
+  const size = "h-16 w-16 [@media(min-height:780px)]:h-[72px] [@media(min-height:780px)]:w-[72px]";
   const keyBase =
-    "group flex h-[60px] touch-manipulation select-none items-center justify-center rounded-2xl " +
-    "bg-gradient-to-b from-zinc-700 to-zinc-800 text-white " +
-    "shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_0_rgba(0,0,0,0.45)] " +
-    "transition-all duration-100 ease-out " +
-    "active:translate-y-[1px] active:scale-[0.94] active:from-zinc-600 active:to-zinc-700 active:shadow-none " +
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 " +
+    `${size} touch-manipulation select-none rounded-full flex items-center justify-center ` +
+    "transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 " +
     "disabled:pointer-events-none disabled:opacity-40";
 
   return (
     <div
-      className="mx-auto w-full max-w-[320px] rounded-[28px] border border-white/10 bg-zinc-900/95 p-3.5 shadow-[0_24px_60px_-18px_rgba(0,0,0,0.85)] backdrop-blur-md"
+      className="mx-auto w-full rounded-[32px] border border-white/15 bg-zinc-950/55 px-4 py-5 shadow-[0_30px_70px_-20px_rgba(0,0,0,0.8)] backdrop-blur-2xl"
       role="group"
       aria-label="PIN keypad"
       onContextMenu={(e) => e.preventDefault()}
     >
-      <div className="grid grid-cols-3 gap-2.5">
+      <div className="mx-auto grid max-w-[280px] grid-cols-3 justify-items-center gap-x-4 gap-y-3 [@media(min-height:780px)]:gap-y-4">
         {KEYS.map((key, i) => {
           if (key === "") {
-            return <div key={`empty-${i}`} className="h-[60px]" aria-hidden />;
+            return <div key={`empty-${i}`} className={size} aria-hidden />;
           }
 
           if (key === "back") {
@@ -145,10 +151,13 @@ const NumericKeypad = ({
                 type="button"
                 disabled={disabled}
                 aria-label="Delete last digit"
-                onClick={() => onBackspace()}
-                className={`${keyBase} !from-zinc-800 !to-zinc-800 text-zinc-300 active:!from-zinc-700 active:!to-zinc-700`}
+                onClick={() => {
+                  buzz();
+                  onBackspace();
+                }}
+                className={`${keyBase} text-white/70 active:scale-90 active:bg-white/10 active:text-white`}
               >
-                <Delete className="h-6 w-6" strokeWidth={1.75} />
+                <Delete className="h-7 w-7" strokeWidth={1.5} />
               </button>
             );
           }
@@ -159,8 +168,11 @@ const NumericKeypad = ({
               type="button"
               disabled={disabled}
               aria-label={`Digit ${key}`}
-              onClick={() => onDigit(key)}
-              className={`${keyBase} text-[26px] font-medium tabular-nums`}
+              onClick={() => {
+                buzz();
+                onDigit(key);
+              }}
+              className={`${keyBase} border border-white/10 bg-white/[0.09] text-[30px] font-light tabular-nums text-white active:scale-90 active:border-white/30 active:bg-white/30`}
             >
               {key}
             </button>
@@ -489,7 +501,7 @@ const Pin = () => {
   };
 
   return (
-    <div className="page-enter relative flex min-h-screen items-center justify-center bg-navy px-4 py-8">
+    <div className="page-enter relative flex min-h-screen items-center justify-center bg-navy px-4 pb-24 pt-6">
       {/* Photo + dark overlay, same as the login page */}
       <div
         className="fixed inset-0 bg-cover bg-center"
@@ -503,10 +515,10 @@ const Pin = () => {
         }}
       />
 
-      <div className="relative z-10 w-full max-w-sm animate-fade-in space-y-4">
+      <div className="relative z-10 w-full max-w-sm animate-fade-in space-y-3.5">
         <div className="mb-2 flex items-center justify-center">
           <BrandLogo
-            className="h-16 w-auto object-contain sm:h-20"
+            className="h-12 w-auto object-contain sm:h-20"
             style={{
               filter:
                 "drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff)",
@@ -569,7 +581,10 @@ const Pin = () => {
 
         {ready && (
           <>
-            {/* ── 2. Unlock button: its own row, not attached to anything ───── */}
+            {/* ── 2. Keypad: standalone frosted panel ───────────────────────── */}
+            <NumericKeypad onDigit={onDigit} onBackspace={onBackspace} disabled={locked} />
+
+            {/* ── 3. Unlock button: below the keypad, on its own ────────────── */}
             <form onSubmit={handleSubmit} noValidate>
               <Button
                 type="submit"
@@ -580,7 +595,7 @@ const Pin = () => {
                   pin.length !== PIN_LENGTH ||
                   (mode === "create" && confirmPin.length !== PIN_LENGTH)
                 }
-                className="h-12 w-full rounded-xl bg-primary text-base font-semibold text-primary-foreground shadow-[0_12px_30px_-12px_rgba(0,0,0,0.6)] hover:bg-primary/90"
+                className="h-14 w-full rounded-2xl bg-primary text-base font-semibold text-primary-foreground shadow-[0_14px_34px_-12px_rgba(0,0,0,0.7)] transition-all hover:bg-primary/90 active:scale-[0.98] disabled:opacity-60"
               >
                 {buttonDone ? (
                   <span className="flex items-center gap-2">
@@ -596,9 +611,6 @@ const Pin = () => {
                 )}
               </Button>
             </form>
-
-            {/* ── 3. Keypad: standalone dark grey panel ─────────────────────── */}
-            <NumericKeypad onDigit={onDigit} onBackspace={onBackspace} disabled={locked} />
           </>
         )}
       </div>
