@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { BrandLogo } from "@/components/BrandLogo";
 import { sendEmail } from "@/lib/sendEmail";
-import { Loader2, CheckCircle2, Delete } from "lucide-react";
+import { Loader2, CheckCircle2, Check, Delete, Unlock as UnlockIcon } from "lucide-react";
 
 // Photo lives in public/login-bg.JPG (name is case-sensitive)
 const BG_IMAGE = "/login-bg.JPG";
@@ -39,12 +38,12 @@ const PinDots = ({
   const activeIndex = Math.min(value.length, length - 1);
 
   return (
-    <div className="relative" role="group" aria-label={label}>
+    <div role="group" aria-label={label}>
       <style>{`
         @keyframes pin-pop {
-          0%   { transform: scale(0.4); opacity: 0; }
-          60%  { transform: scale(1.2); opacity: 1; }
-          100% { transform: scale(1); opacity: 1; }
+          0%   { transform: scale(0.5); }
+          60%  { transform: scale(1.35); }
+          100% { transform: scale(1.1); }
         }
         @keyframes pin-shake {
           10%, 90% { transform: translateX(-2px); }
@@ -52,50 +51,42 @@ const PinDots = ({
           30%, 50%, 70% { transform: translateX(-6px); }
           40%, 60% { transform: translateX(6px); }
         }
-        @keyframes pin-caret {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0; }
+        @keyframes pin-breathe {
+          0%, 100% { box-shadow: 0 0 0 0 hsl(var(--primary) / 0.35); }
+          50% { box-shadow: 0 0 0 7px hsl(var(--primary) / 0); }
         }
-        .pin-pop { animation: pin-pop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+        .pin-pop { animation: pin-pop 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
         .pin-shake { animation: pin-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
-        .pin-caret { animation: pin-caret 1s steps(1) infinite; }
+        .pin-breathe { animation: pin-breathe 1.4s ease-in-out infinite; }
         @media (prefers-reduced-motion: reduce) {
-          .pin-pop, .pin-shake, .pin-caret { animation: none; }
+          .pin-pop, .pin-shake, .pin-breathe { animation: none; }
         }
       `}</style>
 
-      <div className={`flex justify-center gap-2.5 ${status === "error" ? "pin-shake" : ""}`}>
+      <div className={`flex justify-center gap-5 py-1 ${status === "error" ? "pin-shake" : ""}`}>
         {Array.from({ length }).map((_, i) => {
           const filled = i < value.length;
-          const isActive = active && i === activeIndex && status === "idle";
+          const isActive = active && !filled && i === activeIndex && status === "idle";
 
           const tone =
             status === "error"
-              ? "border-red-400 bg-red-50 text-red-600"
+              ? "border-red-500 bg-red-500"
               : status === "success"
-              ? "border-emerald-400 bg-emerald-50 text-emerald-600"
-              : isActive
-              ? "-translate-y-0.5 border-primary bg-white text-foreground ring-4 ring-primary/20"
+              ? "border-emerald-500 bg-emerald-500"
               : filled
-              ? "border-primary/40 bg-white text-foreground"
-              : "border-border bg-white text-foreground";
+              ? "border-primary bg-primary"
+              : isActive
+              ? "pin-breathe border-primary bg-transparent"
+              : "border-slate-300 bg-transparent";
 
           return (
-            <div
-              key={i}
-              className={`relative flex h-12 w-12 items-center justify-center rounded-xl border text-2xl font-semibold shadow-[0_3px_10px_-5px_rgba(15,23,42,0.25)] transition-all duration-200 ${tone}`}
+            <span
+              key={filled ? `${i}-${value.length}` : i}
               aria-hidden
-            >
-              {filled && (
-                <span
-                  key={`${i}-${value.length}`}
-                  className="pin-pop block h-3.5 w-3.5 rounded-full bg-current"
-                />
-              )}
-              {isActive && !filled && (
-                <span className="pin-caret absolute h-5 w-0.5 rounded-full bg-primary" />
-              )}
-            </div>
+              className={`block h-4 w-4 rounded-full border-2 transition-colors duration-150 ${
+                filled ? "pin-pop" : ""
+              } ${tone}`}
+            />
           );
         })}
       </div>
@@ -103,19 +94,33 @@ const PinDots = ({
   );
 };
 
-// ─── Custom numeric keypad (standalone, frosted glass, round keys) ────────────
+// ─── Custom numeric keypad: joined glass tiles, Unlock lives in the empty slot ─
 
-const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"] as const;
+const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
 
 const NumericKeypad = ({
   onDigit,
   onBackspace,
+  onClear,
+  onSubmit,
+  canSubmit,
+  busy,
+  done,
+  mode,
   disabled = false,
 }: {
   onDigit: (d: string) => void;
   onBackspace: () => void;
+  onClear: () => void;
+  onSubmit: () => void;
+  canSubmit: boolean;
+  busy: boolean;
+  done: boolean;
+  mode: "create" | "enter";
   disabled?: boolean;
 }) => {
+  const holdRef = useRef<number | null>(null);
+
   const buzz = () => {
     try {
       navigator.vibrate?.(8); // light haptic on Android; ignored on iOS
@@ -124,60 +129,117 @@ const NumericKeypad = ({
     }
   };
 
-  // Round keys, smaller on short screens so everything fits without scrolling
-  const size = "h-16 w-16 [@media(min-height:780px)]:h-[72px] [@media(min-height:780px)]:w-[72px]";
-  const keyBase =
-    `${size} touch-manipulation select-none rounded-full flex items-center justify-center ` +
-    "transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 " +
-    "disabled:pointer-events-none disabled:opacity-40";
+  // Fire on pointer-down so every tap registers instantly (no 300ms click delay,
+  // no lost taps when typing fast). Keyboard activation still works through click.
+  const tap = (fn: () => void) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      e.preventDefault();
+      buzz();
+      fn();
+    },
+    onClick: (e: React.MouseEvent) => {
+      if (e.detail === 0) fn();
+    },
+  });
+
+  const stopHold = () => {
+    if (holdRef.current) window.clearTimeout(holdRef.current);
+    holdRef.current = null;
+  };
+
+  const tile =
+    "relative flex h-[68px] [@media(min-height:780px)]:h-[76px] touch-manipulation select-none items-center justify-center " +
+    "transition-colors duration-100 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60 " +
+    "disabled:pointer-events-none";
+  const plain = "bg-zinc-900/80 text-white active:bg-white/20 disabled:text-white/30";
 
   return (
     <div
-      className="mx-auto w-full rounded-[32px] border border-white/15 bg-zinc-950/55 px-4 py-5 shadow-[0_30px_70px_-20px_rgba(0,0,0,0.8)] backdrop-blur-2xl"
+      className="overflow-hidden rounded-3xl border border-white/15 bg-white/10 shadow-[0_30px_70px_-20px_rgba(0,0,0,0.85)] backdrop-blur-2xl"
       role="group"
       aria-label="PIN keypad"
       onContextMenu={(e) => e.preventDefault()}
     >
-      <div className="mx-auto grid max-w-[280px] grid-cols-3 justify-items-center gap-x-4 gap-y-3 [@media(min-height:780px)]:gap-y-4">
-        {KEYS.map((key, i) => {
-          if (key === "") {
-            return <div key={`empty-${i}`} className={size} aria-hidden />;
-          }
+      {/* 1px gaps show the lighter container behind as hairline dividers */}
+      <div className="grid grid-cols-3 gap-px">
+        {DIGITS.map((d) => (
+          <button
+            key={d}
+            type="button"
+            disabled={disabled}
+            aria-label={`Digit ${d}`}
+            {...tap(() => onDigit(d))}
+            className={`${tile} ${plain} text-[28px] font-light tabular-nums`}
+          >
+            {d}
+          </button>
+        ))}
 
-          if (key === "back") {
-            return (
-              <button
-                key="back"
-                type="button"
-                disabled={disabled}
-                aria-label="Delete last digit"
-                onClick={() => {
-                  buzz();
-                  onBackspace();
-                }}
-                className={`${keyBase} text-white/70 active:scale-90 active:bg-white/10 active:text-white`}
-              >
-                <Delete className="h-7 w-7" strokeWidth={1.5} />
-              </button>
-            );
-          }
+        {/* Bottom-left: the action key */}
+        <button
+          type="button"
+          disabled={!canSubmit}
+          aria-label={mode === "create" ? "Set PIN" : "Unlock"}
+          {...tap(onSubmit)}
+          className={`${tile} flex-col gap-1 ${
+            done
+              ? "bg-emerald-500 text-white"
+              : canSubmit
+              ? "bg-primary text-primary-foreground active:brightness-90"
+              : "bg-zinc-900/80 text-white/30"
+          }`}
+        >
+          {done ? (
+            <CheckCircle2 className="h-6 w-6" />
+          ) : busy ? (
+            <Loader2 className="h-6 w-6 animate-spin" />
+          ) : mode === "create" ? (
+            <Check className="h-6 w-6" strokeWidth={2.25} />
+          ) : (
+            <UnlockIcon className="h-6 w-6" strokeWidth={2} />
+          )}
+          <span className="text-[11px] font-semibold leading-none tracking-wide">
+            {done ? (mode === "create" ? "Done" : "Unlocked") : mode === "create" ? "Set PIN" : "Unlock"}
+          </span>
+        </button>
 
-          return (
-            <button
-              key={key}
-              type="button"
-              disabled={disabled}
-              aria-label={`Digit ${key}`}
-              onClick={() => {
-                buzz();
-                onDigit(key);
-              }}
-              className={`${keyBase} border border-white/10 bg-white/[0.09] text-[30px] font-light tabular-nums text-white active:scale-90 active:border-white/30 active:bg-white/30`}
-            >
-              {key}
-            </button>
-          );
-        })}
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label="Digit 0"
+          {...tap(() => onDigit("0"))}
+          className={`${tile} ${plain} text-[28px] font-light tabular-nums`}
+        >
+          0
+        </button>
+
+        {/* Tap = delete one, hold = clear the field */}
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label="Delete last digit"
+          onPointerDown={(e) => {
+            if (e.pointerType === "mouse" && e.button !== 0) return;
+            e.preventDefault();
+            buzz();
+            onBackspace();
+            stopHold();
+            holdRef.current = window.setTimeout(() => {
+              buzz();
+              onClear();
+            }, 500);
+          }}
+          onPointerUp={stopHold}
+          onPointerLeave={stopHold}
+          onPointerCancel={stopHold}
+          onClick={(e) => {
+            if (e.detail === 0) onBackspace();
+          }}
+          className={`${tile} ${plain} text-white/80`}
+        >
+          <Delete className="h-7 w-7" strokeWidth={1.5} />
+        </button>
       </div>
     </div>
   );
@@ -462,8 +524,8 @@ const Pin = () => {
     }, 350);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (mode === "create") void doCreate(pin, confirmPin);
     else void doEnter(pin);
   };
@@ -500,6 +562,38 @@ const Pin = () => {
     }
   };
 
+  const onClear = () => {
+    if (locked || !ready) return;
+    if (mode === "enter" || activeField === "pin") {
+      setPin("");
+      setPinError("");
+    } else {
+      setConfirmPin("");
+      setConfirmError("");
+    }
+  };
+
+  const canSubmit =
+    ready &&
+    !busy &&
+    !buttonDone &&
+    pin.length === PIN_LENGTH &&
+    (mode !== "create" || confirmPin.length === PIN_LENGTH);
+
+  // Physical keyboard support (desktop). Does not touch any input, so no phone keyboard.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (/^\d$/.test(e.key)) onDigit(e.key);
+      else if (e.key === "Backspace") onBackspace();
+      else if (e.key === "Enter" && !e.repeat && !(e.target instanceof HTMLButtonElement) && canSubmit) {
+        handleSubmit();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   return (
     <div className="page-enter relative flex min-h-screen items-center justify-center bg-navy px-4 pb-24 pt-6">
       {/* Photo + dark overlay, same as the login page */}
@@ -527,7 +621,7 @@ const Pin = () => {
         </div>
 
         {/* ── 1. Title + PIN dots ───────────────────────────────────────────── */}
-        <div className="relative rounded-2xl border border-white/10 bg-white p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)]">
+        <div className="relative rounded-3xl border border-white/10 bg-white px-6 pb-5 pt-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)]">
           <button
             type="button"
             aria-label="Close"
@@ -537,7 +631,7 @@ const Pin = () => {
             ✕
           </button>
 
-          <div className="mb-5 text-center">
+          <div className="mb-4 text-center">
             <h1 className="font-display text-xl font-bold tracking-tight text-foreground">
               {!ready ? "\u00A0" : mode === "create" ? "Create your PIN" : "Enter your PIN"}
             </h1>
@@ -580,38 +674,17 @@ const Pin = () => {
         </div>
 
         {ready && (
-          <>
-            {/* ── 2. Keypad: standalone frosted panel ───────────────────────── */}
-            <NumericKeypad onDigit={onDigit} onBackspace={onBackspace} disabled={locked} />
-
-            {/* ── 3. Unlock button: below the keypad, on its own ────────────── */}
-            <form onSubmit={handleSubmit} noValidate>
-              <Button
-                type="submit"
-                disabled={
-                  busy ||
-                  !ready ||
-                  buttonDone ||
-                  pin.length !== PIN_LENGTH ||
-                  (mode === "create" && confirmPin.length !== PIN_LENGTH)
-                }
-                className="h-14 w-full rounded-2xl bg-primary text-base font-semibold text-primary-foreground shadow-[0_14px_34px_-12px_rgba(0,0,0,0.7)] transition-all hover:bg-primary/90 active:scale-[0.98] disabled:opacity-60"
-              >
-                {buttonDone ? (
-                  <span className="flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4" />{" "}
-                    {mode === "create" ? "PIN set" : "Unlocked"}
-                  </span>
-                ) : busy ? (
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                ) : mode === "create" ? (
-                  "Set PIN"
-                ) : (
-                  "Unlock"
-                )}
-              </Button>
-            </form>
-          </>
+          <NumericKeypad
+            onDigit={onDigit}
+            onBackspace={onBackspace}
+            onClear={onClear}
+            onSubmit={() => handleSubmit()}
+            canSubmit={canSubmit}
+            busy={busy && !buttonDone}
+            done={buttonDone}
+            mode={mode === "create" ? "create" : "enter"}
+            disabled={locked}
+          />
         )}
       </div>
     </div>
