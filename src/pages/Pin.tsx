@@ -102,7 +102,7 @@ const PinDots = ({
   );
 };
 
-// ─── Custom numeric keypad (only input method on this page) ───────────────────
+// ─── Custom numeric keypad — separate grey panel, not merged with PIN dots ────
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"] as const;
 
@@ -116,43 +116,45 @@ const NumericKeypad = ({
   disabled?: boolean;
 }) => (
   <div
-    className="mx-auto mt-2 grid w-full max-w-[280px] grid-cols-3 gap-3"
+    className="mt-5 rounded-2xl border border-slate-200/80 bg-slate-100 p-3 sm:p-4"
     role="group"
     aria-label="PIN keypad"
   >
-    {KEYS.map((key, i) => {
-      if (key === "") {
-        return <div key={`empty-${i}`} className="h-14" aria-hidden />;
-      }
+    <div className="mx-auto grid w-full max-w-[280px] grid-cols-3 gap-2.5">
+      {KEYS.map((key, i) => {
+        if (key === "") {
+          return <div key={`empty-${i}`} className="h-14" aria-hidden />;
+        }
 
-      if (key === "back") {
+        if (key === "back") {
+          return (
+            <button
+              key="back"
+              type="button"
+              disabled={disabled}
+              aria-label="Delete last digit"
+              onClick={() => onBackspace()}
+              className="flex h-14 items-center justify-center rounded-2xl bg-slate-200/90 text-slate-700 transition active:scale-95 active:bg-slate-300 disabled:pointer-events-none disabled:opacity-40"
+            >
+              <Delete className="h-5 w-5" strokeWidth={2} />
+            </button>
+          );
+        }
+
         return (
           <button
-            key="back"
+            key={key}
             type="button"
             disabled={disabled}
-            aria-label="Delete last digit"
-            onClick={() => onBackspace()}
-            className="flex h-14 items-center justify-center rounded-2xl border border-border/80 bg-muted/40 text-foreground transition active:scale-95 active:bg-muted disabled:pointer-events-none disabled:opacity-40"
+            aria-label={`Digit ${key}`}
+            onClick={() => onDigit(key)}
+            className="flex h-14 items-center justify-center rounded-2xl bg-slate-200/90 text-xl font-semibold text-slate-800 transition active:scale-95 active:bg-slate-300 disabled:pointer-events-none disabled:opacity-40"
           >
-            <Delete className="h-5 w-5" strokeWidth={2} />
+            {key}
           </button>
         );
-      }
-
-      return (
-        <button
-          key={key}
-          type="button"
-          disabled={disabled}
-          aria-label={`Digit ${key}`}
-          onClick={() => onDigit(key)}
-          className="flex h-14 items-center justify-center rounded-2xl border border-border/80 bg-white text-xl font-semibold text-foreground shadow-[0_2px_8px_-4px_rgba(15,23,42,0.2)] transition active:scale-95 active:bg-muted/60 disabled:pointer-events-none disabled:opacity-40"
-        >
-          {key}
-        </button>
-      );
-    })}
+      })}
+    </div>
   </div>
 );
 
@@ -532,6 +534,7 @@ const Pin = () => {
           </div>
 
           <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+            {/* PIN dots section — white card area */}
             <div>
               {mode === "create" && (
                 <p className="mb-2 text-center text-sm font-medium text-foreground">New PIN</p>
@@ -558,7 +561,7 @@ const Pin = () => {
               </div>
             )}
 
-            {/* Custom in-app keypad — only method of PIN entry; no native keyboard */}
+            {/* Keypad — separate grey block, not blended with dots */}
             {ready && (
               <NumericKeypad
                 onDigit={onDigit}
