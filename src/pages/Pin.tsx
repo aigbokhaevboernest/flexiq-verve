@@ -102,7 +102,7 @@ const PinDots = ({
   );
 };
 
-// ─── Custom numeric keypad — separate grey panel, not merged with PIN dots ────
+// ─── Custom numeric keypad ────────────────────────────────────────────────────
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"] as const;
 
@@ -116,45 +116,43 @@ const NumericKeypad = ({
   disabled?: boolean;
 }) => (
   <div
-    className="mt-5 rounded-2xl border border-slate-200/80 bg-slate-100 p-3 sm:p-4"
+    className="mx-auto grid w-full max-w-[280px] grid-cols-3 gap-2.5"
     role="group"
     aria-label="PIN keypad"
   >
-    <div className="mx-auto grid w-full max-w-[280px] grid-cols-3 gap-2.5">
-      {KEYS.map((key, i) => {
-        if (key === "") {
-          return <div key={`empty-${i}`} className="h-14" aria-hidden />;
-        }
+    {KEYS.map((key, i) => {
+      if (key === "") {
+        return <div key={`empty-${i}`} className="h-14" aria-hidden />;
+      }
 
-        if (key === "back") {
-          return (
-            <button
-              key="back"
-              type="button"
-              disabled={disabled}
-              aria-label="Delete last digit"
-              onClick={() => onBackspace()}
-              className="flex h-14 items-center justify-center rounded-2xl bg-slate-200/90 text-slate-700 transition active:scale-95 active:bg-slate-300 disabled:pointer-events-none disabled:opacity-40"
-            >
-              <Delete className="h-5 w-5" strokeWidth={2} />
-            </button>
-          );
-        }
-
+      if (key === "back") {
         return (
           <button
-            key={key}
+            key="back"
             type="button"
             disabled={disabled}
-            aria-label={`Digit ${key}`}
-            onClick={() => onDigit(key)}
-            className="flex h-14 items-center justify-center rounded-2xl bg-slate-200/90 text-xl font-semibold text-slate-800 transition active:scale-95 active:bg-slate-300 disabled:pointer-events-none disabled:opacity-40"
+            aria-label="Delete last digit"
+            onClick={() => onBackspace()}
+            className="flex h-14 items-center justify-center rounded-2xl bg-slate-200/90 text-slate-700 transition active:scale-95 active:bg-slate-300 disabled:pointer-events-none disabled:opacity-40"
           >
-            {key}
+            <Delete className="h-5 w-5" strokeWidth={2} />
           </button>
         );
-      })}
-    </div>
+      }
+
+      return (
+        <button
+          key={key}
+          type="button"
+          disabled={disabled}
+          aria-label={`Digit ${key}`}
+          onClick={() => onDigit(key)}
+          className="flex h-14 items-center justify-center rounded-2xl bg-slate-200/90 text-xl font-semibold text-slate-800 transition active:scale-95 active:bg-slate-300 disabled:pointer-events-none disabled:opacity-40"
+        >
+          {key}
+        </button>
+      );
+    })}
   </div>
 );
 
@@ -499,8 +497,8 @@ const Pin = () => {
         }}
       />
 
-      <div className="relative z-10 w-full max-w-sm animate-fade-in">
-        <div className="mb-6 flex items-center justify-center">
+      <div className="relative z-10 w-full max-w-sm animate-fade-in space-y-4">
+        <div className="mb-2 flex items-center justify-center">
           <BrandLogo
             className="h-16 w-auto object-contain sm:h-20"
             style={{
@@ -510,6 +508,7 @@ const Pin = () => {
           />
         </div>
 
+        {/* ── Card 1: title + PIN dots only ─────────────────────────────────── */}
         <div className="relative rounded-2xl border border-white/10 bg-white p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)]">
           <button
             type="button"
@@ -533,8 +532,7 @@ const Pin = () => {
             </p>
           </div>
 
-          <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-            {/* PIN dots section — white card area */}
+          <div className="space-y-4">
             <div>
               {mode === "create" && (
                 <p className="mb-2 text-center text-sm font-medium text-foreground">New PIN</p>
@@ -560,41 +558,46 @@ const Pin = () => {
                 <InlineError msg={confirmError} />
               </div>
             )}
+          </div>
+        </div>
 
-            {/* Keypad — separate grey block, not blended with dots */}
-            {ready && (
+        {/* ── Card 2: keypad + unlock button (separate grey card) ───────────── */}
+        {ready && (
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="rounded-2xl border border-slate-200/60 bg-slate-100 p-4 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.55)] sm:p-5">
               <NumericKeypad
                 onDigit={onDigit}
                 onBackspace={onBackspace}
                 disabled={locked}
               />
-            )}
 
-            <Button
-              type="submit"
-              disabled={
-                busy ||
-                !ready ||
-                buttonDone ||
-                pin.length !== PIN_LENGTH ||
-                (mode === "create" && confirmPin.length !== PIN_LENGTH)
-              }
-              className="h-11 w-full rounded-xl bg-primary text-base font-semibold text-primary-foreground hover:bg-primary/90"
-            >
-              {buttonDone ? (
-                <span className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4" /> {mode === "create" ? "PIN set" : "Unlocked"}
-                </span>
-              ) : busy ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
-              ) : mode === "create" ? (
-                "Set PIN"
-              ) : (
-                "Unlock"
-              )}
-            </Button>
+              <Button
+                type="submit"
+                disabled={
+                  busy ||
+                  !ready ||
+                  buttonDone ||
+                  pin.length !== PIN_LENGTH ||
+                  (mode === "create" && confirmPin.length !== PIN_LENGTH)
+                }
+                className="mt-4 h-11 w-full rounded-xl bg-primary text-base font-semibold text-primary-foreground hover:bg-primary/90"
+              >
+                {buttonDone ? (
+                  <span className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4" />{" "}
+                    {mode === "create" ? "PIN set" : "Unlocked"}
+                  </span>
+                ) : busy ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : mode === "create" ? (
+                  "Set PIN"
+                ) : (
+                  "Unlock"
+                )}
+              </Button>
+            </div>
           </form>
-        </div>
+        )}
       </div>
     </div>
   );
