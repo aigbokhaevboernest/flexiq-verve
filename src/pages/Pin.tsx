@@ -57,6 +57,13 @@ const formatLast = (ts: number) => {
   return `${d.toLocaleDateString([], { month: "short", day: "numeric" })}, ${t}`;
 };
 
+// Only accounts that are not yet approved wait on /pending (also after a PIN reset)
+const destinationFor = (status?: string | null) => {
+  if (status?.trim().toLowerCase() === "approved") return "/dashboard";
+  console.warn("Sent to /pending. application_status is:", status);
+  return "/pending";
+};
+
 const buzz = () => {
   try {
     navigator.vibrate?.(8); // light haptic on Android; ignored on iOS
@@ -569,6 +576,7 @@ const Pin = () => {
         if (!rErr) {
           try {
             localStorage.removeItem(`pinReset:${user.id}`);
+            localStorage.setItem(`pinWasReset:${user.id}`, "1");
             localStorage.setItem(`hasPinSetup:${user.id}`, "0");
           } catch {
             /* ignore */
@@ -802,7 +810,7 @@ const Pin = () => {
       .from("profiles")
       .update({ pin: pinValue })
       .eq("id", user!.id)
-      .select("id,pin")
+      .select("id,pin,application_status")
       .maybeSingle();
 
     if (error || !saved?.pin) {
@@ -819,6 +827,15 @@ const Pin = () => {
     setConfirmStatus("success");
     try {
       localStorage.setItem(`hasPinSetup:${user!.id}`, "1");
+    } catch {
+      /* ignore */
+    }
+    // A reset, not a first PIN? Check BEFORE markUnlocked() records this unlock
+    let isReset = false;
+    try {
+      isReset =
+        !!localStorage.getItem(`pinWasReset:${user!.id}`) || !!localStorage.getItem(`pinLast:${user!.id}`);
+      localStorage.removeItem(`pinWasReset:${user!.id}`);
     } catch {
       /* ignore */
     }
@@ -846,14 +863,9 @@ const Pin = () => {
       /* ignore */
     }
 
-    // Gate dashboard access on admin approval of the application
-    const { data: appData } = await (supabase as any)
-      .from("profiles")
-      .select("application_status")
-      .eq("id", user!.id)
-      .maybeSingle();
-
-    const dest = appData?.application_status === "approved" ? "/dashboard" : "/pending";
+    // Approval status came back with the saved PIN, so no second request can fail here
+    // First PIN follows the approval status; a reset goes straight to the dashboard
+    const dest = isReset ? "/dashboard" : destinationFor(saved.application_status);
     window.setTimeout(() => goTo(dest, true), 450);
   };
 
@@ -903,7 +915,7 @@ const Pin = () => {
 
     setPinStatus("success");
     markUnlocked();
-    const dest = data.application_status === "approved" ? "/dashboard" : "/pending";
+    const dest = destinationFor(data.application_status);
     // Brief green confirmation before moving on
     window.setTimeout(() => goTo(dest, true), 450);
   };
@@ -942,7 +954,7 @@ const Pin = () => {
     setPin("••••");
     setPinStatus("success");
     markUnlocked();
-    const dest = data.application_status === "approved" ? "/dashboard" : "/pending";
+    const dest = destinationFor(data.application_status);
     window.setTimeout(() => goTo(dest, false), 450);
   };
 
