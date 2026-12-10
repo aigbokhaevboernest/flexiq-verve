@@ -11,6 +11,7 @@ import {
   Check,
   Delete,
   Lock,
+  Fingerprint,
   Unlock as UnlockIcon,
   MessageCircleMore,
 } from "lucide-react";
@@ -18,29 +19,139 @@ import {
 // Photo lives in public/login-bg.JPG (name is case-sensitive)
 const BG_IMAGE = "/login-bg.JPG";
 const PIN_LENGTH = 4;
-// Scrambles the keypad on every unlock attempt so shoulder-surfers can't read taps by position.
-// Set to false if you'd rather keep the classic 1-2-3 layout.
-const SHUFFLE_KEYPAD = true;
+const MAX_ATTEMPTS = 5;
 const SUPPORT_EMAIL = "support@flexiqverve.com";
+const ORDERED = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 
 type BoxStatus = "idle" | "error" | "success";
 
-const ORDERED = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
-
-const shuffled = () => {
-  const a = [...ORDERED];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-};
+// ─── Small helpers ────────────────────────────────────────────────────────────
 
 const greetingForNow = () => {
   const h = new Date().getHours();
+  if (h < 5 || h >= 22) return "Good night";
   if (h < 12) return "Good morning";
   if (h < 17) return "Good afternoon";
   return "Good evening";
+};
+
+// A faint colour wash over the photo that follows the time of day
+const moodForNow = () => {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 12) return "rgba(255,170,90,0.16)"; // warm morning
+  if (h >= 12 && h < 17) return "rgba(0,0,0,0)"; // neutral midday
+  if (h >= 17 && h < 21) return "rgba(150,90,220,0.16)"; // dusk
+  return "rgba(2,6,23,0.38)"; // night
+};
+
+// 0000, 1234, 4321, 7890, 1212, 2580 and friends
+const isWeakPin = (p: string) => {
+  if (/^(\d)\1+$/.test(p)) return true;
+  if (/^(\d\d)\1$/.test(p)) return true;
+  const d = p.split("").map(Number);
+  const steps = d.slice(1).map((x, i) => (x - d[i] + 10) % 10);
+  if (steps.every((s) => s === 1) || steps.every((s) => s === 9)) return true;
+  return ["2580", "0852", "1357", "2468", "1004"].includes(p);
+};
+
+const formatLast = (ts: number) => {
+  const d = new Date(ts);
+  const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const now = new Date();
+  const y = new Date();
+  y.setDate(now.getDate() - 1);
+  if (d.toDateString() === now.toDateString()) return `Today, ${t}`;
+  if (d.toDateString() === y.toDateString()) return `Yesterday, ${t}`;
+  return `${d.toLocaleDateString([], { month: "short", day: "numeric" })}, ${t}`;
+};
+
+const buzz = () => {
+  try {
+    navigator.vibrate?.(8); // light haptic on Android; ignored on iOS
+  } catch {
+    /* ignore */
+  }
+};
+
+// Attempt counter + lockout (stored on this device)
+type Fails = { count: number; round: number; lockUntil: number };
+const failsKey = (id: string) => `pinFails:${id}`;
+const readFails = (id: string): Fails => {
+  try {
+    const r = JSON.parse(localStorage.getItem(failsKey(id)) || "");
+    return { count: +r.count || 0, round: +r.round || 0, lockUntil: +r.lockUntil || 0 };
+  } catch {
+    return { count: 0, round: 0, lockUntil: 0 };
+  }
+};
+const writeFails = (id: string, f: Fails) => {
+  try {
+    localStorage.setItem(failsKey(id), JSON.stringify(f));
+  } catch {
+    /* ignore */
+  }
+};
+
+// Face ID / fingerprint through the device's own authenticator (WebAuthn)
+const bioKey = (id: string) => `pinBio:${id}`;
+const toB64 = (buf: ArrayBuffer) =>
+  btoa(String.fromCharCode(...new Uint8Array(buf)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+const fromB64 = (s: string) => {
+  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+};
+const bioSupported = async () => {
+  try {
+    return (
+      !!window.PublicKeyCredential &&
+      !!(await (window.PublicKeyCredential as any).isUserVerifyingPlatformAuthenticatorAvailable?.())
+    );
+  } catch {
+    return false;
+  }
+};
+const bioEnroll = async (userId: string, email: string, name: string) => {
+  const cred: any = await navigator.credentials.create({
+    publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rp: { name: "Flexiq Verve", id: window.location.hostname },
+      user: {
+        id: new TextEncoder().encode(userId),
+        name: email || userId,
+        displayName: name || email || "Account holder",
+      },
+      pubKeyCredParams: [
+        { type: "public-key", alg: -7 },
+        { type: "public-key", alg: -257 },
+      ],
+      authenticatorSelection: {
+        authenticatorAttachment: "platform",
+        userVerification: "required",
+        residentKey: "discouraged",
+      },
+      timeout: 60000,
+    },
+  } as any);
+  return toB64(cred.rawId);
+};
+const bioVerify = async (credId: string) => {
+  try {
+    const res = await navigator.credentials.get({
+      publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        rpId: window.location.hostname,
+        allowCredentials: [{ type: "public-key", id: fromB64(credId), transports: ["internal"] }],
+        userVerification: "required",
+        timeout: 60000,
+      },
+    } as any);
+    return !!res;
+  } catch {
+    return false;
+  }
 };
 
 const InlineError = ({ msg }: { msg: string }) =>
@@ -50,7 +161,23 @@ const InlineError = ({ msg }: { msg: string }) =>
     </p>
   ) : null;
 
-// ─── Soft, slightly wobbly PIN boxes (no <input> → no native keyboard) ────────
+const BottomSheet = ({ children, onClose }: { children: React.ReactNode; onClose: () => void }) => (
+  <div
+    className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    onClick={onClose}
+  >
+    <div
+      className="pin-sheet w-full max-w-sm rounded-t-[28px] bg-white px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 shadow-2xl"
+      onClick={(e) => e.stopPropagation()}
+    >
+      {children}
+    </div>
+  </div>
+);
+
+// ─── PIN boxes (no <input> → no native keyboard) ──────────────────────────────
 
 const PinBoxes = ({
   value,
@@ -81,8 +208,6 @@ const PinBoxes = ({
               ? "border-emerald-400 bg-emerald-50"
               : isActive
               ? "pin-breathe border-primary bg-white"
-              : filled
-              ? "border-transparent bg-slate-100"
               : "border-transparent bg-slate-100";
 
           const dot =
@@ -108,78 +233,111 @@ const PinBoxes = ({
   );
 };
 
-// ─── Open keypad: big numerals straight on the white sheet, no tile chrome ────
+// ─── Keypad ───────────────────────────────────────────────────────────────────
 
-const NumericKeypad = ({
-  order,
-  onDigit,
-  onBackspace,
-  onClear,
-  onSubmit,
-  canSubmit,
-  busy,
-  done,
-  mode,
-  disabled = false,
+// One key: fires on pointer-down (instant), ripples from the tap point, optional hold action
+const Key = ({
+  children,
+  label,
+  onPress,
+  onHold,
+  disabled,
+  className = "",
 }: {
-  order: string[];
-  onDigit: (d: string) => void;
-  onBackspace: () => void;
-  onClear: () => void;
-  onSubmit: () => void;
-  canSubmit: boolean;
-  busy: boolean;
-  done: boolean;
-  mode: "create" | "enter";
+  children: React.ReactNode;
+  label: string;
+  onPress: () => void;
+  onHold?: () => void;
   disabled?: boolean;
+  className?: string;
 }) => {
+  const [ripples, setRipples] = useState<{ id: number; x: number; y: number }[]>([]);
+  const idRef = useRef(0);
   const holdRef = useRef<number | null>(null);
-
-  const buzz = () => {
-    try {
-      navigator.vibrate?.(8); // light haptic on Android; ignored on iOS
-    } catch {
-      /* ignore */
-    }
-  };
-
-  // Fire on pointer-down so every tap registers instantly (no click delay, no lost fast taps).
-  // Keyboard activation still works through click (detail === 0).
-  const tap = (fn: () => void) => ({
-    onPointerDown: (e: React.PointerEvent) => {
-      if (e.pointerType === "mouse" && e.button !== 0) return;
-      e.preventDefault();
-      buzz();
-      fn();
-    },
-    onClick: (e: React.MouseEvent) => {
-      if (e.detail === 0) fn();
-    },
-  });
 
   const stopHold = () => {
     if (holdRef.current) window.clearTimeout(holdRef.current);
     holdRef.current = null;
   };
 
-  const key =
-    "mx-auto flex h-[68px] w-[68px] touch-manipulation select-none items-center justify-center rounded-full " +
-    "transition-[background-color,transform] duration-100 active:scale-90 active:bg-primary/10 " +
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:pointer-events-none";
-  const numeral = "font-display text-[30px] font-medium tabular-nums text-foreground disabled:text-slate-300";
-
-  const digitKey = (d: string) => (
+  return (
     <button
-      key={d}
       type="button"
       disabled={disabled}
-      aria-label={`Digit ${d}`}
-      {...tap(() => onDigit(d))}
-      className={`${key} ${numeral}`}
+      aria-label={label}
+      onPointerDown={(e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        e.preventDefault();
+        buzz();
+        const r = e.currentTarget.getBoundingClientRect();
+        const id = ++idRef.current;
+        setRipples((p) => [...p, { id, x: e.clientX - r.left, y: e.clientY - r.top }]);
+        window.setTimeout(() => setRipples((p) => p.filter((x) => x.id !== id)), 520);
+        onPress();
+        if (onHold) {
+          stopHold();
+          holdRef.current = window.setTimeout(() => {
+            buzz();
+            onHold();
+          }, 500);
+        }
+      }}
+      onPointerUp={stopHold}
+      onPointerLeave={stopHold}
+      onPointerCancel={stopHold}
+      onClick={(e) => {
+        if (e.detail === 0) onPress();
+      }}
+      className={`relative mx-auto flex h-[68px] w-[68px] touch-manipulation select-none items-center justify-center overflow-hidden rounded-full transition-transform duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:pointer-events-none ${className}`}
     >
-      {d}
+      {ripples.map((r) => (
+        <span
+          key={r.id}
+          aria-hidden
+          className="pin-ripple pointer-events-none absolute h-20 w-20 rounded-full bg-primary/25"
+          style={{ left: r.x - 40, top: r.y - 40 }}
+        />
+      ))}
+      <span className="relative flex items-center justify-center">{children}</span>
     </button>
   );
+};
+
+const numeral = "font-display text-[30px] font-medium tabular-nums text-foreground disabled:text-slate-300";
+
+const NumericKeypad = ({
+  onDigit,
+  onBackspace,
+  onClear,
+  onSubmit,
+  onBio,
+  bioReady,
+  canSubmit,
+  busy,
+  done,
+  mode,
+  disabled = false,
+}: {
+  onDigit: (d: string) => void;
+  onBackspace: () => void;
+  onClear: () => void;
+  onSubmit: () => void;
+  onBio: () => void;
+  bioReady: boolean;
+  canSubmit: boolean;
+  busy: boolean;
+  done: boolean;
+  mode: "create" | "enter";
+  disabled?: boolean;
+}) => {
+  const digit = (d: string) => (
+    <Key key={d} label={`Digit ${d}`} disabled={disabled} onPress={() => onDigit(d)} className={numeral}>
+      {d}
+    </Key>
+  );
+
+  const showBio = mode === "enter" && bioReady && !canSubmit && !done && !busy;
+  const actionEnabled = !disabled && (canSubmit || showBio);
 
   return (
     <div
@@ -188,21 +346,22 @@ const NumericKeypad = ({
       aria-label="PIN keypad"
       onContextMenu={(e) => e.preventDefault()}
     >
-      {order.slice(0, 9).map(digitKey)}
+      {ORDERED.slice(0, 9).map(digit)}
 
-      {/* Bottom-left: the action key, quiet until it has something to do */}
-      <button
-        type="button"
-        disabled={!canSubmit}
-        aria-label={mode === "create" ? "Set PIN" : "Unlock"}
-        {...tap(onSubmit)}
-        className={`${key} ${
+      {/* Bottom-left: biometric, or the submit key once it has something to do */}
+      <Key
+        label={showBio ? "Unlock with biometrics" : mode === "create" ? "Set PIN" : "Unlock"}
+        disabled={!actionEnabled && !done}
+        onPress={() => (showBio ? onBio() : onSubmit())}
+        className={
           done
             ? "bg-emerald-500 text-white"
             : canSubmit
             ? "bg-primary text-primary-foreground shadow-lg shadow-primary/30"
+            : showBio
+            ? "text-primary"
             : "text-slate-300"
-        }`}
+        }
       >
         {done ? (
           <CheckCircle2 className="h-7 w-7" />
@@ -212,44 +371,33 @@ const NumericKeypad = ({
           <Check className="h-7 w-7" strokeWidth={2.5} />
         ) : canSubmit ? (
           <UnlockIcon className="h-6 w-6" strokeWidth={2.25} />
+        ) : showBio ? (
+          <Fingerprint className="h-8 w-8" strokeWidth={1.6} />
         ) : (
           <Lock className="h-6 w-6" strokeWidth={1.75} />
         )}
-      </button>
+      </Key>
 
-      {digitKey(order[9])}
+      {digit("0")}
 
       {/* Tap = delete one, hold = clear the field */}
-      <button
-        type="button"
+      <Key
+        label="Delete last digit"
         disabled={disabled}
-        aria-label="Delete last digit"
-        onPointerDown={(e) => {
-          if (e.pointerType === "mouse" && e.button !== 0) return;
-          e.preventDefault();
-          buzz();
-          onBackspace();
-          stopHold();
-          holdRef.current = window.setTimeout(() => {
-            buzz();
-            onClear();
-          }, 500);
-        }}
-        onPointerUp={stopHold}
-        onPointerLeave={stopHold}
-        onPointerCancel={stopHold}
-        onClick={(e) => {
-          if (e.detail === 0) onBackspace();
-        }}
-        className={`${key} text-slate-500`}
+        onPress={onBackspace}
+        onHold={onClear}
+        className="text-slate-500"
       >
         <Delete className="h-7 w-7" strokeWidth={1.6} />
-      </button>
+      </Key>
     </div>
   );
 };
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
+
+const RING_R = 56;
+const RING_C = 2 * Math.PI * RING_R;
 
 const Pin = () => {
   const navigate = useNavigate();
@@ -263,37 +411,49 @@ const Pin = () => {
       return "loading";
     }
   });
-  const [firstName, setFirstName] = useState<string>(() => {
+  const read = (k: string) => {
     try {
-      return user ? localStorage.getItem(`pinName:${user.id}`) || "" : "";
+      return user ? localStorage.getItem(`${k}:${user.id}`) || "" : "";
     } catch {
       return "";
     }
-  });
-  const [avatarUrl, setAvatarUrl] = useState<string>(() => {
-    try {
-      return user ? localStorage.getItem(`pinAvatar:${user.id}`) || "" : "";
-    } catch {
-      return "";
-    }
-  });
+  };
+  const [firstName, setFirstName] = useState<string>(() => read("pinName"));
+  const [avatarUrl, setAvatarUrl] = useState<string>(() => read("pinAvatar"));
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [lastUnlock, setLastUnlock] = useState<number>(() => Number(read("pinLast")) || 0);
   const ready = mode !== "loading";
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
-  // In create mode: which field the keypad writes to
+  // In create mode: which step the boxes are on
   const [activeField, setActiveField] = useState<"pin" | "confirm">("pin");
   const [busy, setBusy] = useState(false);
   const [pinStatus, setPinStatus] = useState<BoxStatus>("idle");
   const [confirmStatus, setConfirmStatus] = useState<BoxStatus>("idle");
-  const [order, setOrder] = useState<string[]>(() => (SHUFFLE_KEYPAD ? shuffled() : ORDERED));
+  const [leaving, setLeaving] = useState(false);
 
   // Inline errors (shown under the boxes instead of a toast)
   const [pinError, setPinError] = useState("");
   const [confirmError, setConfirmError] = useState("");
 
+  // Lockout
+  const [lockUntil, setLockUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+
+  // Biometrics + sheets
+  const [bioAvailable, setBioAvailable] = useState(false);
+  const [bioEnrolled, setBioEnrolled] = useState(() => !!read("pinBio"));
+  const [offer, setOffer] = useState<string | null>(null);
+  const [offerBusy, setOfferBusy] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
+
   const submittingRef = useRef(false);
   const greeting = useMemo(greetingForNow, []);
+  const mood = useMemo(moodForNow, []);
+
+  const lockedOut = lockUntil > now;
+  const secondsLeft = Math.max(0, Math.ceil((lockUntil - now) / 1000));
+  const bioReady = bioAvailable && bioEnrolled;
 
   // Clear sensitive state when leaving the page
   useEffect(() => {
@@ -302,6 +462,21 @@ const Pin = () => {
       setConfirmPin("");
     };
   }, []);
+
+  useEffect(() => {
+    void bioSupported().then(setBioAvailable);
+  }, []);
+
+  // Tick while locked so the countdown updates and the keypad frees itself
+  useEffect(() => {
+    if (lockUntil <= Date.now()) return;
+    const id = window.setInterval(() => {
+      const t = Date.now();
+      setNow(t);
+      if (t >= lockUntil) window.clearInterval(id);
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [lockUntil]);
 
   useEffect(() => {
     if (loading) return;
@@ -317,9 +492,15 @@ const Pin = () => {
       if (n) setFirstName(n);
       const a = localStorage.getItem(`pinAvatar:${user.id}`);
       if (a) setAvatarUrl(a);
+      const l = Number(localStorage.getItem(`pinLast:${user.id}`));
+      if (l) setLastUnlock(l);
+      setBioEnrolled(!!localStorage.getItem(bioKey(user.id)));
     } catch {
       /* ignore */
     }
+    const f = readFails(user.id);
+    setNow(Date.now());
+    setLockUntil(f.lockUntil);
     if (cached === "1") setMode("enter");
     else if (cached === "0") setMode("create");
 
@@ -369,6 +550,36 @@ const Pin = () => {
         /* ignore */
       }
 
+      // "Forgot PIN" flow: only honoured if the person signed in again AFTER asking for the reset
+      let resetAt = 0;
+      try {
+        resetAt = Number(localStorage.getItem(`pinReset:${user.id}`)) || 0;
+      } catch {
+        /* ignore */
+      }
+      const signedInAt = Date.parse((user as any).last_sign_in_at || "") || 0;
+      if (resetAt && signedInAt > resetAt) {
+        const { error: rErr } = await (supabase as any)
+          .from("profiles")
+          .update({ pin: null })
+          .eq("id", user.id);
+        if (!rErr) {
+          try {
+            localStorage.removeItem(`pinReset:${user.id}`);
+            localStorage.setItem(`hasPinSetup:${user.id}`, "0");
+          } catch {
+            /* ignore */
+          }
+          setPin("");
+          setConfirmPin("");
+          setMode("create");
+          setActiveField("pin");
+          toast({ title: "Choose a new PIN" });
+          return;
+        }
+        console.error("Could not reset PIN:", rErr);
+      }
+
       const hasPin = !!data?.pin;
       try {
         localStorage.setItem(`hasPinSetup:${user.id}`, hasPin ? "1" : "0");
@@ -380,18 +591,29 @@ const Pin = () => {
     })();
   }, [user, loading, navigate]);
 
-  // Create mode: once the first PIN is complete, switch keypad to confirm
+  // Create mode: step 1 complete → reject weak PINs, otherwise move to the confirm step
   useEffect(() => {
-    if (mode === "create" && activeField === "pin" && pin.length === PIN_LENGTH && confirmPin.length === 0) {
+    if (
+      mode === "create" &&
+      activeField === "pin" &&
+      pin.length === PIN_LENGTH &&
+      confirmPin.length === 0 &&
+      pinStatus === "idle"
+    ) {
+      if (isWeakPin(pin)) {
+        const t = window.setTimeout(() => failPin("That PIN is too easy to guess. Try another."), 200);
+        return () => window.clearTimeout(t);
+      }
       // Short beat so the last dot is seen before the boxes reset for step 2
       const t = window.setTimeout(() => setActiveField("confirm"), 220);
       return () => window.clearTimeout(t);
     }
-  }, [pin, mode, activeField, confirmPin.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pin, mode, activeField, confirmPin.length, pinStatus]);
 
   // Auto-submit when the last digit is entered via the keypad
   useEffect(() => {
-    if (!ready || busy || submittingRef.current) return;
+    if (!ready || busy || submittingRef.current || lockedOut) return;
     if (mode === "enter" && pin.length === PIN_LENGTH && pinStatus === "idle") {
       void doEnter(pin);
     }
@@ -405,9 +627,6 @@ const Pin = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pin, confirmPin, mode, ready]);
-
-  // Only scramble when unlocking; when creating a PIN people need a predictable layout
-  const keypadOrder = mode === "enter" ? order : ORDERED;
 
   // "Not you? Log out" must sign the user out. If it only navigated to /login, the guards would see a
   // logged-in user without the PIN flag and send them straight back here.
@@ -424,6 +643,78 @@ const Pin = () => {
     navigate("/login", { replace: true });
   };
 
+  // Forgot PIN: sign out, and the next fresh sign-in is asked to create a new PIN
+  const confirmForgot = async () => {
+    const uid = user!.id;
+    try {
+      localStorage.setItem(`pinReset:${uid}`, String(Date.now()));
+      localStorage.removeItem(bioKey(uid));
+      localStorage.removeItem(failsKey(uid));
+    } catch {
+      /* ignore */
+    }
+    await handleCancel();
+  };
+
+  // Slide the sheet away, then go
+  const leaveTo = (path: string) => {
+    setLeaving(true);
+    window.setTimeout(() => {
+      setBusy(false);
+      navigate(path, { replace: true });
+    }, 380);
+  };
+
+  const askedAboutBio = () => {
+    try {
+      return localStorage.getItem(`pinBioAsk:${user!.id}`) === "1";
+    } catch {
+      return false;
+    }
+  };
+
+  const goTo = (path: string, canOffer: boolean) => {
+    if (canOffer && bioAvailable && !bioEnrolled && !askedAboutBio()) {
+      setOffer(path);
+      return;
+    }
+    leaveTo(path);
+  };
+
+  const enableBio = async () => {
+    const uid = user!.id;
+    const path = offer!;
+    setOfferBusy(true);
+    try {
+      const id = await bioEnroll(uid, user!.email || "", firstName);
+      localStorage.setItem(bioKey(uid), id);
+      setBioEnrolled(true);
+      toast({ title: "Biometric unlock is on" });
+    } catch {
+      toast({ title: "Couldn't turn on biometric unlock", description: "You can keep using your PIN." });
+    } finally {
+      try {
+        localStorage.setItem(`pinBioAsk:${uid}`, "1");
+      } catch {
+        /* ignore */
+      }
+      setOfferBusy(false);
+      setOffer(null);
+      leaveTo(path);
+    }
+  };
+
+  const skipBio = () => {
+    const path = offer!;
+    try {
+      localStorage.setItem(`pinBioAsk:${user!.id}`, "1");
+    } catch {
+      /* ignore */
+    }
+    setOffer(null);
+    leaveTo(path);
+  };
+
   // Shake + red, then clear the boxes so the person can retype right away
   const failPin = (msg: string) => {
     setPinError(msg);
@@ -433,7 +724,6 @@ const Pin = () => {
       setPin("");
       setPinStatus("idle");
       setActiveField("pin");
-      if (SHUFFLE_KEYPAD) setOrder(shuffled());
       submittingRef.current = false;
     }, 650);
   };
@@ -464,6 +754,34 @@ const Pin = () => {
       setActiveField("pin");
       submittingRef.current = false;
     }, 650);
+  };
+
+  // Counts a wrong PIN and locks the keypad for a while after too many
+  const registerFail = () => {
+    const uid = user!.id;
+    const f = readFails(uid);
+    let { count, round, lockUntil: lu } = f;
+    count += 1;
+    if (count >= MAX_ATTEMPTS) {
+      round += 1;
+      const secs = Math.min(30 * 2 ** (round - 1), 600);
+      lu = Date.now() + secs * 1000;
+      count = 0;
+    }
+    writeFails(uid, { count, round, lockUntil: lu });
+    setNow(Date.now());
+    setLockUntil(lu);
+    return { remaining: MAX_ATTEMPTS - count, locked: lu > Date.now() };
+  };
+
+  const markUnlocked = () => {
+    sessionStorage.setItem("flexiq_pin_ok", "1");
+    try {
+      writeFails(user!.id, { count: 0, round: 0, lockUntil: 0 });
+      localStorage.setItem(`pinLast:${user!.id}`, String(Date.now()));
+    } catch {
+      /* ignore */
+    }
   };
 
   const doCreate = async (pinValue: string, confirmValue: string) => {
@@ -506,7 +824,7 @@ const Pin = () => {
     } catch {
       /* ignore */
     }
-    sessionStorage.setItem("flexiq_pin_ok", "1");
+    markUnlocked();
     toast({ title: "PIN set" });
 
     // Best-effort PIN confirmation email
@@ -528,10 +846,6 @@ const Pin = () => {
       }
     } catch {}
 
-    // Clear PIN from memory after successful save
-    setPin("");
-    setConfirmPin("");
-
     // Gate dashboard access on admin approval of the application
     const { data: appData } = await (supabase as any)
       .from("profiles")
@@ -539,12 +853,13 @@ const Pin = () => {
       .eq("id", user!.id)
       .maybeSingle();
 
-    setBusy(false);
-    navigate(appData?.application_status === "approved" ? "/dashboard" : "/pending", { replace: true });
+    const dest = appData?.application_status === "approved" ? "/dashboard" : "/pending";
+    window.setTimeout(() => goTo(dest, true), 450);
   };
 
   const doEnter = async (pinValue: string) => {
     if (submittingRef.current) return;
+    if (readFails(user!.id).lockUntil > Date.now()) return;
     submittingRef.current = true;
     setPinError("");
 
@@ -577,17 +892,58 @@ const Pin = () => {
       return;
     }
 
-    if (data.pin !== pinValue) return failPin("Incorrect PIN");
+    if (data.pin !== pinValue) {
+      const r = registerFail();
+      return failPin(
+        r.locked
+          ? "Too many attempts."
+          : `Incorrect PIN. ${r.remaining} ${r.remaining === 1 ? "attempt" : "attempts"} left.`
+      );
+    }
 
     setPinStatus("success");
-    sessionStorage.setItem("flexiq_pin_ok", "1");
-    // Clear PIN from memory after successful unlock
-    setPin("");
+    markUnlocked();
+    const dest = data.application_status === "approved" ? "/dashboard" : "/pending";
     // Brief green confirmation before moving on
-    setTimeout(() => {
+    window.setTimeout(() => goTo(dest, true), 450);
+  };
+
+  const onBio = async () => {
+    if (!bioReady || submittingRef.current || busy || lockedOut) return;
+    const credId = (() => {
+      try {
+        return localStorage.getItem(bioKey(user!.id));
+      } catch {
+        return null;
+      }
+    })();
+    if (!credId) return;
+
+    submittingRef.current = true;
+    const ok = await bioVerify(credId);
+    if (!ok) {
+      submittingRef.current = false;
+      return;
+    }
+
+    setBusy(true);
+    const { data, error } = await (supabase as any)
+      .from("profiles")
+      .select("pin,application_status")
+      .eq("id", user!.id)
+      .maybeSingle();
+    if (error || !data) {
       setBusy(false);
-      navigate(data.application_status === "approved" ? "/dashboard" : "/pending", { replace: true });
-    }, 350);
+      submittingRef.current = false;
+      toast({ title: "Could not check your account", description: "Please try again." });
+      return;
+    }
+
+    setPin("••••");
+    setPinStatus("success");
+    markUnlocked();
+    const dest = data.application_status === "approved" ? "/dashboard" : "/pending";
+    window.setTimeout(() => goTo(dest, false), 450);
   };
 
   const handleSubmit = (e?: React.FormEvent) => {
@@ -596,8 +952,8 @@ const Pin = () => {
     else void doEnter(pin);
   };
 
-  const locked = busy || pinStatus === "success" || confirmStatus === "success";
   const buttonDone = pinStatus === "success";
+  const locked = busy || buttonDone || confirmStatus === "success" || lockedOut || !!offer || leaving;
 
   const onDigit = (d: string) => {
     if (locked || !ready) return;
@@ -643,6 +999,7 @@ const Pin = () => {
     ready &&
     !busy &&
     !buttonDone &&
+    !lockedOut &&
     pin.length === PIN_LENGTH &&
     (mode !== "create" || confirmPin.length === PIN_LENGTH);
 
@@ -663,15 +1020,28 @@ const Pin = () => {
   const initial = firstName.trim().charAt(0).toUpperCase();
   const typing = pin.length > 0 || confirmPin.length > 0;
   const displayName = firstName.trim();
-
   const confirming = mode === "create" && activeField === "confirm";
   const showPhoto = !!avatarUrl && !avatarFailed;
 
   // One set of boxes for every case; in create mode it shows step 1, then step 2
   const boxValue = confirming ? confirmPin : pin;
   const boxStatus = confirming ? confirmStatus : pinStatus;
-  const boxError = confirming ? confirmError : pinError;
+  const lockMsg = `Too many attempts. Try again in ${Math.floor(secondsLeft / 60)}:${String(
+    secondsLeft % 60
+  ).padStart(2, "0")}.`;
+  const boxError = lockedOut ? lockMsg : confirming ? confirmError : pinError;
   const boxLabel = mode !== "create" ? "PIN" : confirming ? "Confirm PIN" : "New PIN";
+
+  // Ring around the avatar: fills as digits go in (across both steps when creating)
+  const ringStatus: BoxStatus = lockedOut ? "error" : boxStatus;
+  const ringFraction =
+    ringStatus === "success"
+      ? 1
+      : mode === "create"
+      ? (pin.length + confirmPin.length) / (PIN_LENGTH * 2)
+      : pin.length / PIN_LENGTH;
+  const ringColor =
+    ringStatus === "error" ? "#ef4444" : ringStatus === "success" ? "#10b981" : "hsl(var(--primary))";
 
   const title = !ready
     ? "\u00A0"
@@ -696,11 +1066,7 @@ const Pin = () => {
   return (
     <div className="page-enter relative mx-auto flex min-h-[100dvh] w-full flex-col overflow-hidden bg-navy">
       <style>{`
-        @keyframes pin-pop {
-          0%   { transform: scale(0.4); }
-          60%  { transform: scale(1.3); }
-          100% { transform: scale(1); }
-        }
+        @keyframes pin-pop { 0% { transform: scale(0.4); } 60% { transform: scale(1.3); } 100% { transform: scale(1); } }
         @keyframes pin-shake {
           10%, 90% { transform: translateX(-2px); }
           20%, 80% { transform: translateX(3px); }
@@ -708,8 +1074,8 @@ const Pin = () => {
           40%, 60% { transform: translateX(6px); }
         }
         @keyframes pin-breathe {
-          0%, 100% { box-shadow: inset 0 -4px 0 rgba(15,23,42,0.07), 0 0 0 0 hsl(var(--primary) / 0.35); }
-          50%      { box-shadow: inset 0 -4px 0 rgba(15,23,42,0.07), 0 0 0 7px hsl(var(--primary) / 0); }
+          0%, 100% { box-shadow: inset 0 -3px 0 rgba(15,23,42,0.06), 0 0 0 0 hsl(var(--primary) / 0.35); }
+          50%      { box-shadow: inset 0 -3px 0 rgba(15,23,42,0.06), 0 0 0 7px hsl(var(--primary) / 0); }
         }
         @keyframes pin-blob {
           0%, 100% { border-radius: 58% 42% 54% 46% / 50% 56% 44% 50%; }
@@ -720,27 +1086,29 @@ const Pin = () => {
           25%  { opacity: 1; }
           100% { opacity: 0; transform: translate(10px, -22px) scale(1.15); }
         }
-        @keyframes pin-step {
-          from { opacity: 0; transform: translateX(18px); }
-          to   { opacity: 1; transform: translateX(0); }
-        }
-        .pin-step { animation: pin-step 0.22s ease-out both; }
+        @keyframes pin-step { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes pin-ripple { from { transform: scale(0); opacity: 0.55; } to { transform: scale(2.2); opacity: 0; } }
+        @keyframes pin-sheet { from { transform: translateY(100%); } to { transform: translateY(0); } }
         .pin-pop { animation: pin-pop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
         .pin-shake { animation: pin-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
         .pin-breathe { animation: pin-breathe 1.4s ease-in-out infinite; }
         .pin-blob { animation: pin-blob 7s ease-in-out infinite; }
         .pin-zzz { animation: pin-zzz 2.8s ease-in-out infinite; }
+        .pin-step { animation: pin-step 0.22s ease-out both; }
+        .pin-ripple { animation: pin-ripple 0.5s ease-out both; }
+        .pin-sheet { animation: pin-sheet 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
         @media (prefers-reduced-motion: reduce) {
-          .pin-pop, .pin-shake, .pin-breathe, .pin-blob, .pin-zzz, .pin-step { animation: none; }
+          .pin-pop, .pin-shake, .pin-breathe, .pin-blob, .pin-zzz, .pin-step, .pin-ripple, .pin-sheet { animation: none; }
         }
       `}</style>
 
-      {/* ── Hero: the brand photo under a navy wash ─────────────────────────── */}
-      <div className="relative flex-1 basis-[22%] min-h-[150px]">
-        <div
-          className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: `url(${BG_IMAGE})` }}
-        />
+      {/* ── Hero: the brand photo under a navy wash, tinted by time of day ──── */}
+      <div
+        className={`relative flex-1 basis-[22%] min-h-[150px] transition-opacity duration-300 ${
+          leaving ? "opacity-70" : ""
+        }`}
+      >
+        <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${BG_IMAGE})` }} />
         <div
           className="absolute inset-0"
           style={{
@@ -748,6 +1116,7 @@ const Pin = () => {
               "linear-gradient(180deg, rgba(8,14,32,0.78) 0%, rgba(8,14,32,0.6) 55%, rgba(8,14,32,0.82) 100%)",
           }}
         />
+        <div className="absolute inset-0" style={{ background: mood }} />
 
         <div className="relative z-10 flex items-center justify-between px-5 pt-[max(1.25rem,env(safe-area-inset-top))]">
           <BrandLogo
@@ -768,7 +1137,11 @@ const Pin = () => {
       </div>
 
       {/* ── White sheet with a flowing top edge ─────────────────────────────── */}
-      <div className="relative bg-white pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      <div
+        className={`relative bg-white pb-[max(1.25rem,env(safe-area-inset-bottom))] transition-all duration-300 ease-in ${
+          leaving ? "translate-y-8 opacity-0" : ""
+        }`}
+      >
         <svg
           aria-hidden
           viewBox="0 0 390 40"
@@ -778,7 +1151,7 @@ const Pin = () => {
           <path d="M0 40V24C0 12 10 6 26 6C84 6 118 18 204 18C292 18 330 2 366 5C381 6 390 16 390 28V40Z" />
         </svg>
 
-        {/* Identity row: blob avatar + greeting */}
+        {/* Identity row: avatar with progress ring + greeting */}
         <div className="relative flex items-start gap-5 px-6">
           <div className="relative -mt-14 shrink-0">
             {/* sleepy z's: drift away the moment the person starts typing */}
@@ -793,29 +1166,58 @@ const Pin = () => {
               <span className="pin-zzz absolute left-9 -top-3 text-2xl" style={{ animationDelay: "1.8s" }}>Z</span>
             </div>
 
-            <div
-              className="pin-blob flex h-[104px] w-[104px] items-center justify-center bg-white shadow-[0_18px_40px_-14px_rgba(8,14,32,0.45)]"
-              style={{ borderRadius: "58% 42% 54% 46% / 50% 56% 44% 50%" }}
-            >
-              <div
-                className={`flex items-center justify-center overflow-hidden bg-primary/10 ${
-                  showPhoto ? "h-[92px] w-[92px]" : "h-[84px] w-[84px]"
-                }`}
-                style={{ borderRadius: "46% 54% 50% 50% / 54% 46% 54% 46%" }}
+            <div className="relative h-[104px] w-[104px]">
+              {/* progress ring */}
+              <svg
+                aria-hidden
+                viewBox="0 0 118 118"
+                className="pointer-events-none absolute -inset-[7px] h-[118px] w-[118px] -rotate-90"
               >
-                {showPhoto ? (
-                  <img
-                    src={avatarUrl}
-                    alt={displayName ? `${displayName}'s photo` : "Profile photo"}
-                    className="h-full w-full object-cover"
-                    onError={() => setAvatarFailed(true)}
-                  />
-                ) : initial ? (
-                  <span className="font-display text-4xl font-bold text-primary">{initial}</span>
-                ) : (
-                  <BrandLogo className="h-9 w-auto object-contain" />
-                )}
+                <circle cx="59" cy="59" r={RING_R} fill="none" stroke="rgba(148,163,184,0.22)" strokeWidth="3" />
+                <circle
+                  cx="59"
+                  cy="59"
+                  r={RING_R}
+                  fill="none"
+                  stroke={ringColor}
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  strokeDasharray={RING_C}
+                  strokeDashoffset={RING_C * (1 - ringFraction)}
+                  style={{ transition: "stroke-dashoffset 0.25s ease-out, stroke 0.2s" }}
+                />
+              </svg>
+
+              <div
+                className="pin-blob flex h-[104px] w-[104px] items-center justify-center bg-white shadow-[0_18px_40px_-14px_rgba(8,14,32,0.45)]"
+                style={{ borderRadius: "58% 42% 54% 46% / 50% 56% 44% 50%" }}
+              >
+                <div
+                  className={`flex items-center justify-center overflow-hidden bg-primary/10 ${
+                    showPhoto ? "h-[92px] w-[92px]" : "h-[84px] w-[84px]"
+                  }`}
+                  style={{ borderRadius: "46% 54% 50% 50% / 54% 46% 54% 46%" }}
+                >
+                  {showPhoto ? (
+                    <img
+                      src={avatarUrl}
+                      alt={displayName ? `${displayName}'s photo` : "Profile photo"}
+                      className="h-full w-full object-cover"
+                      onError={() => setAvatarFailed(true)}
+                    />
+                  ) : initial ? (
+                    <span className="font-display text-4xl font-bold text-primary">{initial}</span>
+                  ) : (
+                    <BrandLogo className="h-9 w-auto object-contain" />
+                  )}
+                </div>
               </div>
+
+              {ringStatus === "success" && (
+                <span className="pin-pop absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-white shadow-md ring-2 ring-white">
+                  <Check className="h-4 w-4" strokeWidth={3} />
+                </span>
+              )}
             </div>
           </div>
 
@@ -824,6 +1226,9 @@ const Pin = () => {
               {title}
             </h1>
             <p className="mt-2 text-sm leading-snug text-muted-foreground">{subtitle}</p>
+            {ready && mode === "enter" && lastUnlock > 0 && (
+              <p className="mt-1.5 text-xs text-muted-foreground/80">Last unlock here: {formatLast(lastUnlock)}</p>
+            )}
           </div>
         </div>
 
@@ -840,12 +1245,7 @@ const Pin = () => {
             </div>
           )}
           <div key={confirming ? "confirm" : "pin"} className={mode === "create" ? "pin-step" : ""}>
-            <PinBoxes
-              value={boxValue}
-              label={boxLabel}
-              status={boxStatus}
-              active={ready && !locked}
-            />
+            <PinBoxes value={boxValue} label={boxLabel} status={boxStatus} active={ready && !locked} />
           </div>
           <div className="min-h-[20px]">
             <InlineError msg={boxError} />
@@ -856,11 +1256,12 @@ const Pin = () => {
         <div className="mt-6 min-h-[292px]">
           {ready && (
             <NumericKeypad
-              order={keypadOrder}
               onDigit={onDigit}
               onBackspace={onBackspace}
               onClear={onClear}
               onSubmit={() => handleSubmit()}
+              onBio={() => void onBio()}
+              bioReady={bioReady}
               canSubmit={canSubmit}
               busy={busy && !buttonDone}
               done={buttonDone}
@@ -870,17 +1271,85 @@ const Pin = () => {
           )}
         </div>
 
-        <p className="mt-3 text-center text-sm text-muted-foreground">
-          {displayName ? `Not ${displayName}? ` : "Not you? "}
-          <button
-            type="button"
-            onClick={() => void handleCancel()}
-            className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:underline"
-          >
-            Log out
-          </button>
-        </p>
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
+          <p>
+            {displayName ? `Not ${displayName}? ` : "Not you? "}
+            <button
+              type="button"
+              onClick={() => void handleCancel()}
+              className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:underline"
+            >
+              Log out
+            </button>
+          </p>
+          {mode === "enter" && (
+            <button
+              type="button"
+              onClick={() => setForgotOpen(true)}
+              className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:underline"
+            >
+              Forgot PIN?
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* ── Offer biometric unlock after a successful PIN ───────────────────── */}
+      {offer && (
+        <BottomSheet onClose={skipBio}>
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <Fingerprint className="h-8 w-8" strokeWidth={1.5} />
+          </div>
+          <h2 className="font-display text-xl font-bold text-foreground">Unlock faster</h2>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Use Face ID or your fingerprint instead of typing your PIN. Your PIN still works any time.
+          </p>
+          <div className="mt-5 space-y-2">
+            <button
+              type="button"
+              disabled={offerBusy}
+              onClick={() => void enableBio()}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-primary font-semibold text-primary-foreground transition active:brightness-90 disabled:opacity-70"
+            >
+              {offerBusy && <Loader2 className="h-4 w-4 animate-spin" />} Turn on
+            </button>
+            <button
+              type="button"
+              disabled={offerBusy}
+              onClick={skipBio}
+              className="h-12 w-full rounded-2xl font-semibold text-muted-foreground transition active:bg-muted"
+            >
+              Not now
+            </button>
+          </div>
+        </BottomSheet>
+      )}
+
+      {/* ── Forgot PIN ──────────────────────────────────────────────────────── */}
+      {forgotOpen && (
+        <BottomSheet onClose={() => setForgotOpen(false)}>
+          <h2 className="font-display text-xl font-bold text-foreground">Reset your PIN?</h2>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            For your security, we'll sign you out. When you log in again, you'll choose a new PIN.
+          </p>
+          <div className="mt-5 space-y-2">
+            <button
+              type="button"
+              onClick={() => void confirmForgot()}
+              className="h-12 w-full rounded-2xl bg-primary font-semibold text-primary-foreground transition active:brightness-90"
+            >
+              Sign out and reset
+            </button>
+            <button
+              type="button"
+              onClick={() => setForgotOpen(false)}
+              className="h-12 w-full rounded-2xl font-semibold text-muted-foreground transition active:bg-muted"
+            >
+              Cancel
+            </button>
+          </div>
+        </BottomSheet>
+      )}
     </div>
   );
 };
