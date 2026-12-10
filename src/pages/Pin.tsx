@@ -52,14 +52,6 @@ const InlineError = ({ msg }: { msg: string }) =>
 
 // ─── Soft, slightly wobbly PIN boxes (no <input> → no native keyboard) ────────
 
-// Each box has its own hand-drawn feel
-const BLOB_RADII = [
-  "42% 58% 46% 54% / 52% 44% 56% 48%",
-  "55% 45% 52% 48% / 46% 54% 46% 54%",
-  "46% 54% 58% 42% / 54% 46% 50% 50%",
-  "58% 42% 48% 52% / 48% 56% 44% 52%",
-];
-
 const PinBoxes = ({
   value,
   length = PIN_LENGTH,
@@ -100,8 +92,7 @@ const PinBoxes = ({
             <span
               key={i}
               aria-hidden
-              style={{ borderRadius: BLOB_RADII[i % BLOB_RADII.length] }}
-              className={`flex h-[58px] w-[52px] items-center justify-center border-2 shadow-[inset_0_-4px_0_rgba(15,23,42,0.07)] transition-colors duration-150 ${box}`}
+              className={`flex h-[60px] w-[56px] items-center justify-center rounded-2xl border-2 shadow-[inset_0_-3px_0_rgba(15,23,42,0.06)] transition-colors duration-150 ${box}`}
             >
               {filled && (
                 <span
@@ -279,6 +270,14 @@ const Pin = () => {
       return "";
     }
   });
+  const [avatarUrl, setAvatarUrl] = useState<string>(() => {
+    try {
+      return user ? localStorage.getItem(`pinAvatar:${user.id}`) || "" : "";
+    } catch {
+      return "";
+    }
+  });
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const ready = mode !== "loading";
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -316,6 +315,8 @@ const Pin = () => {
       cached = localStorage.getItem(`hasPinSetup:${user.id}`);
       const n = localStorage.getItem(`pinName:${user.id}`);
       if (n) setFirstName(n);
+      const a = localStorage.getItem(`pinAvatar:${user.id}`);
+      if (a) setAvatarUrl(a);
     } catch {
       /* ignore */
     }
@@ -325,7 +326,7 @@ const Pin = () => {
     (async () => {
       const { data, error } = await (supabase as any)
         .from("profiles")
-        .select("pin,status,first_name")
+        .select("pin,status,first_name,avatar_url")
         .eq("id", user.id)
         .maybeSingle();
 
@@ -358,6 +359,16 @@ const Pin = () => {
         }
       }
 
+      const av: string = data?.avatar_url || "";
+      setAvatarUrl(av);
+      setAvatarFailed(false);
+      try {
+        if (av) localStorage.setItem(`pinAvatar:${user.id}`, av);
+        else localStorage.removeItem(`pinAvatar:${user.id}`);
+      } catch {
+        /* ignore */
+      }
+
       const hasPin = !!data?.pin;
       try {
         localStorage.setItem(`hasPinSetup:${user.id}`, hasPin ? "1" : "0");
@@ -371,10 +382,12 @@ const Pin = () => {
 
   // Create mode: once the first PIN is complete, switch keypad to confirm
   useEffect(() => {
-    if (mode === "create" && pin.length === PIN_LENGTH && confirmPin.length === 0) {
-      setActiveField("confirm");
+    if (mode === "create" && activeField === "pin" && pin.length === PIN_LENGTH && confirmPin.length === 0) {
+      // Short beat so the last dot is seen before the boxes reset for step 2
+      const t = window.setTimeout(() => setActiveField("confirm"), 220);
+      return () => window.clearTimeout(t);
     }
-  }, [pin, mode, confirmPin.length]);
+  }, [pin, mode, activeField, confirmPin.length]);
 
   // Auto-submit when the last digit is entered via the keypad
   useEffect(() => {
@@ -437,6 +450,22 @@ const Pin = () => {
     }, 650);
   };
 
+  // Mismatch: shake, then start over from step 1 so a typo in either entry can't trap the person
+  const failMismatch = () => {
+    setConfirmError("PINs don't match");
+    setConfirmStatus("error");
+    setBusy(false);
+    setTimeout(() => {
+      setPin("");
+      setConfirmPin("");
+      setConfirmStatus("idle");
+      setConfirmError("");
+      setPinError("PINs didn't match. Choose your PIN again.");
+      setActiveField("pin");
+      submittingRef.current = false;
+    }, 650);
+  };
+
   const doCreate = async (pinValue: string, confirmValue: string) => {
     if (submittingRef.current) return;
     submittingRef.current = true;
@@ -447,7 +476,7 @@ const Pin = () => {
       submittingRef.current = false;
       return setPinError("PIN must be 4 digits");
     }
-    if (pinValue !== confirmValue) return failConfirm("PINs don't match");
+    if (pinValue !== confirmValue) return failMismatch();
 
     setBusy(true);
 
@@ -635,12 +664,23 @@ const Pin = () => {
   const typing = pin.length > 0 || confirmPin.length > 0;
   const displayName = firstName.trim();
 
+  const confirming = mode === "create" && activeField === "confirm";
+  const showPhoto = !!avatarUrl && !avatarFailed;
+
+  // One set of boxes for every case; in create mode it shows step 1, then step 2
+  const boxValue = confirming ? confirmPin : pin;
+  const boxStatus = confirming ? confirmStatus : pinStatus;
+  const boxError = confirming ? confirmError : pinError;
+  const boxLabel = mode !== "create" ? "PIN" : confirming ? "Confirm PIN" : "New PIN";
+
   const title = !ready
     ? "\u00A0"
     : mode === "create"
-    ? displayName
+    ? confirming
+      ? "Confirm your PIN."
+      : displayName
       ? `Welcome, ${displayName}.`
-      : "Create your PIN"
+      : "Create your PIN."
     : displayName
     ? `${greeting}, ${displayName}.`
     : "Welcome back.";
@@ -648,7 +688,9 @@ const Pin = () => {
   const subtitle = !ready
     ? "\u00A0"
     : mode === "create"
-    ? "Choose 4 digits to secure your account."
+    ? confirming
+      ? "Enter the same 4 digits once more."
+      : "Choose 4 digits to secure your account."
     : "Enter your PIN to open your account.";
 
   return (
@@ -678,13 +720,18 @@ const Pin = () => {
           25%  { opacity: 1; }
           100% { opacity: 0; transform: translate(10px, -22px) scale(1.15); }
         }
+        @keyframes pin-step {
+          from { opacity: 0; transform: translateX(18px); }
+          to   { opacity: 1; transform: translateX(0); }
+        }
+        .pin-step { animation: pin-step 0.22s ease-out both; }
         .pin-pop { animation: pin-pop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
         .pin-shake { animation: pin-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
         .pin-breathe { animation: pin-breathe 1.4s ease-in-out infinite; }
         .pin-blob { animation: pin-blob 7s ease-in-out infinite; }
         .pin-zzz { animation: pin-zzz 2.8s ease-in-out infinite; }
         @media (prefers-reduced-motion: reduce) {
-          .pin-pop, .pin-shake, .pin-breathe, .pin-blob, .pin-zzz { animation: none; }
+          .pin-pop, .pin-shake, .pin-breathe, .pin-blob, .pin-zzz, .pin-step { animation: none; }
         }
       `}</style>
 
@@ -751,10 +798,19 @@ const Pin = () => {
               style={{ borderRadius: "58% 42% 54% 46% / 50% 56% 44% 50%" }}
             >
               <div
-                className="flex h-[84px] w-[84px] items-center justify-center bg-primary/10"
+                className={`flex items-center justify-center overflow-hidden bg-primary/10 ${
+                  showPhoto ? "h-[92px] w-[92px]" : "h-[84px] w-[84px]"
+                }`}
                 style={{ borderRadius: "46% 54% 50% 50% / 54% 46% 54% 46%" }}
               >
-                {initial ? (
+                {showPhoto ? (
+                  <img
+                    src={avatarUrl}
+                    alt={displayName ? `${displayName}'s photo` : "Profile photo"}
+                    className="h-full w-full object-cover"
+                    onError={() => setAvatarFailed(true)}
+                  />
+                ) : initial ? (
                   <span className="font-display text-4xl font-bold text-primary">{initial}</span>
                 ) : (
                   <BrandLogo className="h-9 w-auto object-contain" />
@@ -772,32 +828,28 @@ const Pin = () => {
         </div>
 
         {/* PIN boxes */}
-        <div className="mt-7 space-y-4 px-6">
-          <div>
-            {mode === "create" && (
-              <p className="mb-2 text-center text-sm font-medium text-foreground">New PIN</p>
-            )}
-            <PinBoxes
-              value={pin}
-              label={mode === "create" ? "New PIN" : "PIN"}
-              status={pinStatus}
-              active={ready && !locked && (mode === "enter" || activeField === "pin")}
-            />
-            <InlineError msg={pinError} />
-          </div>
-
+        <div className="mt-7 px-6">
           {mode === "create" && (
-            <div>
-              <p className="mb-2 text-center text-sm font-medium text-foreground">Confirm PIN</p>
-              <PinBoxes
-                value={confirmPin}
-                label="Confirm PIN"
-                status={confirmStatus}
-                active={ready && !locked && activeField === "confirm"}
+            <div className="mb-4 flex justify-center gap-1.5" aria-label={`Step ${confirming ? 2 : 1} of 2`}>
+              <span className="h-1 w-8 rounded-full bg-primary" />
+              <span
+                className={`h-1 w-8 rounded-full transition-colors duration-200 ${
+                  confirming ? "bg-primary" : "bg-slate-200"
+                }`}
               />
-              <InlineError msg={confirmError} />
             </div>
           )}
+          <div key={confirming ? "confirm" : "pin"} className={mode === "create" ? "pin-step" : ""}>
+            <PinBoxes
+              value={boxValue}
+              label={boxLabel}
+              status={boxStatus}
+              active={ready && !locked}
+            />
+          </div>
+          <div className="min-h-[20px]">
+            <InlineError msg={boxError} />
+          </div>
         </div>
 
         {/* Keypad */}
