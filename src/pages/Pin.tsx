@@ -449,6 +449,8 @@ const Pin = () => {
   const submittingRef = useRef(false);
   const greeting = useMemo(greetingForNow, []);
   const mood = useMemo(moodForNow, []);
+  // Sleepy z's only from midnight to 5 a.m. (device time)
+  const sleepy = useMemo(() => new Date().getHours() < 5, []);
 
   const lockedOut = lockUntil > now;
   const secondsLeft = Math.max(0, Math.ceil((lockUntil - now) / 1000));
@@ -1175,7 +1177,7 @@ const Pin = () => {
             <div
               aria-hidden
               className={`pointer-events-none absolute -top-9 left-12 font-display font-bold text-primary transition-opacity duration-200 ${
-                typing || !ready ? "opacity-0" : "opacity-100"
+                !sleepy || typing || !ready ? "opacity-0" : "opacity-100"
               }`}
             >
               <span className="pin-zzz absolute left-0 top-3 text-base" style={{ animationDelay: "0s" }}>z</span>
