@@ -22,6 +22,8 @@ const PIN_LENGTH = 4;
 const MAX_ATTEMPTS = 5;
 const SUPPORT_EMAIL = "support@flexiqverve.com";
 const ORDERED = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+// Size of the white sheet (0.85 = the compact look)
+const SHEET_ZOOM = 0.85;
 
 type BoxStatus = "idle" | "error" | "success";
 
@@ -42,16 +44,6 @@ const moodForNow = () => {
   if (h >= 12 && h < 17) return "rgba(0,0,0,0)"; // neutral midday
   if (h >= 17 && h < 21) return "rgba(150,90,220,0.16)"; // dusk
   return "rgba(2,6,23,0.38)"; // night
-};
-
-// 0000, 1234, 4321, 7890, 1212, 2580 and friends
-const isWeakPin = (p: string) => {
-  if (/^(\d)\1+$/.test(p)) return true;
-  if (/^(\d\d)\1$/.test(p)) return true;
-  const d = p.split("").map(Number);
-  const steps = d.slice(1).map((x, i) => (x - d[i] + 10) % 10);
-  if (steps.every((s) => s === 1) || steps.every((s) => s === 9)) return true;
-  return ["2580", "0852", "1357", "2468", "1004"].includes(p);
 };
 
 const formatLast = (ts: number) => {
@@ -481,8 +473,19 @@ const Pin = () => {
   useEffect(() => {
     if (loading) return;
     if (!user) {
-      navigate("/login", { replace: true });
-      return;
+      // Double-check the session before sending the person to login
+      let cancelled = false;
+      void supabase.auth.getSession().then(({ data, error }) => {
+        if (cancelled || data.session) return;
+        if (error?.name === "AuthRetryableFetchError") {
+          toast({ title: "Connection problem", description: "Check your internet and refresh." });
+          return;
+        }
+        navigate("/login", { replace: true });
+      });
+      return () => {
+        cancelled = true;
+      };
     }
 
     let cached: string | null = null;
@@ -591,7 +594,7 @@ const Pin = () => {
     })();
   }, [user, loading, navigate]);
 
-  // Create mode: step 1 complete → reject weak PINs, otherwise move to the confirm step
+  // Create mode: step 1 complete → move to the confirm step
   useEffect(() => {
     if (
       mode === "create" &&
@@ -600,15 +603,10 @@ const Pin = () => {
       confirmPin.length === 0 &&
       pinStatus === "idle"
     ) {
-      if (isWeakPin(pin)) {
-        const t = window.setTimeout(() => failPin("That PIN is too easy to guess. Try another."), 200);
-        return () => window.clearTimeout(t);
-      }
       // Short beat so the last dot is seen before the boxes reset for step 2
       const t = window.setTimeout(() => setActiveField("confirm"), 220);
       return () => window.clearTimeout(t);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pin, mode, activeField, confirmPin.length, pinStatus]);
 
   // Auto-submit when the last digit is entered via the keypad
@@ -844,7 +842,9 @@ const Pin = () => {
           message: `Your Flexiq Verve account PIN has been successfully created. Your account is now secured with a PIN. Do not share your PIN or login credentials with anyone for your security.\n\nIf you did not set this PIN, please contact us immediately at support@flexiqverve.com.\n\nKind Regards,\nFlexiq Verve Support Team`,
         });
       }
-    } catch {}
+    } catch {
+      /* ignore */
+    }
 
     // Gate dashboard access on admin approval of the application
     const { data: appData } = await (supabase as any)
@@ -1138,6 +1138,7 @@ const Pin = () => {
 
       {/* ── White sheet with a flowing top edge ─────────────────────────────── */}
       <div
+        style={{ zoom: SHEET_ZOOM }}
         className={`relative bg-white pb-[max(1.25rem,env(safe-area-inset-bottom))] transition-all duration-300 ease-in ${
           leaving ? "translate-y-8 opacity-0" : ""
         }`}
