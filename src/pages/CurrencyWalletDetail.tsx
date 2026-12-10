@@ -73,7 +73,6 @@ const CurrencyWalletDetail = () => {
 
   // Convert (any balance -> any other balance)
   const [convertOpen, setConvertOpen] = useState(false);
-  const [convertGateOpen, setConvertGateOpen] = useState(false);
   const [cAmount, setCAmount] = useState("");
   const [cFrom, setCFrom] = useState(""); // source currency
   const [cTo, setCTo] = useState(""); // destination currency
@@ -453,7 +452,7 @@ Flexiq Verve Support Team`,
     setCError("");
   };
 
-  // Form -> CodeGate. Nothing is written until the code is verified.
+  // Form -> convert directly (no code gate).
   const onConvertFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setCError("");
@@ -463,7 +462,7 @@ Flexiq Verve Support Team`,
     if (!rate) return setCError(`No exchange rate is available for ${cFrom} → ${cTo} right now.`);
     if (!(toAmount > 0)) return setCAmountError("Amount is too small to convert");
     setConvertOpen(false);
-    setConvertGateOpen(true);
+    void onConvertVerified();
   };
 
   const rpcFail = (err: any, fallback: string) => {
@@ -610,7 +609,6 @@ Flexiq Verve Support Team`,
       setConvertOpen(true);
     } finally {
       setConverting(false);
-      setConvertGateOpen(false);
     }
   };
 
@@ -692,7 +690,7 @@ Flexiq Verve Support Team`,
         />
       )}
 
-      {/* Convert form -> CodeGate -> debit source, credit destination */}
+      {/* Convert form -> debit source, credit destination */}
       <Dialog open={convertOpen} onOpenChange={setConvertOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto font-sans duration-300 sm:max-w-md">
           <DialogHeader>
@@ -816,8 +814,6 @@ Flexiq Verve Support Team`,
           </form>
         </DialogContent>
       </Dialog>
-
-      <CodeGate open={convertGateOpen} onOpenChange={setConvertGateOpen} onVerified={onConvertVerified} />
 
       {!isPrimary && (
         <>
