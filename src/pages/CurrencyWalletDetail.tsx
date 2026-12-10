@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { CodeGate } from "@/components/CodeGate";
 import { sendEmail } from "@/lib/sendEmail";
-import { getBalanceBreakdown } from "@/hooks/useTotalBalance";
+import { getBalanceBreakdown, planDeduction } from "@/hooks/useTotalBalance";
 import { Flag, PrimaryBadge, currencyName, formatMoney } from "@/lib/walletCurrencies";
 import { getWithdrawFields, normalizeValue, recipientFromFields, type WithdrawType } from "@/lib/withdrawFields";
 
@@ -40,29 +40,12 @@ const SendChooserModal: any = chooserMod?.default ?? chooserMod?.SendChooserModa
 type WalletRow = { id: string; currency: string; balance: number };
 type ProfileRow = Record<string, any>;
 
-// Rate lookup from the admin-set fx_rates table (base_currency -> quote_currency).
-// Falls back to the inverse pair if only the reverse direction is stored.
-async function fetchFxRate(from: string, to: string): Promise<number | null> {
-  const { data: direct } = await (supabase as any)
-    .from("fx_rates")
-    .select("rate")
-    .eq("base_currency", from)
-    .eq("quote_currency", to)
-    .maybeSingle();
-  const d = Number(direct?.rate);
-  if (d > 0) return d;
+// One convertible balance: the primary account (profiles) or a non-primary wallet (currency_wallets)
+type ConvEntity = { currency: string; kind: "primary" | "wallet"; id?: string; balance: number };
 
-  const { data: inverse } = await (supabase as any)
-    .from("fx_rates")
-    .select("rate")
-    .eq("base_currency", to)
-    .eq("quote_currency", from)
-    .maybeSingle();
-  const i = Number(inverse?.rate);
-  if (i > 0) return 1 / i;
-
-  return null;
-}
+// profiles column that holds the primary account's main balance (credited when converting INTO primary).
+// Change this if your main balance column has a different name.
+const PRIMARY_CREDIT_FIELD = "balance";
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -88,11 +71,12 @@ const CurrencyWalletDetail = () => {
   const [notice, setNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Convert (primary account -> non-primary wallet)
+  // Convert (any balance -> any other balance)
   const [convertOpen, setConvertOpen] = useState(false);
   const [convertGateOpen, setConvertGateOpen] = useState(false);
   const [cAmount, setCAmount] = useState("");
-  const [cTo, setCTo] = useState(""); // target currency (only used on the primary wallet page)
+  const [cFrom, setCFrom] = useState(""); // source currency
+  const [cTo, setCTo] = useState(""); // destination currency
   const [cAmountError, setCAmountError] = useState("");
   const [cError, setCError] = useState("");
   const [converting, setConverting] = useState(false);
@@ -152,22 +136,55 @@ const CurrencyWalletDetail = () => {
   // Primary shows the same total as the overview; other wallets show their own balance
   const balance = isPrimary ? primaryBalance : Number(wallet?.balance ?? 0);
 
-  // Wallets the primary account can be converted into
-  const convertTargets = (wallets || []).filter((w) => w.currency.toUpperCase() !== primaryCurrency);
-  // Target currency: this wallet on a non-primary page, the selected one on the primary page
-  const targetCurrency = isPrimary ? cTo : currency;
+  // Every convertible balance: the primary account plus each non-primary wallet (currencies are unique)
+  const entities: ConvEntity[] = [
+    ...(primaryCurrency ? [{ currency: primaryCurrency, kind: "primary", balance: primaryBalance } as ConvEntity] : []),
+    ...(wallets || [])
+      .filter((w) => w.currency.toUpperCase() !== primaryCurrency)
+      .map((w) => ({ currency: w.currency.toUpperCase(), kind: "wallet", id: w.id, balance: Number(w.balance) }) as ConvEntity),
+  ];
+  const fromEnt = entities.find((e) => e.currency === cFrom);
+  const toEnt = entities.find((e) => e.currency === cTo);
 
-  // Live rate for the quote (admin-set fx_rates). Refreshed every 30s while the dialog is open.
-  const {
-    data: rate,
-    isFetching: rateLoading,
-  } = useQuery<number | null>({
-    queryKey: ["fx-rate", primaryCurrency, targetCurrency],
-    enabled: convertOpen && !!primaryCurrency && !!targetCurrency && primaryCurrency !== targetCurrency,
-    staleTime: 0,
-    refetchInterval: 30_000,
-    queryFn: () => fetchFxRate(primaryCurrency, targetCurrency),
+  // Rates: same sources and cross-rate math as FxTransfer
+  // (admin fx_rates are USD -> quote; the live API overrides them where it has the currency)
+  const { data: liveRates, isLoading: liveLoading } = useQuery({
+    queryKey: ["fx_live"],
+    queryFn: async () => {
+      const r = await fetch("https://open.er-api.com/v6/latest/USD");
+      if (!r.ok) throw new Error("rates");
+      const j = await r.json();
+      return j?.rates as Record<string, number>;
+    },
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
   });
+
+  const { data: fxRows = [], isLoading: fxLoading } = useQuery({
+    queryKey: ["fx_rates"],
+    queryFn: async () => {
+      const { data } = await (supabase as any).from("fx_rates").select("*");
+      return (data || []) as any[];
+    },
+  });
+
+  const usdRates = useMemo(() => {
+    const m: Record<string, number> = { USD: 1 };
+    fxRows.forEach((r: any) => {
+      m[r.quote_currency] = Number(r.rate);
+    });
+    if (liveRates) Object.assign(m, liveRates);
+    return m;
+  }, [fxRows, liveRates]);
+
+  const rateLoading = liveLoading || fxLoading;
+  // 1 from = rate x to. Null when either currency has no rate (never silently 1).
+  const rate: number | null = useMemo(() => {
+    if (!cFrom || !cTo || cFrom === cTo) return null;
+    const f = usdRates[cFrom];
+    const t = usdRates[cTo];
+    return f > 0 && t > 0 ? t / f : null;
+  }, [usdRates, cFrom, cTo]);
 
   // Render nothing while redirecting a frozen account
   if (frozen) return null;
@@ -369,9 +386,10 @@ Flexiq Verve Support Team`,
     }
   };
 
-  // ---------- Convert: primary account -> non-primary wallet ----------
+  // ---------- Convert: any balance -> any other balance ----------
 
   const cAmt = Number(cAmount) || 0;
+  const fromBalance = fromEnt?.balance ?? 0;
   const toAmount = rate && cAmt > 0 ? round2(cAmt * rate) : 0;
 
   const resetConvertForm = () => {
@@ -380,24 +398,51 @@ Flexiq Verve Support Team`,
     setCError("");
   };
 
+  const otherThan = (cur: string) => entities.find((e) => e.currency !== cur)?.currency || "";
+
   const onConvertClick = () => {
     setNotice("");
     if (!primaryCurrency) {
       setNotice("Your primary account currency could not be loaded. Please try again.");
       return;
     }
-    if (!(primaryBalance > 0)) {
-      setNotice("Insufficient funds. Fund your primary account before converting.");
+    if (entities.length < 2) {
+      setNotice("Add another currency wallet first, then you can convert between them.");
       return;
     }
-    if (convertTargets.length === 0) {
-      setNotice("Add another currency wallet first, then you can convert into it.");
+    const funded = entities.filter((e) => e.balance > 0);
+    if (funded.length === 0) {
+      setNotice("Insufficient funds. Fund a balance before converting.");
       return;
     }
+    // Start from this page's balance when it has funds, otherwise the first funded balance
+    const here = entities.find((e) => e.currency === currency);
+    const from = here && here.balance > 0 ? here : funded[0];
     resetConvertForm();
-    // Primary page: pick the first available wallet. Non-primary page: target is this wallet.
-    setCTo(isPrimary ? convertTargets[0].currency.toUpperCase() : currency);
+    setCFrom(from.currency);
+    setCTo(otherThan(from.currency));
     setConvertOpen(true);
+  };
+
+  const onFromChange = (v: string) => {
+    setCFrom(v);
+    if (v === cTo) setCTo(otherThan(v));
+    setCAmountError("");
+    setCError("");
+  };
+
+  const onToChange = (v: string) => {
+    setCTo(v);
+    if (v === cFrom) setCFrom(otherThan(v));
+    setCAmountError("");
+    setCError("");
+  };
+
+  const swapConvert = () => {
+    setCFrom(cTo);
+    setCTo(cFrom);
+    setCAmountError("");
+    setCError("");
   };
 
   const onConvertAmountChange = (raw: string) => {
@@ -412,60 +457,125 @@ Flexiq Verve Support Team`,
   const onConvertFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setCError("");
+    if (!fromEnt || !toEnt) return setCError("Select the balances to convert between");
     if (!cAmt || cAmt <= 0) return setCAmountError("Enter a valid amount");
-    if (cAmt > primaryBalance + 0.000001) return setCAmountError("Insufficient funds");
-    if (!targetCurrency) return setCError("Select a wallet to convert into");
-    if (!rate) return setCError(`No exchange rate is available for ${primaryCurrency} → ${targetCurrency} right now.`);
+    if (cAmt > fromBalance + 0.000001) return setCAmountError("Insufficient funds");
+    if (!rate) return setCError(`No exchange rate is available for ${cFrom} → ${cTo} right now.`);
     if (!(toAmount > 0)) return setCAmountError("Amount is too small to convert");
     setConvertOpen(false);
     setConvertGateOpen(true);
   };
 
+  const rpcFail = (err: any, fallback: string) => {
+    const missing = /could not find the function|PGRST202/i.test(`${err?.code ?? ""} ${err?.message ?? ""}`);
+    return new Error(missing ? "Conversion is temporarily unavailable. Please contact support." : err?.message || fallback);
+  };
+
   const onConvertVerified = async () => {
     if (!user) return;
-    const target = convertTargets.find((w) => w.currency.toUpperCase() === targetCurrency);
+    const src = fromEnt;
+    const dst = toEnt;
+    const useRate = rate;
     setConverting(true);
     try {
-      if (!target) throw new Error("The target wallet could not be found. Please try again.");
+      if (!src || !dst || src.currency === dst.currency) throw new Error("Select two different balances.");
+      if (!useRate) throw new Error("Exchange rate unavailable. Please try again shortly.");
+      const received = round2(cAmt * useRate);
+      if (!(received > 0)) throw new Error("Amount is too small to convert");
 
-      // 1. Re-read the rate and the primary balance so nothing is stale
-      const freshRate = await fetchFxRate(primaryCurrency, targetCurrency);
-      if (!freshRate) throw new Error("Exchange rate unavailable. Please try again shortly.");
-      if (Math.abs(freshRate - Number(rate)) / Number(rate) > 0.000001) {
-        qc.invalidateQueries({ queryKey: ["fx-rate", primaryCurrency, targetCurrency] });
-        throw new Error("The exchange rate just changed. Please review the new rate and confirm again.");
-      }
-
+      // Fresh profile: needed to debit/credit the primary account on the real balance
       const { data: freshProfile, error: pErr } = await (supabase as any)
         .from("profiles")
         .select("*")
         .eq("id", user.id)
         .maybeSingle();
       if (pErr || !freshProfile) throw new Error("Could not verify your account balance. Please try again.");
-      const freshBalance = Number(getBalanceBreakdown(freshProfile as any).total ?? 0);
-      if (cAmt > freshBalance + 0.000001) throw new Error("Insufficient funds");
 
-      // 2. One atomic RPC: validates auth/frozen/rate server-side, debits primary, credits the wallet,
-      //    and writes the conversion_out / conversion_in transaction pair.
-      const { data: result, error: rpcErr } = await (supabase as any).rpc("convert_currency", {
-        p_to_wallet_id: target.id,
-        p_amount: cAmt,
-        p_expected_rate: freshRate,
-      });
-      if (rpcErr) {
-        const missing = /could not find the function|PGRST202/i.test(
-          `${rpcErr.code ?? ""} ${rpcErr.message ?? ""}`,
-        );
-        throw new Error(
-          missing
-            ? "Conversion is temporarily unavailable. Please contact support."
-            : rpcErr.message || "The conversion could not be completed. Please try again.",
-        );
+      // Check the primary credit target BEFORE anything is debited
+      let newPrimaryValue = 0;
+      if (dst.kind === "primary") {
+        const cur = Number((freshProfile as any)[PRIMARY_CREDIT_FIELD]);
+        if (!Number.isFinite(cur)) throw new Error("Conversion into your primary account is unavailable right now.");
+        newPrimaryValue = round2(cur + received);
       }
 
-      const received = Number((result as any)?.to_amount ?? round2(cAmt * freshRate));
+      // 1. Debit the source (and remember how to put it back)
+      let undo: () => Promise<void>;
+      if (src.kind === "primary") {
+        const plan = planDeduction(freshProfile as any, cAmt);
+        if (!plan.ok) throw new Error("Insufficient funds");
+        const { error: uErr } = await (supabase as any).from("profiles").update(plan.patch).eq("id", user.id);
+        if (uErr) throw new Error(uErr.message || "Your account could not be debited. Please try again.");
+        const original = Object.fromEntries(Object.keys(plan.patch).map((k) => [k, (freshProfile as any)[k]]));
+        undo = async () => {
+          await (supabase as any).from("profiles").update(original).eq("id", user.id);
+        };
+      } else {
+        const { error: dErr } = await (supabase as any).rpc("debit_currency_wallet", {
+          p_wallet_id: src.id,
+          p_amount: cAmt,
+        });
+        if (dErr) throw rpcFail(dErr, "Your wallet could not be debited. Please try again.");
+        undo = async () => {
+          await (supabase as any).rpc("credit_currency_wallet", { p_wallet_id: src.id, p_amount: cAmt });
+        };
+      }
 
-      // 3. Email (best-effort)
+      // 2. Credit the destination; if that fails, put the source back exactly as it was
+      try {
+        if (dst.kind === "wallet") {
+          const { error: cErr } = await (supabase as any).rpc("credit_currency_wallet", {
+            p_wallet_id: dst.id,
+            p_amount: received,
+          });
+          if (cErr) throw rpcFail(cErr, "The conversion could not be completed. Please try again.");
+        } else {
+          const { error: cErr } = await (supabase as any)
+            .from("profiles")
+            .update({ [PRIMARY_CREDIT_FIELD]: newPrimaryValue })
+            .eq("id", user.id);
+          if (cErr) throw new Error(cErr.message || "The conversion could not be completed. Please try again.");
+        }
+      } catch (creditErr) {
+        try {
+          await undo();
+        } catch {}
+        throw creditErr;
+      }
+
+      // 3. History: one conversion = two linked rows (best-effort, money has already moved)
+      try {
+        const pairId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now());
+        const desc = `Converted ${cAmt} ${src.currency} → ${received} ${dst.currency}`;
+        await (supabase as any).from("transactions").insert([
+          {
+            user_id: user.id,
+            type: "fx",
+            status: "completed",
+            amount: -cAmt,
+            currency: src.currency,
+            fx_rate: useRate,
+            converted_amount: received,
+            converted_currency: dst.currency,
+            description: desc,
+            metadata: { conversion: true, pair_id: pairId, direction: "out", from: src.currency, to: dst.currency },
+          },
+          {
+            user_id: user.id,
+            type: "fx",
+            status: "completed",
+            amount: received,
+            currency: dst.currency,
+            fx_rate: useRate,
+            converted_amount: cAmt,
+            converted_currency: src.currency,
+            description: desc,
+            metadata: { conversion: true, pair_id: pairId, direction: "in", from: src.currency, to: dst.currency },
+          },
+        ]);
+      } catch {}
+
+      // 4. Email (best-effort)
       try {
         const em = profile?.email || user.email || "";
         if (em) {
@@ -473,7 +583,7 @@ Flexiq Verve Support Team`,
             email: em,
             first_name: profile?.first_name || "",
             subject: "Currency conversion completed — Flexiq Verve",
-            message: `Your conversion of ${formatMoney(cAmt, primaryCurrency)} to ${formatMoney(received, targetCurrency)} (rate: 1 ${primaryCurrency} = ${freshRate} ${targetCurrency}) has been completed.
+            message: `Your conversion of ${formatMoney(cAmt, src.currency)} to ${formatMoney(received, dst.currency)} (rate: 1 ${src.currency} = ${Number(useRate.toFixed(6))} ${dst.currency}) has been completed.
 
 For more information or complaints, please contact ${SUPPORT_EMAIL} or make use of the Live Chat on your dashboard for assistance.
 
@@ -490,8 +600,9 @@ Flexiq Verve Support Team`,
       qc.invalidateQueries({ queryKey: ["total-balance"] });
       qc.invalidateQueries({ queryKey: ["transactions"] });
       qc.invalidateQueries({ queryKey: ["recent-tx"] });
+      qc.invalidateQueries({ queryKey: ["stats"] });
       qc.invalidateQueries({ queryKey: ["notifications"] });
-      toast.success(`Converted ${formatMoney(cAmt, primaryCurrency)} to ${formatMoney(received, targetCurrency)}`);
+      toast.success(`Converted ${formatMoney(cAmt, src.currency)} to ${formatMoney(received, dst.currency)}`);
       resetConvertForm();
     } catch (e: any) {
       // Reopen the form with the real reason shown inline, values kept so the user can retry
@@ -556,7 +667,7 @@ Flexiq Verve Support Team`,
             onClick={onConvertClick}
             className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-2xl border border-border/60 px-4 py-3 text-sm font-semibold transition-colors hover:bg-muted"
           >
-            <ArrowLeftRight className="h-4 w-4" /> {isPrimary ? "Convert to another currency" : `Convert to ${currency}`}
+            <ArrowLeftRight className="h-4 w-4" /> Convert
           </button>
         </div>
 
@@ -581,14 +692,12 @@ Flexiq Verve Support Team`,
         />
       )}
 
-      {/* Convert form -> CodeGate -> convert_currency RPC */}
+      {/* Convert form -> CodeGate -> debit source, credit destination */}
       <Dialog open={convertOpen} onOpenChange={setConvertOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto font-sans duration-300 sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Convert currency</DialogTitle>
-            <DialogDescription>
-              Available in your primary account: {formatMoney(primaryBalance, primaryCurrency)}
-            </DialogDescription>
+            <DialogDescription>Available: {formatMoney(fromBalance, cFrom || primaryCurrency)}</DialogDescription>
           </DialogHeader>
           <form onSubmit={onConvertFormSubmit} className="space-y-4" noValidate>
             {cError && (
@@ -601,39 +710,62 @@ Flexiq Verve Support Team`,
               </div>
             )}
 
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
               <div className="space-y-1.5">
-                <Label>From</Label>
-                <div className="flex h-12 items-center gap-2 rounded-xl border border-input bg-muted/40 px-3 text-sm font-semibold">
-                  <Flag currency={primaryCurrency} size={24} className="h-5 w-5" />
-                  {primaryCurrency}
-                </div>
-              </div>
-              <ArrowLeftRight className="mt-6 h-4 w-4 text-muted-foreground" />
-              <div className="space-y-1.5">
-                <Label htmlFor="c-to">To</Label>
-                {isPrimary ? (
+                <Label htmlFor="c-from">From</Label>
+                <div className="relative">
+                  <Flag
+                    currency={cFrom}
+                    size={80}
+                    className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 rounded-full"
+                  />
                   <select
-                    id="c-to"
-                    value={cTo}
-                    onChange={(e) => {
-                      setCTo(e.target.value);
-                      setCError("");
-                    }}
-                    className="h-12 w-full rounded-xl border border-input bg-background px-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ring"
+                    id="c-from"
+                    value={cFrom}
+                    onChange={(e) => onFromChange(e.target.value)}
+                    className="h-12 w-full rounded-xl border border-input bg-background pl-10 pr-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ring"
                   >
-                    {convertTargets.map((w) => (
-                      <option key={w.id} value={w.currency.toUpperCase()}>
-                        {w.currency.toUpperCase()}
+                    {entities.map((e) => (
+                      <option key={e.currency} value={e.currency}>
+                        {e.currency}
+                        {e.kind === "primary" ? " (Primary)" : ""}
                       </option>
                     ))}
                   </select>
-                ) : (
-                  <div className="flex h-12 items-center gap-2 rounded-xl border border-input bg-muted/40 px-3 text-sm font-semibold">
-                    <Flag currency={currency} size={24} className="h-5 w-5" />
-                    {currency}
-                  </div>
-                )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={swapConvert}
+                aria-label="Swap currencies"
+                className="mb-1 flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+              >
+                <ArrowLeftRight className="h-4 w-4" />
+              </button>
+              <div className="space-y-1.5">
+                <Label htmlFor="c-to">To</Label>
+                <div className="relative">
+                  <Flag
+                    currency={cTo}
+                    size={80}
+                    className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 rounded-full"
+                  />
+                  <select
+                    id="c-to"
+                    value={cTo}
+                    onChange={(e) => onToChange(e.target.value)}
+                    className="h-12 w-full rounded-xl border border-input bg-background pl-10 pr-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ring"
+                  >
+                    {entities
+                      .filter((e) => e.currency !== cFrom)
+                      .map((e) => (
+                        <option key={e.currency} value={e.currency}>
+                          {e.currency}
+                          {e.kind === "primary" ? " (Primary)" : ""}
+                        </option>
+                      ))}
+                  </select>
+                </div>
               </div>
             </div>
 
@@ -646,7 +778,7 @@ Flexiq Verve Support Team`,
                 autoComplete="off"
                 value={cAmount}
                 onChange={(e) => onConvertAmountChange(e.target.value)}
-                placeholder={`Amount in ${primaryCurrency}`}
+                placeholder={`Amount in ${cFrom}`}
                 className={`h-12 w-full min-w-0 rounded-xl px-4 text-base ${cAmountError ? "border-red-500" : ""}`}
               />
               {cAmountError && (
@@ -664,15 +796,13 @@ Flexiq Verve Support Team`,
                   {rateLoading && !rate
                     ? "Loading…"
                     : rate
-                      ? `1 ${primaryCurrency} = ${Number(rate.toFixed(6))} ${targetCurrency}`
+                      ? `1 ${cFrom} = ${Number(rate.toFixed(6))} ${cTo}`
                       : "Unavailable"}
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">You receive</span>
-                <span className="text-base font-bold">
-                  {toAmount > 0 ? formatMoney(toAmount, targetCurrency) : "—"}
-                </span>
+                <span className="text-base font-bold">{toAmount > 0 ? formatMoney(toAmount, cTo) : "—"}</span>
               </div>
             </div>
 
