@@ -842,7 +842,7 @@ const Pin = () => {
     markUnlocked();
     toast({ title: "PIN set" });
 
-    // Best-effort PIN confirmation email
+    // Best-effort email: "PIN changed" after a reset, "PIN set" for the first PIN
     try {
       const { data: prof } = await (supabase as any)
         .from("profiles")
@@ -855,8 +855,12 @@ const Pin = () => {
         await sendEmail({
           email: em,
           first_name: fn,
-          subject: "Your Account PIN Has Been Set — Flexiq Verve",
-          message: `Your Flexiq Verve account PIN has been successfully created. Your account is now secured with a PIN. Do not share your PIN or login credentials with anyone for your security.\n\nIf you did not set this PIN, please contact us immediately at support@flexiqverve.com.\n\nKind Regards,\nFlexiq Verve Support Team`,
+          subject: isReset
+            ? "Your Account PIN Has Been Changed — Flexiq Verve"
+            : "Your Account PIN Has Been Set — Flexiq Verve",
+          message: isReset
+            ? `Your Flexiq Verve account PIN was successfully reset on ${new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}. Please use your new PIN the next time you unlock your account. Your old PIN no longer works.\n\nIf you did not make this change, please contact us immediately at ${SUPPORT_EMAIL} and change your account password.\n\nKind Regards,\nFlexiq Verve Support Team`
+            : `Your Flexiq Verve account PIN has been successfully created. Your account is now secured with a PIN. Do not share your PIN or login credentials with anyone for your security.\n\nIf you did not set this PIN, please contact us immediately at ${SUPPORT_EMAIL}.\n\nKind Regards,\nFlexiq Verve Support Team`,
         });
       }
     } catch {
