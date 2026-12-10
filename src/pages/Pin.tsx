@@ -1,28 +1,66 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { BrandLogo } from "@/components/BrandLogo";
 import { sendEmail } from "@/lib/sendEmail";
-import { Loader2, CheckCircle2, Check, Delete, Unlock as UnlockIcon } from "lucide-react";
+import {
+  Loader2,
+  CheckCircle2,
+  Check,
+  Delete,
+  Lock,
+  Unlock as UnlockIcon,
+  MessageCircleMore,
+} from "lucide-react";
 
 // Photo lives in public/login-bg.JPG (name is case-sensitive)
 const BG_IMAGE = "/login-bg.JPG";
 const PIN_LENGTH = 4;
+// Scrambles the keypad on every unlock attempt so shoulder-surfers can't read taps by position.
+// Set to false if you'd rather keep the classic 1-2-3 layout.
+const SHUFFLE_KEYPAD = true;
+const SUPPORT_EMAIL = "support@flexiqverve.com";
 
 type BoxStatus = "idle" | "error" | "success";
 
+const ORDERED = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+
+const shuffled = () => {
+  const a = [...ORDERED];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+const greetingForNow = () => {
+  const h = new Date().getHours();
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+};
+
 const InlineError = ({ msg }: { msg: string }) =>
   msg ? (
-    <p role="alert" className="mt-2 text-center text-xs text-red-500">
+    <p role="alert" className="mt-2 text-center text-xs font-medium text-red-500">
       {msg}
     </p>
   ) : null;
 
-// ─── Visual PIN dots only (no <input> → no native keyboard) ───────────────────
+// ─── Soft, slightly wobbly PIN boxes (no <input> → no native keyboard) ────────
 
-const PinDots = ({
+// Each box has its own hand-drawn feel
+const BLOB_RADII = [
+  "42% 58% 46% 54% / 52% 44% 56% 48%",
+  "55% 45% 52% 48% / 46% 54% 46% 54%",
+  "46% 54% 58% 42% / 54% 46% 50% 50%",
+  "58% 42% 48% 52% / 48% 56% 44% 52%",
+];
+
+const PinBoxes = ({
   value,
   length = PIN_LENGTH,
   status = "idle",
@@ -39,54 +77,39 @@ const PinDots = ({
 
   return (
     <div role="group" aria-label={label}>
-      <style>{`
-        @keyframes pin-pop {
-          0%   { transform: scale(0.5); }
-          60%  { transform: scale(1.35); }
-          100% { transform: scale(1.1); }
-        }
-        @keyframes pin-shake {
-          10%, 90% { transform: translateX(-2px); }
-          20%, 80% { transform: translateX(3px); }
-          30%, 50%, 70% { transform: translateX(-6px); }
-          40%, 60% { transform: translateX(6px); }
-        }
-        @keyframes pin-breathe {
-          0%, 100% { box-shadow: 0 0 0 0 hsl(var(--primary) / 0.35); }
-          50% { box-shadow: 0 0 0 7px hsl(var(--primary) / 0); }
-        }
-        .pin-pop { animation: pin-pop 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
-        .pin-shake { animation: pin-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
-        .pin-breathe { animation: pin-breathe 1.4s ease-in-out infinite; }
-        @media (prefers-reduced-motion: reduce) {
-          .pin-pop, .pin-shake, .pin-breathe { animation: none; }
-        }
-      `}</style>
-
-      <div className={`flex justify-center gap-5 py-1 ${status === "error" ? "pin-shake" : ""}`}>
+      <div className={`flex justify-center gap-3.5 ${status === "error" ? "pin-shake" : ""}`}>
         {Array.from({ length }).map((_, i) => {
           const filled = i < value.length;
           const isActive = active && !filled && i === activeIndex && status === "idle";
 
-          const tone =
+          const box =
             status === "error"
-              ? "border-red-500 bg-red-500"
+              ? "border-red-400 bg-red-50"
               : status === "success"
-              ? "border-emerald-500 bg-emerald-500"
-              : filled
-              ? "border-primary bg-primary"
+              ? "border-emerald-400 bg-emerald-50"
               : isActive
-              ? "pin-breathe border-primary bg-transparent"
-              : "border-slate-300 bg-transparent";
+              ? "pin-breathe border-primary bg-white"
+              : filled
+              ? "border-transparent bg-slate-100"
+              : "border-transparent bg-slate-100";
+
+          const dot =
+            status === "error" ? "bg-red-500" : status === "success" ? "bg-emerald-500" : "bg-primary";
 
           return (
             <span
-              key={filled ? `${i}-${value.length}` : i}
+              key={i}
               aria-hidden
-              className={`block h-4 w-4 rounded-full border-2 transition-colors duration-150 ${
-                filled ? "pin-pop" : ""
-              } ${tone}`}
-            />
+              style={{ borderRadius: BLOB_RADII[i % BLOB_RADII.length] }}
+              className={`flex h-[58px] w-[52px] items-center justify-center border-2 shadow-[inset_0_-4px_0_rgba(15,23,42,0.07)] transition-colors duration-150 ${box}`}
+            >
+              {filled && (
+                <span
+                  key={`${i}-${value.length}`}
+                  className={`pin-pop block h-3.5 w-3.5 rounded-full ${dot}`}
+                />
+              )}
+            </span>
           );
         })}
       </div>
@@ -94,11 +117,10 @@ const PinDots = ({
   );
 };
 
-// ─── Custom numeric keypad: joined glass tiles, Unlock lives in the empty slot ─
-
-const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
+// ─── Open keypad: big numerals straight on the white sheet, no tile chrome ────
 
 const NumericKeypad = ({
+  order,
   onDigit,
   onBackspace,
   onClear,
@@ -109,6 +131,7 @@ const NumericKeypad = ({
   mode,
   disabled = false,
 }: {
+  order: string[];
   onDigit: (d: string) => void;
   onBackspace: () => void;
   onClear: () => void;
@@ -129,8 +152,8 @@ const NumericKeypad = ({
     }
   };
 
-  // Fire on pointer-down so every tap registers instantly (no 300ms click delay,
-  // no lost taps when typing fast). Keyboard activation still works through click.
+  // Fire on pointer-down so every tap registers instantly (no click delay, no lost fast taps).
+  // Keyboard activation still works through click (detail === 0).
   const tap = (fn: () => void) => ({
     onPointerDown: (e: React.PointerEvent) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -148,99 +171,89 @@ const NumericKeypad = ({
     holdRef.current = null;
   };
 
-  const tile =
-    "relative flex h-[68px] [@media(min-height:780px)]:h-[76px] touch-manipulation select-none items-center justify-center " +
-    "transition-colors duration-100 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60 " +
-    "disabled:pointer-events-none";
-  const plain = "bg-zinc-900/80 text-white active:bg-white/20 disabled:text-white/30";
+  const key =
+    "mx-auto flex h-[68px] w-[68px] touch-manipulation select-none items-center justify-center rounded-full " +
+    "transition-[background-color,transform] duration-100 active:scale-90 active:bg-primary/10 " +
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:pointer-events-none";
+  const numeral = "font-display text-[30px] font-medium tabular-nums text-foreground disabled:text-slate-300";
+
+  const digitKey = (d: string) => (
+    <button
+      key={d}
+      type="button"
+      disabled={disabled}
+      aria-label={`Digit ${d}`}
+      {...tap(() => onDigit(d))}
+      className={`${key} ${numeral}`}
+    >
+      {d}
+    </button>
+  );
 
   return (
     <div
-      className="overflow-hidden rounded-3xl border border-white/15 bg-white/10 shadow-[0_30px_70px_-20px_rgba(0,0,0,0.85)] backdrop-blur-2xl"
+      className="grid grid-cols-3 gap-y-1 px-6"
       role="group"
       aria-label="PIN keypad"
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* 1px gaps show the lighter container behind as hairline dividers */}
-      <div className="grid grid-cols-3 gap-px">
-        {DIGITS.map((d) => (
-          <button
-            key={d}
-            type="button"
-            disabled={disabled}
-            aria-label={`Digit ${d}`}
-            {...tap(() => onDigit(d))}
-            className={`${tile} ${plain} text-[28px] font-light tabular-nums`}
-          >
-            {d}
-          </button>
-        ))}
+      {order.slice(0, 9).map(digitKey)}
 
-        {/* Bottom-left: the action key */}
-        <button
-          type="button"
-          disabled={!canSubmit}
-          aria-label={mode === "create" ? "Set PIN" : "Unlock"}
-          {...tap(onSubmit)}
-          className={`${tile} flex-col gap-1 ${
-            done
-              ? "bg-emerald-500 text-white"
-              : canSubmit
-              ? "bg-primary text-primary-foreground active:brightness-90"
-              : "bg-zinc-900/80 text-white/30"
-          }`}
-        >
-          {done ? (
-            <CheckCircle2 className="h-6 w-6" />
-          ) : busy ? (
-            <Loader2 className="h-6 w-6 animate-spin" />
-          ) : mode === "create" ? (
-            <Check className="h-6 w-6" strokeWidth={2.25} />
-          ) : (
-            <UnlockIcon className="h-6 w-6" strokeWidth={2} />
-          )}
-          <span className="text-[11px] font-semibold leading-none tracking-wide">
-            {done ? (mode === "create" ? "Done" : "Unlocked") : mode === "create" ? "Set PIN" : "Unlock"}
-          </span>
-        </button>
+      {/* Bottom-left: the action key, quiet until it has something to do */}
+      <button
+        type="button"
+        disabled={!canSubmit}
+        aria-label={mode === "create" ? "Set PIN" : "Unlock"}
+        {...tap(onSubmit)}
+        className={`${key} ${
+          done
+            ? "bg-emerald-500 text-white"
+            : canSubmit
+            ? "bg-primary text-primary-foreground shadow-lg shadow-primary/30"
+            : "text-slate-300"
+        }`}
+      >
+        {done ? (
+          <CheckCircle2 className="h-7 w-7" />
+        ) : busy ? (
+          <Loader2 className="h-6 w-6 animate-spin" />
+        ) : mode === "create" ? (
+          <Check className="h-7 w-7" strokeWidth={2.5} />
+        ) : canSubmit ? (
+          <UnlockIcon className="h-6 w-6" strokeWidth={2.25} />
+        ) : (
+          <Lock className="h-6 w-6" strokeWidth={1.75} />
+        )}
+      </button>
 
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label="Digit 0"
-          {...tap(() => onDigit("0"))}
-          className={`${tile} ${plain} text-[28px] font-light tabular-nums`}
-        >
-          0
-        </button>
+      {digitKey(order[9])}
 
-        {/* Tap = delete one, hold = clear the field */}
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label="Delete last digit"
-          onPointerDown={(e) => {
-            if (e.pointerType === "mouse" && e.button !== 0) return;
-            e.preventDefault();
+      {/* Tap = delete one, hold = clear the field */}
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label="Delete last digit"
+        onPointerDown={(e) => {
+          if (e.pointerType === "mouse" && e.button !== 0) return;
+          e.preventDefault();
+          buzz();
+          onBackspace();
+          stopHold();
+          holdRef.current = window.setTimeout(() => {
             buzz();
-            onBackspace();
-            stopHold();
-            holdRef.current = window.setTimeout(() => {
-              buzz();
-              onClear();
-            }, 500);
-          }}
-          onPointerUp={stopHold}
-          onPointerLeave={stopHold}
-          onPointerCancel={stopHold}
-          onClick={(e) => {
-            if (e.detail === 0) onBackspace();
-          }}
-          className={`${tile} ${plain} text-white/80`}
-        >
-          <Delete className="h-7 w-7" strokeWidth={1.5} />
-        </button>
-      </div>
+            onClear();
+          }, 500);
+        }}
+        onPointerUp={stopHold}
+        onPointerLeave={stopHold}
+        onPointerCancel={stopHold}
+        onClick={(e) => {
+          if (e.detail === 0) onBackspace();
+        }}
+        className={`${key} text-slate-500`}
+      >
+        <Delete className="h-7 w-7" strokeWidth={1.6} />
+      </button>
     </div>
   );
 };
@@ -259,6 +272,13 @@ const Pin = () => {
       return "loading";
     }
   });
+  const [firstName, setFirstName] = useState<string>(() => {
+    try {
+      return user ? localStorage.getItem(`pinName:${user.id}`) || "" : "";
+    } catch {
+      return "";
+    }
+  });
   const ready = mode !== "loading";
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -267,12 +287,14 @@ const Pin = () => {
   const [busy, setBusy] = useState(false);
   const [pinStatus, setPinStatus] = useState<BoxStatus>("idle");
   const [confirmStatus, setConfirmStatus] = useState<BoxStatus>("idle");
+  const [order, setOrder] = useState<string[]>(() => (SHUFFLE_KEYPAD ? shuffled() : ORDERED));
 
   // Inline errors (shown under the boxes instead of a toast)
   const [pinError, setPinError] = useState("");
   const [confirmError, setConfirmError] = useState("");
 
   const submittingRef = useRef(false);
+  const greeting = useMemo(greetingForNow, []);
 
   // Clear sensitive state when leaving the page
   useEffect(() => {
@@ -292,6 +314,8 @@ const Pin = () => {
     let cached: string | null = null;
     try {
       cached = localStorage.getItem(`hasPinSetup:${user.id}`);
+      const n = localStorage.getItem(`pinName:${user.id}`);
+      if (n) setFirstName(n);
     } catch {
       /* ignore */
     }
@@ -301,7 +325,7 @@ const Pin = () => {
     (async () => {
       const { data, error } = await (supabase as any)
         .from("profiles")
-        .select("pin,status")
+        .select("pin,status,first_name")
         .eq("id", user.id)
         .maybeSingle();
 
@@ -323,6 +347,15 @@ const Pin = () => {
         await supabase.auth.signOut();
         navigate("/login", { replace: true });
         return;
+      }
+
+      if (data?.first_name) {
+        setFirstName(data.first_name);
+        try {
+          localStorage.setItem(`pinName:${user.id}`, data.first_name);
+        } catch {
+          /* ignore */
+        }
       }
 
       const hasPin = !!data?.pin;
@@ -360,7 +393,10 @@ const Pin = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pin, confirmPin, mode, ready]);
 
-  // The ✕ must sign the user out. If it only navigated to /login, the guards would see a
+  // Only scramble when unlocking; when creating a PIN people need a predictable layout
+  const keypadOrder = mode === "enter" ? order : ORDERED;
+
+  // "Not you? Log out" must sign the user out. If it only navigated to /login, the guards would see a
   // logged-in user without the PIN flag and send them straight back here.
   const handleCancel = async () => {
     setPin("");
@@ -384,6 +420,7 @@ const Pin = () => {
       setPin("");
       setPinStatus("idle");
       setActiveField("pin");
+      if (SHUFFLE_KEYPAD) setOrder(shuffled());
       submittingRef.current = false;
     }, 650);
   };
@@ -594,98 +631,203 @@ const Pin = () => {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  return (
-    <div className="page-enter relative flex min-h-screen items-center justify-center bg-navy px-4 pb-24 pt-6">
-      {/* Photo + dark overlay, same as the login page */}
-      <div
-        className="fixed inset-0 bg-cover bg-center"
-        style={{ backgroundImage: `url(${BG_IMAGE})` }}
-      />
-      <div
-        className="fixed inset-0"
-        style={{
-          background:
-            "linear-gradient(180deg, rgba(8,14,32,0.72) 0%, rgba(8,14,32,0.62) 50%, rgba(8,14,32,0.82) 100%)",
-        }}
-      />
+  const initial = firstName.trim().charAt(0).toUpperCase();
+  const typing = pin.length > 0 || confirmPin.length > 0;
+  const displayName = firstName.trim();
 
-      <div className="relative z-10 w-full max-w-sm animate-fade-in space-y-3.5">
-        <div className="mb-2 flex items-center justify-center">
+  const title = !ready
+    ? "\u00A0"
+    : mode === "create"
+    ? displayName
+      ? `Welcome, ${displayName}.`
+      : "Create your PIN"
+    : displayName
+    ? `${greeting}, ${displayName}.`
+    : "Welcome back.";
+
+  const subtitle = !ready
+    ? "\u00A0"
+    : mode === "create"
+    ? "Choose 4 digits to secure your account."
+    : "Enter your PIN to open your account.";
+
+  return (
+    <div className="page-enter relative mx-auto flex min-h-[100dvh] w-full flex-col overflow-hidden bg-navy">
+      <style>{`
+        @keyframes pin-pop {
+          0%   { transform: scale(0.4); }
+          60%  { transform: scale(1.3); }
+          100% { transform: scale(1); }
+        }
+        @keyframes pin-shake {
+          10%, 90% { transform: translateX(-2px); }
+          20%, 80% { transform: translateX(3px); }
+          30%, 50%, 70% { transform: translateX(-6px); }
+          40%, 60% { transform: translateX(6px); }
+        }
+        @keyframes pin-breathe {
+          0%, 100% { box-shadow: inset 0 -4px 0 rgba(15,23,42,0.07), 0 0 0 0 hsl(var(--primary) / 0.35); }
+          50%      { box-shadow: inset 0 -4px 0 rgba(15,23,42,0.07), 0 0 0 7px hsl(var(--primary) / 0); }
+        }
+        @keyframes pin-blob {
+          0%, 100% { border-radius: 58% 42% 54% 46% / 50% 56% 44% 50%; }
+          50%      { border-radius: 46% 54% 44% 56% / 56% 46% 54% 44%; }
+        }
+        @keyframes pin-zzz {
+          0%   { opacity: 0; transform: translate(0, 6px) scale(0.8); }
+          25%  { opacity: 1; }
+          100% { opacity: 0; transform: translate(10px, -22px) scale(1.15); }
+        }
+        .pin-pop { animation: pin-pop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+        .pin-shake { animation: pin-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+        .pin-breathe { animation: pin-breathe 1.4s ease-in-out infinite; }
+        .pin-blob { animation: pin-blob 7s ease-in-out infinite; }
+        .pin-zzz { animation: pin-zzz 2.8s ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) {
+          .pin-pop, .pin-shake, .pin-breathe, .pin-blob, .pin-zzz { animation: none; }
+        }
+      `}</style>
+
+      {/* ── Hero: the brand photo under a navy wash ─────────────────────────── */}
+      <div className="relative flex-1 basis-[22%] min-h-[150px]">
+        <div
+          className="absolute inset-0 bg-cover bg-center"
+          style={{ backgroundImage: `url(${BG_IMAGE})` }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(8,14,32,0.78) 0%, rgba(8,14,32,0.6) 55%, rgba(8,14,32,0.82) 100%)",
+          }}
+        />
+
+        <div className="relative z-10 flex items-center justify-between px-5 pt-[max(1.25rem,env(safe-area-inset-top))]">
           <BrandLogo
-            className="h-12 w-auto object-contain sm:h-20"
+            className="h-9 w-auto object-contain"
             style={{
               filter:
-                "drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff)",
+                "drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff)",
             }}
           />
-        </div>
-
-        {/* ── 1. Title + PIN dots ───────────────────────────────────────────── */}
-        <div className="relative rounded-3xl border border-white/10 bg-white px-6 pb-5 pt-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)]">
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={() => void handleCancel()}
-            className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          <a
+            href={`mailto:${SUPPORT_EMAIL}`}
+            aria-label="Contact support"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition active:scale-95"
           >
-            ✕
-          </button>
+            <MessageCircleMore className="h-5 w-5" />
+          </a>
+        </div>
+      </div>
 
-          <div className="mb-4 text-center">
-            <h1 className="font-display text-xl font-bold tracking-tight text-foreground">
-              {!ready ? "\u00A0" : mode === "create" ? "Create your PIN" : "Enter your PIN"}
-            </h1>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              {!ready
-                ? "\u00A0"
-                : mode === "create"
-                ? "Choose 4 digits to secure your account."
-                : "Enter your 4-digit PIN to continue."}
-            </p>
-          </div>
+      {/* ── White sheet with a flowing top edge ─────────────────────────────── */}
+      <div className="relative bg-white pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <svg
+          aria-hidden
+          viewBox="0 0 390 40"
+          preserveAspectRatio="none"
+          className="absolute -top-[39px] left-0 h-[40px] w-full fill-white"
+        >
+          <path d="M0 40V24C0 12 10 6 26 6C84 6 118 18 204 18C292 18 330 2 366 5C381 6 390 16 390 28V40Z" />
+        </svg>
 
-          <div className="space-y-4">
-            <div>
-              {mode === "create" && (
-                <p className="mb-2 text-center text-sm font-medium text-foreground">New PIN</p>
-              )}
-              <PinDots
-                value={pin}
-                label={mode === "create" ? "New PIN" : "PIN"}
-                status={pinStatus}
-                active={ready && !locked && (mode === "enter" || activeField === "pin")}
-              />
-              <InlineError msg={pinError} />
+        {/* Identity row: blob avatar + greeting */}
+        <div className="relative flex items-start gap-5 px-6">
+          <div className="relative -mt-14 shrink-0">
+            {/* sleepy z's: drift away the moment the person starts typing */}
+            <div
+              aria-hidden
+              className={`pointer-events-none absolute -top-9 left-12 font-display font-bold text-primary transition-opacity duration-200 ${
+                typing || !ready ? "opacity-0" : "opacity-100"
+              }`}
+            >
+              <span className="pin-zzz absolute left-0 top-3 text-base" style={{ animationDelay: "0s" }}>z</span>
+              <span className="pin-zzz absolute left-4 top-0 text-xl" style={{ animationDelay: "0.9s" }}>z</span>
+              <span className="pin-zzz absolute left-9 -top-3 text-2xl" style={{ animationDelay: "1.8s" }}>Z</span>
             </div>
 
-            {mode === "create" && (
-              <div>
-                <p className="mb-2 text-center text-sm font-medium text-foreground">Confirm PIN</p>
-                <PinDots
-                  value={confirmPin}
-                  label="Confirm PIN"
-                  status={confirmStatus}
-                  active={ready && !locked && activeField === "confirm"}
-                />
-                <InlineError msg={confirmError} />
+            <div
+              className="pin-blob flex h-[104px] w-[104px] items-center justify-center bg-white shadow-[0_18px_40px_-14px_rgba(8,14,32,0.45)]"
+              style={{ borderRadius: "58% 42% 54% 46% / 50% 56% 44% 50%" }}
+            >
+              <div
+                className="flex h-[84px] w-[84px] items-center justify-center bg-primary/10"
+                style={{ borderRadius: "46% 54% 50% 50% / 54% 46% 54% 46%" }}
+              >
+                {initial ? (
+                  <span className="font-display text-4xl font-bold text-primary">{initial}</span>
+                ) : (
+                  <BrandLogo className="h-9 w-auto object-contain" />
+                )}
               </div>
-            )}
+            </div>
+          </div>
+
+          <div className="min-w-0 flex-1 pt-5">
+            <h1 className="font-display text-[26px] font-bold leading-[1.1] tracking-tight text-foreground [overflow-wrap:anywhere]">
+              {title}
+            </h1>
+            <p className="mt-2 text-sm leading-snug text-muted-foreground">{subtitle}</p>
           </div>
         </div>
 
-        {ready && (
-          <NumericKeypad
-            onDigit={onDigit}
-            onBackspace={onBackspace}
-            onClear={onClear}
-            onSubmit={() => handleSubmit()}
-            canSubmit={canSubmit}
-            busy={busy && !buttonDone}
-            done={buttonDone}
-            mode={mode === "create" ? "create" : "enter"}
-            disabled={locked}
-          />
-        )}
+        {/* PIN boxes */}
+        <div className="mt-7 space-y-4 px-6">
+          <div>
+            {mode === "create" && (
+              <p className="mb-2 text-center text-sm font-medium text-foreground">New PIN</p>
+            )}
+            <PinBoxes
+              value={pin}
+              label={mode === "create" ? "New PIN" : "PIN"}
+              status={pinStatus}
+              active={ready && !locked && (mode === "enter" || activeField === "pin")}
+            />
+            <InlineError msg={pinError} />
+          </div>
+
+          {mode === "create" && (
+            <div>
+              <p className="mb-2 text-center text-sm font-medium text-foreground">Confirm PIN</p>
+              <PinBoxes
+                value={confirmPin}
+                label="Confirm PIN"
+                status={confirmStatus}
+                active={ready && !locked && activeField === "confirm"}
+              />
+              <InlineError msg={confirmError} />
+            </div>
+          )}
+        </div>
+
+        {/* Keypad */}
+        <div className="mt-6 min-h-[292px]">
+          {ready && (
+            <NumericKeypad
+              order={keypadOrder}
+              onDigit={onDigit}
+              onBackspace={onBackspace}
+              onClear={onClear}
+              onSubmit={() => handleSubmit()}
+              canSubmit={canSubmit}
+              busy={busy && !buttonDone}
+              done={buttonDone}
+              mode={mode === "create" ? "create" : "enter"}
+              disabled={locked}
+            />
+          )}
+        </div>
+
+        <p className="mt-3 text-center text-sm text-muted-foreground">
+          {displayName ? `Not ${displayName}? ` : "Not you? "}
+          <button
+            type="button"
+            onClick={() => void handleCancel()}
+            className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:underline"
+          >
+            Log out
+          </button>
+        </p>
       </div>
     </div>
   );
