@@ -414,12 +414,24 @@ Flexiq Verve Support Team`,
       setNotice("Insufficient funds. Fund a balance before converting.");
       return;
     }
-    // Start from this page's balance when it has funds, otherwise the first funded balance
+
+    // "To" defaults to the wallet page you're on.
+    // "From" defaults to the first funded balance that isn't this page's currency
+    // (primary is listed first, so it's preferred).
     const here = entities.find((e) => e.currency === currency);
-    const from = here && here.balance > 0 ? here : funded[0];
+    const source = funded.find((e) => e.currency !== currency);
+
     resetConvertForm();
-    setCFrom(from.currency);
-    setCTo(otherThan(from.currency));
+    if (here && source) {
+      setCFrom(source.currency);
+      setCTo(here.currency);
+    } else {
+      // Only this page's balance has funds: it must be the source,
+      // so "To" falls back to another balance.
+      const from = here && here.balance > 0 ? here : funded[0];
+      setCFrom(from.currency);
+      setCTo(otherThan(from.currency));
+    }
     setConvertOpen(true);
   };
 
