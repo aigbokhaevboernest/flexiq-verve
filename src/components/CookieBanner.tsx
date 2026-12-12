@@ -11,14 +11,24 @@ const ANIMATION_FALLBACK_MS = 2500; // if the animation end is never detected, s
 const SLIDE_MS = 400; // slide in / out duration
 const TOAST_VISIBLE_MS = 3000; // "Cookie accepted" message stays this long
 
+const hasAccepted = () => {
+  try {
+    return localStorage.getItem(STORAGE_KEY) === "accepted";
+  } catch {
+    return false;
+  }
+};
+
 /**
- * Cookie banner shown on every page load / refresh.
+ * Cookie banner shown on every page load / refresh, until the user accepts.
+ * - Once "Accept" is tapped it is remembered (localStorage) and the banner never shows again.
+ * - Closing with X or doing nothing for 15 seconds ("declined") does NOT stop it:
+ *   it comes back on the next load / refresh.
  * - Waits for the page's opening animation (the `.page-enter` wrapper) to finish,
  *   then slides up from the bottom.
  * - Sits flush against the bottom, left and right edges of the screen, kept short so
  *   it doesn't cover the main button on pages like Login.
  * - Dark, 50% transparent background with a blur so the text stays readable.
- * - X (top left) or doing nothing for 15 seconds closes it as "declined".
  * - Accept closes it and slides a green "Cookie accepted successfully" message
  *   down from the top.
  */
@@ -50,6 +60,8 @@ export const CookieBanner = () => {
 
   // Wait for the opening animation, then slide the banner up
   useEffect(() => {
+    if (hasAccepted()) return; // already accepted: never show again
+
     const timers: ReturnType<typeof setTimeout>[] = [];
     let revealed = false;
     let cleanupListener: (() => void) | null = null;
