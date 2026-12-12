@@ -13,8 +13,8 @@ const MIN_VISITS = 2; // show from this visit onward
 const SNOOZE_DAYS = 30; // hide this long after "Not now"
 const SHOW_DELAY_MS = 1500;
 // Only these pages may show the prompt. Everything else (send, withdraw,
-// wallets, support, pin, login...) never shows it.
-const ALLOWED_PATHS = ["/dashboard"];
+// wallets, support, ...) never shows it.
+const ALLOWED_PATHS = ["/dashboard", "/login", "/signup", "/pin", "/pending"];
 /* ──────────────────────────────────── */
 
 const EASE = [0.22, 1, 0.36, 1] as const;
