@@ -20,6 +20,7 @@ declare global {
   }
 }
 
+// Add/remove languages here freely — code must be a valid Google Translate code.
 const LANGUAGES = [
   { code: "en", label: "English", flag: "🇺🇸" },
   { code: "es", label: "Español", flag: "🇪🇸" },
@@ -54,8 +55,8 @@ const LANGUAGES = [
 // Everything else (the public marketing pages) shows it.
 // The translation engine itself keeps running everywhere.
 const HIDE_ON_PREFIXES = [
+
   "/dashboard",
-  "/pin",
 ];
 
 const PAGE_LANGUAGE = "en";
@@ -76,6 +77,8 @@ function setLangCookie(targetCode: string) {
   const oneYear = 60 * 60 * 24 * 365;
   document.cookie = `${COOKIE_NAME}=${value}; path=/; max-age=${oneYear}`;
   const host = window.location.hostname;
+  // Skip domain-scoped cookies on plain IPs / localhost, where a leading
+  // dot isn't valid.
   if (host === "localhost" || isIpHost(host)) return;
   const parts = host.split(".");
   if (parts.length >= 2) {
@@ -84,6 +87,8 @@ function setLangCookie(targetCode: string) {
   }
 }
 
+// Google can set the cookie on several domain variants, so every one of them
+// has to be expired or the old language keeps coming back.
 function clearLangCookie() {
   const expire = "Thu, 01 Jan 1970 00:00:00 GMT";
   const host = window.location.hostname;
@@ -101,11 +106,13 @@ function clearLangCookie() {
   });
 }
 
+// Google adds translated-ltr / translated-rtl to <html> while a page is translated.
 function isPageTranslated(): boolean {
   const cl = document.documentElement.classList;
   return cl.contains("translated-ltr") || cl.contains("translated-rtl");
 }
 
+// One reload at most per 10 seconds, so a failing widget can never loop.
 function reloadOnce() {
   const last = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) || 0);
   if (Date.now() - last < 10000) return;
@@ -136,6 +143,9 @@ function loadGoogleTranslateScript() {
   document.body.appendChild(script);
 }
 
+// Drives Google's own hidden <select class="goog-te-combo"> directly instead
+// of reloading the page. Checking combo.options.length matters: right after a
+// cold page load the <select> can exist before Google has populated it.
 function applyGoogleLang(code: string, force = false): boolean {
   const combo = document.querySelector<HTMLSelectElement>(".goog-te-combo");
   if (!combo || combo.options.length <= 1) return false;
@@ -145,6 +155,9 @@ function applyGoogleLang(code: string, force = false): boolean {
   return true;
 }
 
+// Tries to apply the language for up to 5 seconds, then checks the page
+// really changed. If it didn't, reload once (the cookie is already set, so
+// Google translates on load; for English the cookie is cleared first).
 function applyAndVerify(code: string) {
   let tries = 0;
   const poll = setInterval(() => {
@@ -162,6 +175,8 @@ function applyAndVerify(code: string) {
   }, 5000);
 }
 
+// Re-firing "change" makes Google re-walk the DOM and translate anything new
+// (dialogs, toasts mounted into portals after the initial scan).
 function forceRetranslate(code: string) {
   applyGoogleLang(code, true);
 }
@@ -177,8 +192,6 @@ export default function LanguageSwitcher() {
 
   const rootRef = useRef<HTMLDivElement>(null);
   const currentRef = useRef("en");
-  const pathnameRef = useRef(pathname);
-  pathnameRef.current = pathname;
   const retranslateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const routeHidden = HIDE_ON_PREFIXES.some(
@@ -191,6 +204,7 @@ export default function LanguageSwitcher() {
     setCurrent(code);
   };
 
+  // Engine readiness: only enable languages once Google's dropdown has options.
   useEffect(() => {
     loadGoogleTranslateScript();
     let tries = 0;
@@ -201,6 +215,7 @@ export default function LanguageSwitcher() {
         setEngine("ready");
         clearInterval(id);
       } else if (tries >= 66) {
+        // ~20 seconds
         setEngine("failed");
         clearInterval(id);
       }
@@ -224,16 +239,12 @@ export default function LanguageSwitcher() {
 
     let retranslating = false;
     const scheduleRetranslate = () => {
-      // PIN keypad adds ripple nodes on every tap; re-walking the DOM causes visible glitches.
-      if (pathnameRef.current === "/pin" || pathnameRef.current.startsWith("/pin/")) return;
       if (currentRef.current === PAGE_LANGUAGE || retranslating) return;
       if (retranslateTimer.current) clearTimeout(retranslateTimer.current);
       retranslateTimer.current = setTimeout(() => {
         retranslating = true;
         forceRetranslate(currentRef.current);
-        setTimeout(() => {
-          retranslating = false;
-        }, 1500);
+        setTimeout(() => { retranslating = false; }, 1500);
       }, 400);
     };
 
@@ -257,6 +268,7 @@ export default function LanguageSwitcher() {
       if (retranslateTimer.current) clearTimeout(retranslateTimer.current);
     };
 
+    // Re-apply translation state on load/refresh.
     const cookieVal = getCookie(COOKIE_NAME);
     if (cookieVal) {
       const to = cookieVal.split("/")[2];
@@ -268,6 +280,8 @@ export default function LanguageSwitcher() {
       return cleanup;
     }
 
+    // Browser-language auto-detect runs once per session, and never if the
+    // user has already picked a language themselves (including English).
     if (
       !sessionStorage.getItem(AUTO_DETECT_FLAG) &&
       !localStorage.getItem(USER_CHOICE_KEY)
@@ -289,10 +303,12 @@ export default function LanguageSwitcher() {
     return cleanup;
   }, []);
 
+  // Close the dropdown whenever the switcher becomes hidden (route change / dismiss).
   useEffect(() => {
     if (hidden) setOpen(false);
   }, [hidden]);
 
+  // Close the dropdown on outside click / Escape.
   useEffect(() => {
     if (!open) return;
 
@@ -328,6 +344,7 @@ export default function LanguageSwitcher() {
     applyAndVerify(code);
   }
 
+  // Hides the button only. The current language stays applied.
   function dismiss() {
     setOpen(false);
     setDismissed(true);
@@ -337,6 +354,8 @@ export default function LanguageSwitcher() {
 
   return (
     <div ref={rootRef} className="fixed bottom-4 left-4 z-[9999]">
+      {/* Host div for Google's script. Always mounted (even when the button is
+          hidden) so translation keeps working across routes. */}
       <div
         id="google_translate_element"
         className="absolute w-px h-px overflow-hidden opacity-0 pointer-events-none"
@@ -344,6 +363,7 @@ export default function LanguageSwitcher() {
 
       {!hidden && (
         <>
+          {/* Dropdown panel — opens upward since the button sits at the bottom */}
           {open && (
             <div
               role="listbox"
@@ -370,6 +390,7 @@ export default function LanguageSwitcher() {
               )}
 
               {LANGUAGES.map((lang) => {
+                // English can always be chosen (it just clears the translation).
                 const disabled = engine !== "ready" && lang.code !== PAGE_LANGUAGE;
                 return (
                   <button
@@ -391,6 +412,7 @@ export default function LanguageSwitcher() {
             </div>
           )}
 
+          {/* Floating trigger button + dismiss (X) */}
           <div className="relative">
             <button
               type="button"
