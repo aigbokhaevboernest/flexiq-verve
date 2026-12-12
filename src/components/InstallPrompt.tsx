@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bolt, Maximize, Check, Share, SquarePlus, X } from "lucide-react";
+import { Check, Share, SquarePlus, X } from "lucide-react";
 
 /* ───────────── Settings ───────────── */
 const APP_NAME = "Flexiq Verve";
@@ -49,8 +49,6 @@ const isIOS = () =>
 const otherDialogOpen = () => !!document.querySelector('[role="dialog"], [role="alertdialog"]');
 
 const BENEFITS = [
-  { icon: Bolt, text: "Open your account in one tap" },
-  { icon: Maximize, text: "Full screen, no browser bar" },
   { icon: Check, text: "Your Flexiq Verve icon on the home screen" },
 ];
 
@@ -141,8 +139,8 @@ export default function InstallPrompt() {
           <motion.div
             role="region"
             aria-label={`Install ${APP_NAME}`}
-            className="pointer-events-auto relative w-full rounded-b-3xl px-4 pb-2 text-white shadow-2xl backdrop-blur-md"
-            style={{ background: BANNER_BG, paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}
+            className="pointer-events-auto relative w-full rounded-b-3xl px-4 pb-1.5 text-white shadow-2xl backdrop-blur-md"
+            style={{ background: BANNER_BG, paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}
             initial={{ y: "-100%" }}
             animate={{ y: 0 }}
             exit={{ y: "-100%" }}
@@ -157,7 +155,7 @@ export default function InstallPrompt() {
             <div className="flex items-center gap-3">
               {logoFailed ? (
                 <div
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-lg font-bold"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-lg font-bold"
                   style={{ color: ACCENT_BTN }}
                   aria-hidden="true"
                 >
@@ -167,10 +165,10 @@ export default function InstallPrompt() {
                 <img
                   src={LOGO_SRC}
                   alt={`${APP_NAME} logo`}
-                  width={44}
-                  height={44}
+                  width={40}
+                  height={40}
                   onError={() => setLogoFailed(true)}
-                  className="h-11 w-11 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-1 shadow-sm"
+                  className="h-10 w-10 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-1 shadow-sm"
                 />
               )}
               <div className="min-w-0 flex-1">
@@ -191,7 +189,7 @@ export default function InstallPrompt() {
               </button>
             </div>
 
-            <ul className="mt-3 space-y-1.5">
+            <ul className="mt-2 space-y-1">
               {BENEFITS.map(({ icon: Icon, text }) => (
                 <li key={text} className="flex items-center gap-2.5 text-[13px]">
                   <span
@@ -205,12 +203,12 @@ export default function InstallPrompt() {
               ))}
             </ul>
 
-            <div className="mt-3.5">
+            <div className="mt-2.5">
               {deferred ? (
                 <button
                   type="button"
                   onClick={install}
-                  className="h-11 w-full rounded-full text-sm font-semibold transition-opacity hover:opacity-90"
+                  className="h-10 w-full rounded-full text-sm font-semibold transition-opacity hover:opacity-90"
                   style={{ background: "#fff", color: ACCENT_BTN }}
                 >
                   Install app
@@ -218,15 +216,15 @@ export default function InstallPrompt() {
               ) : (
                 // iOS: same steps in Safari, Chrome, Firefox, Edge
                 <ol className="grid grid-cols-3 gap-1.5 text-center text-[11px] leading-tight text-white">
-                  <li className="rounded-xl bg-white/15 px-1.5 py-2.5">
+                  <li className="rounded-xl bg-white/15 px-1.5 py-2">
                     <Share className="mx-auto mb-1 h-4 w-4" style={{ color: "#fff" }} />
                     Tap <b>Share</b>
                   </li>
-                  <li className="rounded-xl bg-white/15 px-1.5 py-2.5">
+                  <li className="rounded-xl bg-white/15 px-1.5 py-2">
                     <SquarePlus className="mx-auto mb-1 h-4 w-4" style={{ color: "#fff" }} />
                     Choose <b>Add to Home Screen</b>
                   </li>
-                  <li className="rounded-xl bg-white/15 px-1.5 py-2.5">
+                  <li className="rounded-xl bg-white/15 px-1.5 py-2">
                     <Check className="mx-auto mb-1 h-4 w-4" style={{ color: "#fff" }} />
                     Tap <b>Add</b>
                   </li>
@@ -236,13 +234,13 @@ export default function InstallPrompt() {
               <button
                 type="button"
                 onClick={dismiss}
-                className="mt-1.5 h-9 w-full rounded-full text-[13px] font-medium text-white/90 hover:bg-white/10"
+                className="mt-1 h-8 w-full rounded-full text-[13px] font-medium text-white/90 hover:bg-white/10"
               >
                 Not now
               </button>
             </div>
 
-            <div className="mx-auto mt-1.5 h-1 w-9 rounded-full bg-white/40" />
+            <div className="mx-auto mt-1 h-1 w-9 rounded-full bg-white/40" />
           </motion.div>
         </div>
       )}
