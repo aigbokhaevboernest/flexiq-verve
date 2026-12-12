@@ -12,6 +12,7 @@ const ACCENT_BTN = "hsl(206 85% 42%)"; // darker blue so white button text stays
 const SHOW_DELAY_MS = 1500;
 const RETRY_MS = 2000; // re-check every 2s if another dialog is blocking
 const MAX_RETRIES = 30; // stop retrying after ~60s
+const SNOOZE_DAYS = 30; // "Not now" hides the prompt for this many days
 // Only these pages may show the prompt. Everything else (send, withdraw,
 // wallets, support, ...) never shows it.
 const ALLOWED_PATHS = ["/dashboard", "/login", "/signup", "/pin", "/pending"];
@@ -19,6 +20,7 @@ const ALLOWED_PATHS = ["/dashboard", "/login", "/signup", "/pin", "/pending"];
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const KEY_INSTALLED = "install-prompt-installed"; // localStorage: set once the app is installed
+const KEY_SNOOZE = "install-prompt-snooze-until"; // localStorage: timestamp (ms) until which it stays hidden
 const KEY_SHOWN = "install-prompt-shown"; // sessionStorage: once per visit (session)
 
 interface BeforeInstallPromptEvent extends Event {
@@ -31,6 +33,12 @@ const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } ca
 const ssGet = (k: string) => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const ssSet = (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch {} };
 
+const isSnoozed = () => {
+  const until = Number(lsGet(KEY_SNOOZE));
+  return Number.isFinite(until) && until > Date.now();
+};
+const snooze = () => lsSet(KEY_SNOOZE, String(Date.now() + SNOOZE_DAYS * 24 * 60 * 60 * 1000));
+
 const isStandalone = () =>
   window.matchMedia?.("(display-mode: standalone)").matches ||
   (navigator as any).standalone === true;
@@ -38,9 +46,6 @@ const isStandalone = () =>
 const isIOS = () =>
   /iphone|ipad|ipod/i.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); // iPadOS
-
-// Chrome / Firefox / Edge on iOS can't add to home screen; only Safari can.
-const isIOSSafari = () => isIOS() && !/crios|fxios|edgios|opios|gsa/i.test(navigator.userAgent);
 
 // Don't open on top of another modal (send, withdraw, code verification...)
 const otherDialogOpen = () => !!document.querySelector('[role="dialog"], [role="alertdialog"]');
@@ -60,7 +65,6 @@ export default function InstallPrompt() {
   const [ready, setReady] = useState(false);
   const [tick, setTick] = useState(0); // bumps to re-check when another dialog blocks us
   const ios = typeof navigator !== "undefined" && isIOS();
-  const iosSafari = typeof navigator !== "undefined" && isIOSSafari();
 
   // Browser install event (Chrome, Edge, Android, Samsung Internet)
   useEffect(() => {
@@ -81,9 +85,9 @@ export default function InstallPrompt() {
     };
   }, []);
 
-  // Eligibility: shows on every visit until the app is installed
+  // Eligibility: not installed and not snoozed
   useEffect(() => {
-    if (isStandalone() || lsGet(KEY_INSTALLED)) return;
+    if (isStandalone() || lsGet(KEY_INSTALLED) || isSnoozed()) return;
     const t = setTimeout(() => setReady(true), SHOW_DELAY_MS);
     return () => clearTimeout(t);
   }, []);
@@ -106,8 +110,11 @@ export default function InstallPrompt() {
     setOpen(true);
   }, [ready, deferred, ios, onAllowedPage, tick]);
 
-  // Closing hides it for this visit only; it returns next visit until installed
-  const dismiss = useCallback(() => setOpen(false), []);
+  // Any manual close hides it for 30 days
+  const dismiss = useCallback(() => {
+    snooze();
+    setOpen(false);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -131,9 +138,12 @@ export default function InstallPrompt() {
     <AnimatePresence>
       {open && (
         // z-[70] sits above BottomGlassNav (z-50) and Radix dialogs (z-50)
-        <div className="fixed inset-0 z-[70] flex items-end justify-center">
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center px-3"
+          style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+        >
           <motion.div
-            className="absolute inset-0 bg-black/45"
+            className="absolute inset-0 bg-black/40"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -145,93 +155,91 @@ export default function InstallPrompt() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="install-title"
-            className="relative w-full max-w-md rounded-t-[28px] bg-white px-6 pt-3 text-slate-900 shadow-2xl"
-            style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
-            initial={{ y: "100%" }}
+            className="relative w-full max-w-sm rounded-3xl bg-white px-4 pb-4 pt-2.5 text-slate-900 shadow-2xl"
+            initial={{ y: "120%" }}
             animate={{ y: 0 }}
-            exit={{ y: "100%" }}
+            exit={{ y: "120%" }}
             transition={{ duration: 0.45, ease: EASE }}
             drag="y"
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.6 }}
             onDragEnd={(_, info) => {
-              if (info.offset.y > 90 || info.velocity.y > 500) dismiss();
+              if (info.offset.y > 70 || info.velocity.y > 500) dismiss();
             }}
           >
-            <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-slate-200" />
+            <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-slate-200" />
 
             <button
               type="button"
               onClick={dismiss}
               aria-label="Close"
-              className="absolute right-4 top-4 rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              className="absolute right-3 top-3 rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
             >
-              <X className="h-5 w-5" />
+              <X className="h-4 w-4" />
             </button>
 
-            <div className="flex flex-col items-center text-center">
+            <div className="flex items-center gap-3 pr-6">
               <img
                 src={LOGO_SRC}
                 alt={`${APP_NAME} logo`}
-                className="h-20 w-20 rounded-[22px] border border-slate-200 bg-white object-contain p-2 shadow-sm"
+                className="h-11 w-11 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-1.5 shadow-sm"
               />
-              <h2 id="install-title" className="mt-4 text-2xl font-semibold tracking-tight">
-                Install {APP_NAME}
-              </h2>
-              <p className="mt-1.5 max-w-xs text-sm text-slate-500">
-                Add the app to your home screen for quick, secure access to your account.
-              </p>
+              <div className="min-w-0">
+                <h2 id="install-title" className="text-base font-semibold leading-tight tracking-tight">
+                  Install {APP_NAME}
+                </h2>
+                <p className="mt-0.5 text-xs leading-snug text-slate-500">
+                  Quick, secure access from your home screen.
+                </p>
+              </div>
             </div>
 
-            <ul className="mt-5 space-y-2.5">
+            <ul className="mt-3 space-y-1.5">
               {BENEFITS.map(({ icon: Icon, text }) => (
-                <li key={text} className="flex items-center gap-3 text-sm">
+                <li key={text} className="flex items-center gap-2.5 text-[13px]">
                   <span
-                    className="flex h-8 w-8 items-center justify-center rounded-full"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
                     style={{ background: ACCENT_SOFT, color: ACCENT_BTN }}
                   >
-                    <Icon className="h-4 w-4" />
+                    <Icon className="h-3.5 w-3.5" />
                   </span>
                   {text}
                 </li>
               ))}
             </ul>
 
-            <div className="mt-6">
+            <div className="mt-3.5">
               {deferred ? (
                 <button
                   type="button"
                   onClick={install}
-                  className="h-12 w-full rounded-full text-base font-semibold text-white transition-opacity hover:opacity-90"
+                  className="h-11 w-full rounded-full text-sm font-semibold text-white transition-opacity hover:opacity-90"
                   style={{ background: ACCENT_BTN }}
                 >
                   Install app
                 </button>
-              ) : iosSafari ? (
-                <ol className="grid grid-cols-3 gap-2 text-center text-xs text-slate-600">
-                  <li className="rounded-2xl bg-slate-50 px-2 py-3">
-                    <Share className="mx-auto mb-1.5 h-5 w-5" style={{ color: ACCENT_BTN }} />
-                    Tap <b>Share</b> at the bottom
+              ) : (
+                // iOS: same steps in Safari, Chrome, Firefox, Edge
+                <ol className="grid grid-cols-3 gap-1.5 text-center text-[11px] leading-tight text-slate-600">
+                  <li className="rounded-xl bg-slate-50 px-1.5 py-2.5">
+                    <Share className="mx-auto mb-1 h-4 w-4" style={{ color: ACCENT_BTN }} />
+                    Tap <b>Share</b>
                   </li>
-                  <li className="rounded-2xl bg-slate-50 px-2 py-3">
-                    <SquarePlus className="mx-auto mb-1.5 h-5 w-5" style={{ color: ACCENT_BTN }} />
+                  <li className="rounded-xl bg-slate-50 px-1.5 py-2.5">
+                    <SquarePlus className="mx-auto mb-1 h-4 w-4" style={{ color: ACCENT_BTN }} />
                     Choose <b>Add to Home Screen</b>
                   </li>
-                  <li className="rounded-2xl bg-slate-50 px-2 py-3">
-                    <Check className="mx-auto mb-1.5 h-5 w-5" style={{ color: ACCENT_BTN }} />
+                  <li className="rounded-xl bg-slate-50 px-1.5 py-2.5">
+                    <Check className="mx-auto mb-1 h-4 w-4" style={{ color: ACCENT_BTN }} />
                     Tap <b>Add</b>
                   </li>
                 </ol>
-              ) : (
-                <p className="rounded-2xl bg-slate-50 px-4 py-3 text-center text-sm text-slate-600">
-                  To install, open this page in <b>Safari</b>, then tap Share and Add to Home Screen.
-                </p>
               )}
 
               <button
                 type="button"
                 onClick={dismiss}
-                className="mt-3 h-11 w-full rounded-full text-sm font-medium text-slate-500 hover:bg-slate-50"
+                className="mt-1.5 h-9 w-full rounded-full text-[13px] font-medium text-slate-500 hover:bg-slate-50"
               >
                 Not now
               </button>
