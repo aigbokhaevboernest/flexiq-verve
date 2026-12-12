@@ -1,1 +1,1 @@
-FILE:/home/workdir/artifacts/Pin_full.tsx
+RESTORE_FROM_ARTIFACT
