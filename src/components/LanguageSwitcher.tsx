@@ -429,7 +429,7 @@ export default function LanguageSwitcher() {
               type="button"
               onClick={dismiss}
               aria-label="Hide language selector"
-              className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full border border-white/20 bg-black/85 text-white shadow hover:bg-black"
+              className="absolute -top-2 -left-2 flex h-5 w-5 items-center justify-center rounded-full border border-white/20 bg-black/85 text-white shadow hover:bg-black"
             >
               <X className="h-3 w-3" />
             </button>
