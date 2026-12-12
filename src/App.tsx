@@ -54,6 +54,7 @@ import { SplashScreen } from "./components/SplashScreen";
 import { useSessionTimeout } from "./hooks/useSessionTimeout";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import LiveChat from "@/components/LiveChat";
+import InstallPrompt from "@/components/InstallPrompt";
 import GuestOnly from "@/components/GuestOnly";
 import ScrollToTop from "@/components/ScrollToTop";
 
@@ -229,6 +230,13 @@ const App = () => (
             Wrapped in a boundary so a chat failure can never blank the app. */}
         <SilentBoundary>
           <LiveChat />
+        </SilentBoundary>
+
+        {/* "Install the app" bottom sheet. Mounted once, inside BrowserRouter (it needs
+            useLocation). It only shows on the pages listed in ALLOWED_PATHS inside the
+            component. Same boundary idea: if it ever throws, the app keeps working. */}
+        <SilentBoundary>
+          <InstallPrompt />
         </SilentBoundary>
       </BrowserRouter>
     </TooltipProvider>
