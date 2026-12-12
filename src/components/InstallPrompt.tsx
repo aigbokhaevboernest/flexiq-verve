@@ -6,9 +6,8 @@ import { Bolt, Maximize, Check, Share, SquarePlus, X } from "lucide-react";
 /* ───────────── Settings ───────────── */
 const APP_NAME = "Flexiq Verve";
 const LOGO_SRC = `${import.meta.env.BASE_URL}logo.png`; // file must be in /public/logo.png
-const ACCENT = "hsl(206 85% 62%)"; // icons (your primary blue)
-const ACCENT_SOFT = "hsl(206 85% 62% / 0.14)"; // icon circles
-const ACCENT_BTN = "hsl(206 85% 42%)"; // darker blue so white button text stays readable
+const ACCENT_BTN = "hsl(206 85% 38%)"; // brand blue: banner colour and button text
+const BANNER_BG = "hsl(206 85% 38% / 0.92)"; // banner: full colour, slightly see-through
 const RETRY_MS = 2000; // re-check every 2s if another dialog is blocking
 const MAX_RETRIES = 30; // stop retrying after ~60s
 const SNOOZE_DAYS = 30; // "Not now" hides the prompt for this many days
@@ -142,8 +141,8 @@ export default function InstallPrompt() {
           <motion.div
             role="region"
             aria-label={`Install ${APP_NAME}`}
-            className="pointer-events-auto relative w-full rounded-b-3xl bg-white px-4 pb-2 text-slate-900 shadow-2xl"
-            style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}
+            className="pointer-events-auto relative w-full rounded-b-3xl px-4 pb-2 text-white shadow-2xl backdrop-blur-md"
+            style={{ background: BANNER_BG, paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}
             initial={{ y: "-100%" }}
             animate={{ y: 0 }}
             exit={{ y: "-100%" }}
@@ -158,8 +157,8 @@ export default function InstallPrompt() {
             <div className="flex items-center gap-3">
               {logoFailed ? (
                 <div
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg font-bold text-white"
-                  style={{ background: ACCENT_BTN }}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-lg font-bold"
+                  style={{ color: ACCENT_BTN }}
                   aria-hidden="true"
                 >
                   {APP_NAME.charAt(0)}
@@ -178,7 +177,7 @@ export default function InstallPrompt() {
                 <h2 id="install-title" className="text-base font-semibold leading-tight tracking-tight">
                   Install {APP_NAME}
                 </h2>
-                <p className="mt-0.5 text-xs leading-snug text-slate-500">
+                <p className="mt-0.5 text-xs leading-snug text-white/90">
                   Quick, secure access from your home screen.
                 </p>
               </div>
@@ -186,7 +185,7 @@ export default function InstallPrompt() {
                 type="button"
                 onClick={dismiss}
                 aria-label="Close"
-                className="shrink-0 self-start rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                className="shrink-0 self-start rounded-full p-1.5 text-white/80 hover:bg-white/15 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -197,7 +196,7 @@ export default function InstallPrompt() {
                 <li key={text} className="flex items-center gap-2.5 text-[13px]">
                   <span
                     className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
-                    style={{ background: ACCENT_SOFT, color: ACCENT_BTN }}
+                    style={{ background: "rgba(255,255,255,0.2)", color: "#fff" }}
                   >
                     <Icon className="h-3.5 w-3.5" />
                   </span>
@@ -211,24 +210,24 @@ export default function InstallPrompt() {
                 <button
                   type="button"
                   onClick={install}
-                  className="h-11 w-full rounded-full text-sm font-semibold text-white transition-opacity hover:opacity-90"
-                  style={{ background: ACCENT_BTN }}
+                  className="h-11 w-full rounded-full text-sm font-semibold transition-opacity hover:opacity-90"
+                  style={{ background: "#fff", color: ACCENT_BTN }}
                 >
                   Install app
                 </button>
               ) : (
                 // iOS: same steps in Safari, Chrome, Firefox, Edge
-                <ol className="grid grid-cols-3 gap-1.5 text-center text-[11px] leading-tight text-slate-600">
-                  <li className="rounded-xl bg-slate-50 px-1.5 py-2.5">
-                    <Share className="mx-auto mb-1 h-4 w-4" style={{ color: ACCENT_BTN }} />
+                <ol className="grid grid-cols-3 gap-1.5 text-center text-[11px] leading-tight text-white">
+                  <li className="rounded-xl bg-white/15 px-1.5 py-2.5">
+                    <Share className="mx-auto mb-1 h-4 w-4" style={{ color: "#fff" }} />
                     Tap <b>Share</b>
                   </li>
-                  <li className="rounded-xl bg-slate-50 px-1.5 py-2.5">
-                    <SquarePlus className="mx-auto mb-1 h-4 w-4" style={{ color: ACCENT_BTN }} />
+                  <li className="rounded-xl bg-white/15 px-1.5 py-2.5">
+                    <SquarePlus className="mx-auto mb-1 h-4 w-4" style={{ color: "#fff" }} />
                     Choose <b>Add to Home Screen</b>
                   </li>
-                  <li className="rounded-xl bg-slate-50 px-1.5 py-2.5">
-                    <Check className="mx-auto mb-1 h-4 w-4" style={{ color: ACCENT_BTN }} />
+                  <li className="rounded-xl bg-white/15 px-1.5 py-2.5">
+                    <Check className="mx-auto mb-1 h-4 w-4" style={{ color: "#fff" }} />
                     Tap <b>Add</b>
                   </li>
                 </ol>
@@ -237,13 +236,13 @@ export default function InstallPrompt() {
               <button
                 type="button"
                 onClick={dismiss}
-                className="mt-1.5 h-9 w-full rounded-full text-[13px] font-medium text-slate-500 hover:bg-slate-50"
+                className="mt-1.5 h-9 w-full rounded-full text-[13px] font-medium text-white/90 hover:bg-white/10"
               >
                 Not now
               </button>
             </div>
 
-            <div className="mx-auto mt-1.5 h-1 w-9 rounded-full bg-slate-200" />
+            <div className="mx-auto mt-1.5 h-1 w-9 rounded-full bg-white/40" />
           </motion.div>
         </div>
       )}
