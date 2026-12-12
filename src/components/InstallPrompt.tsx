@@ -9,19 +9,17 @@ const LOGO_SRC = "/logo.png";
 const ACCENT = "hsl(206 85% 62%)"; // icons (your primary blue)
 const ACCENT_SOFT = "hsl(206 85% 62% / 0.14)"; // icon circles
 const ACCENT_BTN = "hsl(206 85% 42%)"; // darker blue so white button text stays readable
-const MIN_VISITS = 2; // show from this visit onward
-const SNOOZE_DAYS = 30; // hide this long after "Not now"
 const SHOW_DELAY_MS = 1500;
+const RETRY_MS = 2000; // re-check every 2s if another dialog is blocking
+const MAX_RETRIES = 30; // stop retrying after ~60s
 // Only these pages may show the prompt. Everything else (send, withdraw,
 // wallets, support, ...) never shows it.
 const ALLOWED_PATHS = ["/dashboard", "/login", "/signup", "/pin", "/pending"];
 /* ──────────────────────────────────── */
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-const KEY_DISMISSED = "install-prompt-dismissed-at";
-const KEY_VISITS = "install-prompt-visits";
-const KEY_COUNTED = "install-prompt-counted"; // sessionStorage
-const KEY_SHOWN = "install-prompt-shown"; // sessionStorage
+const KEY_INSTALLED = "install-prompt-installed"; // localStorage: set once the app is installed
+const KEY_SHOWN = "install-prompt-shown"; // sessionStorage: once per visit (session)
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -44,20 +42,6 @@ const isIOS = () =>
 // Chrome / Firefox / Edge on iOS can't add to home screen; only Safari can.
 const isIOSSafari = () => isIOS() && !/crios|fxios|edgios|opios|gsa/i.test(navigator.userAgent);
 
-const recentlyDismissed = () => {
-  const at = Number(lsGet(KEY_DISMISSED));
-  return !!at && Date.now() - at < SNOOZE_DAYS * 24 * 60 * 60 * 1000;
-};
-
-// One visit per browser session
-const countVisit = () => {
-  if (ssGet(KEY_COUNTED)) return Number(lsGet(KEY_VISITS) || 0);
-  ssSet(KEY_COUNTED, "1");
-  const n = Number(lsGet(KEY_VISITS) || 0) + 1;
-  lsSet(KEY_VISITS, String(n));
-  return n;
-};
-
 // Don't open on top of another modal (send, withdraw, code verification...)
 const otherDialogOpen = () => !!document.querySelector('[role="dialog"], [role="alertdialog"]');
 
@@ -74,6 +58,7 @@ export default function InstallPrompt() {
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
+  const [tick, setTick] = useState(0); // bumps to re-check when another dialog blocks us
   const ios = typeof navigator !== "undefined" && isIOS();
   const iosSafari = typeof navigator !== "undefined" && isIOSSafari();
 
@@ -86,7 +71,7 @@ export default function InstallPrompt() {
     const onInstalled = () => {
       setOpen(false);
       setDeferred(null);
-      lsSet(KEY_DISMISSED, String(Date.now()));
+      lsSet(KEY_INSTALLED, "1");
     };
     window.addEventListener("beforeinstallprompt", onBefore);
     window.addEventListener("appinstalled", onInstalled);
@@ -96,10 +81,9 @@ export default function InstallPrompt() {
     };
   }, []);
 
-  // Eligibility: not installed, not snoozed, enough visits
+  // Eligibility: shows on every visit until the app is installed
   useEffect(() => {
-    if (isStandalone() || recentlyDismissed()) return;
-    if (countVisit() < MIN_VISITS) return;
+    if (isStandalone() || lsGet(KEY_INSTALLED)) return;
     const t = setTimeout(() => setReady(true), SHOW_DELAY_MS);
     return () => clearTimeout(t);
   }, []);
@@ -112,15 +96,18 @@ export default function InstallPrompt() {
     }
     if (!ready || !(deferred || ios)) return;
     if (ssGet(KEY_SHOWN)) return; // once per session
-    if (otherDialogOpen()) return;
+    if (otherDialogOpen()) {
+      // Another modal is up: check again shortly instead of giving up for the session
+      if (tick >= MAX_RETRIES) return;
+      const t = setTimeout(() => setTick((n) => n + 1), RETRY_MS);
+      return () => clearTimeout(t);
+    }
     ssSet(KEY_SHOWN, "1");
     setOpen(true);
-  }, [ready, deferred, ios, onAllowedPage]);
+  }, [ready, deferred, ios, onAllowedPage, tick]);
 
-  const dismiss = useCallback(() => {
-    lsSet(KEY_DISMISSED, String(Date.now()));
-    setOpen(false);
-  }, []);
+  // Closing hides it for this visit only; it returns next visit until installed
+  const dismiss = useCallback(() => setOpen(false), []);
 
   useEffect(() => {
     if (!open) return;
@@ -134,8 +121,10 @@ export default function InstallPrompt() {
     await deferred.prompt();
     const { outcome } = await deferred.userChoice;
     setDeferred(null);
-    if (outcome === "accepted") setOpen(false);
-    else dismiss();
+    if (outcome === "accepted") {
+      lsSet(KEY_INSTALLED, "1");
+      setOpen(false);
+    } else dismiss();
   };
 
   return (
