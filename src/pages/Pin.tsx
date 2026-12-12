@@ -1,1 +1,1 @@
-PLACEHOLDER_PIN
+FILE:/home/workdir/artifacts/Pin_full.tsx
