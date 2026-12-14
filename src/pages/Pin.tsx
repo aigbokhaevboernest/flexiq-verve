@@ -14,11 +14,16 @@ import {
   Fingerprint,
   Unlock as UnlockIcon,
   MessageCircleMore,
+  MailCheck,
 } from "lucide-react";
 
 // Photo lives in public/login-bg.JPG (name is case-sensitive)
 const BG_IMAGE = "/login-bg.JPG";
 const PIN_LENGTH = 4;
+const CODE_LENGTH = 6;
+const CODE_TTL_MIN = 10; // reset code validity
+const RESEND_SECONDS = 30;
+const MAX_CODE_TRIES = 5;
 const MAX_ATTEMPTS = 5;
 const SUPPORT_EMAIL = "support@flexiqverve.com";
 const ORDERED = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
@@ -26,6 +31,7 @@ const ORDERED = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 const SHEET_ZOOM = 0.85;
 
 type BoxStatus = "idle" | "error" | "success";
+type ResetStep = null | "confirm" | "code";
 
 // ─── Small helpers ────────────────────────────────────────────────────────────
 
@@ -70,6 +76,19 @@ const buzz = () => {
   } catch {
     /* ignore */
   }
+};
+
+// 6-digit code from the browser's secure random generator
+const makeCode = () => {
+  const a = new Uint32Array(1);
+  crypto.getRandomValues(a);
+  return String(a[0] % 1_000_000).padStart(CODE_LENGTH, "0");
+};
+
+const maskEmail = (e: string) => {
+  const [n, d] = e.split("@");
+  if (!n || !d) return e;
+  return `${n.slice(0, 2)}${"•".repeat(Math.max(1, n.length - 2))}@${d}`;
 };
 
 // Attempt counter + lockout (stored on this device)
@@ -206,11 +225,10 @@ const PinBoxes = ({
               : status === "success"
               ? "border-emerald-400 bg-emerald-50"
               : isActive
-              ? "pin-breathe border-primary bg-white"
+              ? "pin-breathe pa-border bg-white"
               : "border-transparent bg-slate-100";
 
-          const dot =
-            status === "error" ? "bg-red-500" : status === "success" ? "bg-emerald-500" : "bg-primary";
+          const dot = status === "error" ? "bg-red-500" : status === "success" ? "bg-emerald-500" : "pa-bg";
 
           return (
             <span
@@ -287,13 +305,13 @@ const Key = ({
       onClick={(e) => {
         if (e.detail === 0) onPress();
       }}
-      className={`relative mx-auto flex h-[68px] w-[68px] touch-manipulation select-none items-center justify-center overflow-hidden rounded-full transition-transform duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:pointer-events-none ${className}`}
+      className={`relative mx-auto flex h-[68px] w-[68px] touch-manipulation select-none items-center justify-center overflow-hidden rounded-full bg-transparent transition-transform duration-100 active:scale-95 disabled:pointer-events-none ${className}`}
     >
       {ripples.map((r) => (
         <span
           key={r.id}
           aria-hidden
-          className="pin-ripple pointer-events-none absolute h-20 w-20 rounded-full bg-primary/25"
+          className="pin-ripple pa-ripple pointer-events-none absolute h-20 w-20 rounded-full"
           style={{ left: r.x - 40, top: r.y - 40 }}
         />
       ))}
@@ -302,7 +320,7 @@ const Key = ({
   );
 };
 
-const numeral = "font-display text-[30px] font-medium tabular-nums text-foreground disabled:text-slate-300";
+const numeral = "font-display text-[30px] font-medium tabular-nums text-slate-900 disabled:text-slate-300";
 
 const NumericKeypad = ({
   onDigit,
@@ -356,9 +374,9 @@ const NumericKeypad = ({
           done
             ? "bg-emerald-500 text-white"
             : canSubmit
-            ? "bg-primary text-primary-foreground shadow-lg shadow-primary/30"
+            ? "pa-bg pa-glow text-white"
             : showBio
-            ? "text-primary"
+            ? "pa-text"
             : "text-slate-300"
         }
       >
@@ -444,7 +462,18 @@ const Pin = () => {
   const [bioEnrolled, setBioEnrolled] = useState(() => !!read("pinBio"));
   const [offer, setOffer] = useState<string | null>(null);
   const [offerBusy, setOfferBusy] = useState(false);
-  const [forgotOpen, setForgotOpen] = useState(false);
+
+  // Forgot-PIN flow: confirm → email code → (verified) create a new PIN
+  const [resetStep, setResetStep] = useState<ResetStep>(null);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [codeInput, setCodeInput] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const [sentTo, setSentTo] = useState("");
+  const [resendAt, setResendAt] = useState(0);
+  const codeTriesRef = useRef(0);
+  // True once the emailed code has been checked; stops the page falling back to "enter" mode
+  const resetVerifiedRef = useRef(false);
+  const [resetVerified, setResetVerified] = useState(false);
 
   const submittingRef = useRef(false);
   const greeting = useMemo(greetingForNow, []);
@@ -454,6 +483,7 @@ const Pin = () => {
 
   const lockedOut = lockUntil > now;
   const secondsLeft = Math.max(0, Math.ceil((lockUntil - now) / 1000));
+  const resendLeft = Math.max(0, Math.ceil((resendAt - now) / 1000));
   const bioReady = bioAvailable && bioEnrolled;
 
   // Clear sensitive state when leaving the page
@@ -468,16 +498,17 @@ const Pin = () => {
     void bioSupported().then(setBioAvailable);
   }, []);
 
-  // Tick while locked so the countdown updates and the keypad frees itself
+  // Tick while locked or while the resend timer runs
+  const tickUntil = Math.max(lockUntil, resendAt);
   useEffect(() => {
-    if (lockUntil <= Date.now()) return;
+    if (tickUntil <= Date.now()) return;
     const id = window.setInterval(() => {
       const t = Date.now();
       setNow(t);
-      if (t >= lockUntil) window.clearInterval(id);
+      if (t >= tickUntil) window.clearInterval(id);
     }, 500);
     return () => window.clearInterval(id);
-  }, [lockUntil]);
+  }, [tickUntil]);
 
   useEffect(() => {
     if (loading) return;
@@ -506,15 +537,17 @@ const Pin = () => {
       if (a) setAvatarUrl(a);
       const l = Number(localStorage.getItem(`pinLast:${user.id}`));
       if (l) setLastUnlock(l);
-      setBioEnrolled(!!localStorage.getItem(bioKey(user.id)));
+      if (!resetVerifiedRef.current) setBioEnrolled(!!localStorage.getItem(bioKey(user.id)));
     } catch {
       /* ignore */
     }
     const f = readFails(user.id);
     setNow(Date.now());
-    setLockUntil(f.lockUntil);
-    if (cached === "1") setMode("enter");
-    else if (cached === "0") setMode("create");
+    if (!resetVerifiedRef.current) setLockUntil(f.lockUntil);
+    if (!resetVerifiedRef.current) {
+      if (cached === "1") setMode("enter");
+      else if (cached === "0") setMode("create");
+    }
 
     (async () => {
       const { data, error } = await (supabase as any)
@@ -562,36 +595,8 @@ const Pin = () => {
         /* ignore */
       }
 
-      // "Forgot PIN" flow: only honoured if the person signed in again AFTER asking for the reset
-      let resetAt = 0;
-      try {
-        resetAt = Number(localStorage.getItem(`pinReset:${user.id}`)) || 0;
-      } catch {
-        /* ignore */
-      }
-      const signedInAt = Date.parse((user as any).last_sign_in_at || "") || 0;
-      if (resetAt && signedInAt > resetAt) {
-        const { error: rErr } = await (supabase as any)
-          .from("profiles")
-          .update({ pin: null })
-          .eq("id", user.id);
-        if (!rErr) {
-          try {
-            localStorage.removeItem(`pinReset:${user.id}`);
-            localStorage.setItem(`pinWasReset:${user.id}`, "1");
-            localStorage.setItem(`hasPinSetup:${user.id}`, "0");
-          } catch {
-            /* ignore */
-          }
-          setPin("");
-          setConfirmPin("");
-          setMode("create");
-          setActiveField("pin");
-          toast({ title: "Choose a new PIN" });
-          return;
-        }
-        console.error("Could not reset PIN:", rErr);
-      }
+      // Mid-reset: the person already proved they own the email, keep them on "create"
+      if (resetVerifiedRef.current) return;
 
       const hasPin = !!data?.pin;
       try {
@@ -651,17 +656,142 @@ const Pin = () => {
     navigate("/login", { replace: true });
   };
 
-  // Forgot PIN: sign out, and the next fresh sign-in is asked to create a new PIN
-  const confirmForgot = async () => {
-    const uid = user!.id;
+  // ── Forgot PIN: email a 6-digit code ──────────────────────────────────────
+
+  const openReset = () => {
+    setCodeInput("");
+    setCodeError("");
+    setResetStep("confirm");
+  };
+
+  const closeReset = () => {
+    if (resetBusy) return;
+    setResetStep(null);
+    setCodeInput("");
+    setCodeError("");
+  };
+
+  // Makes a code, saves it in public.pin_reset_codes, then emails it
+  const sendResetCode = async () => {
+    if (!user || resetBusy) return;
+    setResetBusy(true);
+    setCodeError("");
     try {
-      localStorage.setItem(`pinReset:${uid}`, String(Date.now()));
-      localStorage.removeItem(bioKey(uid));
-      localStorage.removeItem(failsKey(uid));
-    } catch {
-      /* ignore */
+      const uid = user.id;
+
+      // Older unused codes stop working as soon as a new one is requested
+      await (supabase as any)
+        .from("pin_reset_codes")
+        .update({ used_at: new Date().toISOString() })
+        .eq("user_id", uid)
+        .is("used_at", null);
+
+      const code = makeCode();
+      const expiresAt = new Date(Date.now() + CODE_TTL_MIN * 60 * 1000).toISOString();
+      const { error: insErr } = await (supabase as any)
+        .from("pin_reset_codes")
+        .insert({ user_id: uid, code, expires_at: expiresAt });
+      if (insErr) throw insErr;
+
+      const { data: prof } = await (supabase as any)
+        .from("profiles")
+        .select("first_name,email")
+        .eq("id", uid)
+        .maybeSingle();
+      const em: string = prof?.email || user.email || "";
+      if (!em) throw new Error("No email on file");
+
+      await sendEmail({
+        email: em,
+        first_name: prof?.first_name || firstName || "",
+        subject: "Your PIN Reset Code — Flexiq Verve",
+        message: `Your Flexiq Verve PIN reset code is: ${code}\n\nThis code expires in ${CODE_TTL_MIN} minutes and can be used once. Do not share it with anyone.\n\nIf you did not ask to reset your PIN, ignore this email and contact us at ${SUPPORT_EMAIL}.\n\nKind Regards,\nFlexiq Verve Support Team`,
+      });
+
+      codeTriesRef.current = 0;
+      setSentTo(maskEmail(em));
+      setCodeInput("");
+      setNow(Date.now());
+      setResendAt(Date.now() + RESEND_SECONDS * 1000);
+      setResetStep("code");
+    } catch (e) {
+      console.error("Could not send PIN reset code:", e);
+      setCodeError("Couldn't send the code. Check your connection and try again.");
+    } finally {
+      setResetBusy(false);
     }
-    await handleCancel();
+  };
+
+  // Checks the code against the table; on success the page switches to "create new PIN"
+  const verifyResetCode = async () => {
+    if (!user || resetBusy || codeInput.length !== CODE_LENGTH) return;
+    if (codeTriesRef.current >= MAX_CODE_TRIES) {
+      setCodeError("Too many wrong codes. Request a new code.");
+      return;
+    }
+    setResetBusy(true);
+    setCodeError("");
+    try {
+      const uid = user.id;
+      const { data, error } = await (supabase as any)
+        .from("pin_reset_codes")
+        .select("id")
+        .eq("user_id", uid)
+        .eq("code", codeInput)
+        .is("used_at", null)
+        .gt("expires_at", new Date().toISOString())
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+
+      if (!data) {
+        codeTriesRef.current += 1;
+        setCodeInput("");
+        setCodeError(
+          codeTriesRef.current >= MAX_CODE_TRIES
+            ? "Too many wrong codes. Request a new code."
+            : "That code is wrong or has expired."
+        );
+        return;
+      }
+
+      const { error: useErr } = await (supabase as any)
+        .from("pin_reset_codes")
+        .update({ used_at: new Date().toISOString() })
+        .eq("id", data.id);
+      if (useErr) throw useErr;
+
+      // Old PIN, fingerprint setup and lockout no longer apply
+      try {
+        localStorage.removeItem(bioKey(uid));
+        localStorage.removeItem(`pinBioAsk:${uid}`);
+      } catch {
+        /* ignore */
+      }
+      writeFails(uid, { count: 0, round: 0, lockUntil: 0 });
+      setLockUntil(0);
+      setBioEnrolled(false);
+
+      resetVerifiedRef.current = true;
+      setResetVerified(true);
+      setPin("");
+      setConfirmPin("");
+      setPinError("");
+      setConfirmError("");
+      setPinStatus("idle");
+      setConfirmStatus("idle");
+      setActiveField("pin");
+      submittingRef.current = false;
+      setMode("create");
+      setResetStep(null);
+      toast({ title: "Email verified", description: "Choose a new PIN." });
+    } catch (e) {
+      console.error("Could not verify PIN reset code:", e);
+      setCodeError("Couldn't check the code. Please try again.");
+    } finally {
+      setResetBusy(false);
+    }
   };
 
   // Slide the sheet away, then go
@@ -817,10 +947,13 @@ const Pin = () => {
 
     if (error || !saved?.pin) {
       console.error("PIN was not saved:", error ?? "no row updated (check RLS policies on profiles)");
-      try {
-        localStorage.setItem(`hasPinSetup:${user!.id}`, "0");
-      } catch {
-        /* ignore */
+      // Keep the cache honest only for a first PIN; during a reset the old PIN still exists
+      if (!resetVerifiedRef.current) {
+        try {
+          localStorage.setItem(`hasPinSetup:${user!.id}`, "0");
+        } catch {
+          /* ignore */
+        }
       }
       return failConfirm("Could not save PIN. Please try again.");
     }
@@ -833,16 +966,16 @@ const Pin = () => {
       /* ignore */
     }
     // A reset, not a first PIN? Check BEFORE markUnlocked() records this unlock
-    let isReset = false;
+    let isReset = resetVerifiedRef.current;
     try {
-      isReset =
-        !!localStorage.getItem(`pinWasReset:${user!.id}`) || !!localStorage.getItem(`pinLast:${user!.id}`);
-      localStorage.removeItem(`pinWasReset:${user!.id}`);
+      if (localStorage.getItem(`pinLast:${user!.id}`)) isReset = true;
     } catch {
       /* ignore */
     }
+    resetVerifiedRef.current = false;
+    setResetVerified(false);
     markUnlocked();
-    toast({ title: "PIN set" });
+    toast({ title: isReset ? "PIN changed" : "PIN set" });
 
     // Best-effort email: "PIN changed" after a reset, "PIN set" for the first PIN
     try {
@@ -971,7 +1104,8 @@ const Pin = () => {
   };
 
   const buttonDone = pinStatus === "success";
-  const locked = busy || buttonDone || confirmStatus === "success" || lockedOut || !!offer || leaving;
+  const locked =
+    busy || buttonDone || confirmStatus === "success" || lockedOut || !!offer || leaving || resetStep !== null;
 
   const onDigit = (d: string) => {
     if (locked || !ready) return;
@@ -1024,6 +1158,7 @@ const Pin = () => {
   // Physical keyboard support (desktop). Does not touch any input, so no phone keyboard.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (resetStep !== null) return; // the reset sheet has its own input
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (/^\d$/.test(e.key)) onDigit(e.key);
       else if (e.key === "Backspace") onBackspace();
@@ -1058,14 +1193,15 @@ const Pin = () => {
       : mode === "create"
       ? (pin.length + confirmPin.length) / (PIN_LENGTH * 2)
       : pin.length / PIN_LENGTH;
-  const ringColor =
-    ringStatus === "error" ? "#ef4444" : ringStatus === "success" ? "#10b981" : "hsl(var(--primary))";
+  const ringColor = ringStatus === "error" ? "#ef4444" : ringStatus === "success" ? "#10b981" : "var(--pa)";
 
   const title = !ready
     ? "\u00A0"
     : mode === "create"
     ? confirming
       ? "Confirm your PIN."
+      : resetVerified
+      ? "Choose a new PIN."
       : displayName
       ? `Welcome, ${displayName}.`
       : "Create your PIN."
@@ -1078,12 +1214,33 @@ const Pin = () => {
     : mode === "create"
     ? confirming
       ? "Enter the same 4 digits once more."
+      : resetVerified
+      ? "Email verified. Pick 4 digits to replace your old PIN."
       : "Choose 4 digits to secure your account."
     : "Enter your PIN to open your account.";
 
   return (
-    <div className="relative mx-auto flex min-h-[100dvh] w-full flex-col overflow-hidden bg-navy">
+    <div className="pin-root relative mx-auto flex min-h-[100dvh] w-full flex-col overflow-hidden">
       <style>{`
+        /* Self-contained colours: this page no longer depends on the app theme tokens
+           (--primary, --foreground, bg-navy ...), so a theme change can't turn it grey.
+           Change --pa / --pa-rgb to match your brand colour. */
+        .pin-root {
+          --pa: #2563eb;
+          --pa-rgb: 37, 99, 235;
+          color-scheme: light;
+          background-color: #0b1226;
+          color: #0f172a;
+        }
+        .pa-bg { background-color: var(--pa); }
+        .pa-text { color: var(--pa); }
+        .pa-border { border-color: var(--pa); }
+        .pa-soft { background-color: rgba(var(--pa-rgb), 0.1); }
+        .pa-ripple { background-color: rgba(var(--pa-rgb), 0.25); }
+        .pa-glow { box-shadow: 0 10px 15px -3px rgba(var(--pa-rgb), 0.3), 0 4px 6px -4px rgba(var(--pa-rgb), 0.3); }
+        .pin-root button:focus-visible,
+        .pin-root input:focus-visible { outline: 2px solid rgba(var(--pa-rgb), 0.5); outline-offset: 2px; }
+
         @keyframes pin-pop { 0% { transform: scale(0.4); } 60% { transform: scale(1.3); } 100% { transform: scale(1); } }
         @keyframes pin-shake {
           10%, 90% { transform: translateX(-2px); }
@@ -1092,8 +1249,8 @@ const Pin = () => {
           40%, 60% { transform: translateX(6px); }
         }
         @keyframes pin-breathe {
-          0%, 100% { box-shadow: inset 0 -3px 0 rgba(15,23,42,0.06), 0 0 0 0 hsl(var(--primary) / 0.35); }
-          50%      { box-shadow: inset 0 -3px 0 rgba(15,23,42,0.06), 0 0 0 7px hsl(var(--primary) / 0); }
+          0%, 100% { box-shadow: inset 0 -3px 0 rgba(15,23,42,0.06), 0 0 0 0 rgba(var(--pa-rgb), 0.35); }
+          50%      { box-shadow: inset 0 -3px 0 rgba(15,23,42,0.06), 0 0 0 7px rgba(var(--pa-rgb), 0); }
         }
         @keyframes pin-blob {
           0%, 100% { border-radius: 58% 42% 54% 46% / 50% 56% 44% 50%; }
@@ -1205,7 +1362,8 @@ const Pin = () => {
           aria-hidden
           viewBox="0 0 390 40"
           preserveAspectRatio="none"
-          className="absolute -top-[39px] left-0 h-[40px] w-full fill-white"
+          className="absolute -top-[39px] left-0 h-[40px] w-full"
+          style={{ fill: "#ffffff" }}
         >
           <path d="M0 40V24C0 12 10 6 26 6C84 6 118 18 204 18C292 18 330 2 366 5C381 6 390 16 390 28V40Z" />
         </svg>
@@ -1216,7 +1374,7 @@ const Pin = () => {
             {/* sleepy z's: drift away the moment the person starts typing */}
             <div
               aria-hidden
-              className={`pointer-events-none absolute -top-9 left-12 font-display font-bold text-primary transition-opacity duration-200 ${
+              className={`pa-text pointer-events-none absolute -top-9 left-12 font-display font-bold transition-opacity duration-200 ${
                 !sleepy || typing || !ready ? "opacity-0" : "opacity-100"
               }`}
             >
@@ -1252,7 +1410,7 @@ const Pin = () => {
                 style={{ borderRadius: "58% 42% 54% 46% / 50% 56% 44% 50%" }}
               >
                 <div
-                  className={`flex items-center justify-center overflow-hidden bg-primary/10 ${
+                  className={`pa-soft flex items-center justify-center overflow-hidden ${
                     showPhoto ? "h-[92px] w-[92px]" : "h-[84px] w-[84px]"
                   }`}
                   style={{ borderRadius: "46% 54% 50% 50% / 54% 46% 54% 46%" }}
@@ -1265,7 +1423,7 @@ const Pin = () => {
                       onError={() => setAvatarFailed(true)}
                     />
                   ) : initial ? (
-                    <span className="font-display text-4xl font-bold text-primary">{initial}</span>
+                    <span className="pa-text font-display text-4xl font-bold">{initial}</span>
                   ) : (
                     <BrandLogo className="h-9 w-auto object-contain" />
                   )}
@@ -1281,12 +1439,12 @@ const Pin = () => {
           </div>
 
           <div className="pin-open-rise min-w-0 flex-1 pt-5" style={{ animationDelay: "0.42s" }}>
-            <h1 className="font-display text-[26px] font-bold leading-[1.1] tracking-tight text-foreground [overflow-wrap:anywhere]">
+            <h1 className="font-display text-[26px] font-bold leading-[1.1] tracking-tight text-slate-900 [overflow-wrap:anywhere]">
               {title}
             </h1>
-            <p className="mt-2 text-sm leading-snug text-muted-foreground">{subtitle}</p>
+            <p className="mt-2 text-sm leading-snug text-slate-500">{subtitle}</p>
             {ready && mode === "enter" && lastUnlock > 0 && (
-              <p className="mt-1.5 text-xs text-muted-foreground/80">Last unlock here: {formatLast(lastUnlock)}</p>
+              <p className="mt-1.5 text-xs text-slate-400">Last unlock here: {formatLast(lastUnlock)}</p>
             )}
           </div>
         </div>
@@ -1295,10 +1453,10 @@ const Pin = () => {
         <div className="pin-open-rise mt-7 px-6" style={{ animationDelay: "0.5s" }}>
           {mode === "create" && (
             <div className="mb-4 flex justify-center gap-1.5" aria-label={`Step ${confirming ? 2 : 1} of 2`}>
-              <span className="h-1 w-8 rounded-full bg-primary" />
+              <span className="pa-bg h-1 w-8 rounded-full" />
               <span
                 className={`h-1 w-8 rounded-full transition-colors duration-200 ${
-                  confirming ? "bg-primary" : "bg-slate-200"
+                  confirming ? "pa-bg" : "bg-slate-200"
                 }`}
               />
             </div>
@@ -1332,7 +1490,7 @@ const Pin = () => {
 
         {/* Same 3 columns as the keypad: Log out under the 0, Forgot PIN under the delete key */}
         <div
-          className="pin-open-fade mt-3 grid grid-cols-3 items-end px-6 text-sm text-muted-foreground"
+          className="pin-open-fade mt-3 grid grid-cols-3 items-end px-6 text-sm text-slate-500"
           style={{ animationDelay: "1.05s" }}
         >
           <p className="col-start-2 min-w-0 text-center leading-snug [overflow-wrap:anywhere]">
@@ -1340,7 +1498,7 @@ const Pin = () => {
             <button
               type="button"
               onClick={() => void handleCancel()}
-              className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:underline"
+              className="pa-text font-semibold underline-offset-4 hover:underline focus-visible:underline"
             >
               Log out
             </button>
@@ -1348,8 +1506,8 @@ const Pin = () => {
           {mode === "enter" && (
             <button
               type="button"
-              onClick={() => setForgotOpen(true)}
-              className="col-start-3 justify-self-center whitespace-nowrap font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:underline"
+              onClick={openReset}
+              className="pa-text col-start-3 justify-self-center whitespace-nowrap font-semibold underline-offset-4 hover:underline focus-visible:underline"
             >
               Forgot PIN?
             </button>
@@ -1360,11 +1518,11 @@ const Pin = () => {
       {/* ── Offer biometric unlock after a successful PIN ───────────────────── */}
       {offer && (
         <BottomSheet onClose={skipBio}>
-          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+          <div className="pa-soft pa-text mb-4 flex h-14 w-14 items-center justify-center rounded-2xl">
             <Fingerprint className="h-8 w-8" strokeWidth={1.5} />
           </div>
-          <h2 className="font-display text-xl font-bold text-foreground">Unlock faster</h2>
-          <p className="mt-1.5 text-sm text-muted-foreground">
+          <h2 className="font-display text-xl font-bold text-slate-900">Unlock faster</h2>
+          <p className="mt-1.5 text-sm text-slate-500">
             Use Face ID or your fingerprint instead of typing your PIN. Your PIN still works any time.
           </p>
           <div className="mt-5 space-y-2">
@@ -1372,7 +1530,7 @@ const Pin = () => {
               type="button"
               disabled={offerBusy}
               onClick={() => void enableBio()}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-primary font-semibold text-primary-foreground transition active:brightness-90 disabled:opacity-70"
+              className="pa-bg flex h-12 w-full items-center justify-center gap-2 rounded-2xl font-semibold text-white transition active:brightness-90 disabled:opacity-70"
             >
               {offerBusy && <Loader2 className="h-4 w-4 animate-spin" />} Turn on
             </button>
@@ -1380,7 +1538,7 @@ const Pin = () => {
               type="button"
               disabled={offerBusy}
               onClick={skipBio}
-              className="h-12 w-full rounded-2xl font-semibold text-muted-foreground transition active:bg-muted"
+              className="h-12 w-full rounded-2xl bg-transparent font-semibold text-slate-500 transition active:bg-slate-100"
             >
               Not now
             </button>
@@ -1388,27 +1546,81 @@ const Pin = () => {
         </BottomSheet>
       )}
 
-      {/* ── Forgot PIN ──────────────────────────────────────────────────────── */}
-      {forgotOpen && (
-        <BottomSheet onClose={() => setForgotOpen(false)}>
-          <h2 className="font-display text-xl font-bold text-foreground">Reset your PIN?</h2>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            For your security, we'll sign you out. When you log in again, you'll choose a new PIN.
+      {/* ── Forgot PIN: step 1, confirm and send the code ───────────────────── */}
+      {resetStep === "confirm" && (
+        <BottomSheet onClose={closeReset}>
+          <div className="pa-soft pa-text mb-4 flex h-14 w-14 items-center justify-center rounded-2xl">
+            <MailCheck className="h-7 w-7" strokeWidth={1.75} />
+          </div>
+          <h2 className="font-display text-xl font-bold text-slate-900">Reset your PIN?</h2>
+          <p className="mt-1.5 text-sm text-slate-500">
+            We'll email you a {CODE_LENGTH}-digit code. Enter it here, then choose a new PIN. You stay signed in.
           </p>
+          <InlineError msg={codeError} />
           <div className="mt-5 space-y-2">
             <button
               type="button"
-              onClick={() => void confirmForgot()}
-              className="h-12 w-full rounded-2xl bg-primary font-semibold text-primary-foreground transition active:brightness-90"
+              disabled={resetBusy}
+              onClick={() => void sendResetCode()}
+              className="pa-bg flex h-12 w-full items-center justify-center gap-2 rounded-2xl font-semibold text-white transition active:brightness-90 disabled:opacity-70"
             >
-              Sign out and reset
+              {resetBusy && <Loader2 className="h-4 w-4 animate-spin" />} Email me a code
             </button>
             <button
               type="button"
-              onClick={() => setForgotOpen(false)}
-              className="h-12 w-full rounded-2xl font-semibold text-muted-foreground transition active:bg-muted"
+              disabled={resetBusy}
+              onClick={closeReset}
+              className="h-12 w-full rounded-2xl bg-transparent font-semibold text-slate-500 transition active:bg-slate-100"
             >
               Cancel
+            </button>
+          </div>
+        </BottomSheet>
+      )}
+
+      {/* ── Forgot PIN: step 2, enter the emailed code ──────────────────────── */}
+      {resetStep === "code" && (
+        <BottomSheet onClose={closeReset}>
+          <h2 className="font-display text-xl font-bold text-slate-900">Enter your code</h2>
+          <p className="mt-1.5 text-sm text-slate-500">
+            We sent a {CODE_LENGTH}-digit code to {sentTo}. It expires in {CODE_TTL_MIN} minutes.
+          </p>
+          <input
+            autoFocus
+            value={codeInput}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={CODE_LENGTH}
+            placeholder="••••••"
+            aria-label="6-digit code"
+            onChange={(e) => {
+              setCodeInput(e.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH));
+              if (codeError) setCodeError("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void verifyResetCode();
+            }}
+            className="mt-5 h-14 w-full rounded-2xl border-2 border-transparent bg-slate-100 text-center font-display text-3xl font-medium tabular-nums tracking-[0.5em] text-slate-900 placeholder:text-slate-300 focus:border-[var(--pa)] focus:bg-white focus:outline-none"
+          />
+          <div className="min-h-[20px]">
+            <InlineError msg={codeError} />
+          </div>
+          <div className="mt-3 space-y-2">
+            <button
+              type="button"
+              disabled={resetBusy || codeInput.length !== CODE_LENGTH}
+              onClick={() => void verifyResetCode()}
+              className="pa-bg flex h-12 w-full items-center justify-center gap-2 rounded-2xl font-semibold text-white transition active:brightness-90 disabled:opacity-50"
+            >
+              {resetBusy && <Loader2 className="h-4 w-4 animate-spin" />} Verify code
+            </button>
+            <button
+              type="button"
+              disabled={resetBusy || resendLeft > 0}
+              onClick={() => void sendResetCode()}
+              className="h-12 w-full rounded-2xl bg-transparent font-semibold text-slate-500 transition active:bg-slate-100 disabled:opacity-60"
+            >
+              {resendLeft > 0 ? `Send a new code in ${resendLeft}s` : "Send a new code"}
             </button>
           </div>
         </BottomSheet>
