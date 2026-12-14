@@ -1,6 +1,7 @@
 /**
  * Theme preferences for Flexiq Verve.
  * Persists to localStorage and applies CSS variables on :root.
+ * Official brand primary: #4AABF0 / hsl(206 85% 62%).
  * Secondary color is fully supported.
  */
 
@@ -9,7 +10,7 @@ export type TextSize = "sm" | "md" | "lg";
 
 export type ThemePrefs = {
   mode: ThemeMode;
-  /** Primary brand hex, e.g. #6366f1 */
+  /** Primary brand hex, e.g. #4AABF0 */
   color: string;
   /** Secondary / accent hex */
   secondary: string;
@@ -25,9 +26,20 @@ export type ThemeDef = {
 
 const STORAGE_KEY = "flexiq:theme";
 
+/** Official Flexiq Verve brand primary — never indigo/violet/purple as default. */
+export const BRAND_PRIMARY = "#4AABF0";
+
+/** Legacy defaults that must never be restored as "default". */
+const LEGACY_PRIMARY = new Set([
+  "#6366f1", "#6366F1",
+  "#8b5cf6", "#8B5CF6",
+  "#7c3aed", "#7C3AED",
+  "#4f46e5", "#4F46E5",
+]);
+
 export const PRESET_COLORS: { name: string; hex: string }[] = [
-  { name: "Indigo", hex: "#6366f1" },
-  { name: "Violet", hex: "#8b5cf6" },
+  { name: "Brand Blue", hex: BRAND_PRIMARY },
+  { name: "Sky", hex: "#38bdf8" },
   { name: "Blue", hex: "#3b82f6" },
   { name: "Cyan", hex: "#06b6d4" },
   { name: "Teal", hex: "#14b8a6" },
@@ -48,22 +60,30 @@ export const SECONDARY_PRESETS: { name: string; hex: string }[] = [
 ];
 
 export const THEMES: ThemeDef[] = [
-  { id: "indigo-mint", name: "Indigo Mint", primary: "#6366f1", secondary: "#2dd4bf" },
+  { id: "brand", name: "Brand Blue", primary: BRAND_PRIMARY, secondary: "#2dd4bf" },
   { id: "ocean", name: "Ocean", primary: "#3b82f6", secondary: "#38bdf8" },
   { id: "sunset", name: "Sunset", primary: "#f43f5e", secondary: "#fb923c" },
   { id: "forest", name: "Forest", primary: "#10b981", secondary: "#a3e635" },
-  { id: "royal", name: "Royal", primary: "#8b5cf6", secondary: "#e879f9" },
+  { id: "teal", name: "Teal", primary: "#14b8a6", secondary: "#2dd4bf" },
 ];
 
 export const DEFAULT_THEME: ThemePrefs = {
   mode: "system",
-  color: "#6366f1",
+  color: BRAND_PRIMARY,
   secondary: "#2dd4bf",
   fontSize: "md",
 };
 
 export function isValidHex(v: string): boolean {
   return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(v.trim());
+}
+
+function normalizePrimary(hex: string | undefined | null): string {
+  if (!hex || !isValidHex(hex)) return DEFAULT_THEME.color;
+  const t = hex.trim();
+  // Old purple/indigo defaults → official brand blue
+  if (LEGACY_PRIMARY.has(t)) return BRAND_PRIMARY;
+  return t;
 }
 
 function hexToHsl(hex: string): { h: number; s: number; l: number } {
@@ -107,9 +127,10 @@ export function loadTheme(): ThemePrefs {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_THEME };
     const parsed = JSON.parse(raw) as Partial<ThemePrefs>;
+    const color = normalizePrimary(parsed.color);
     return {
       mode: parsed.mode === "light" || parsed.mode === "dark" || parsed.mode === "system" ? parsed.mode : DEFAULT_THEME.mode,
-      color: isValidHex(parsed.color || "") ? parsed.color! : DEFAULT_THEME.color,
+      color,
       secondary: isValidHex(parsed.secondary || "") ? parsed.secondary! : DEFAULT_THEME.secondary,
       fontSize: parsed.fontSize === "sm" || parsed.fontSize === "lg" ? parsed.fontSize : "md",
     };
