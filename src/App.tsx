@@ -25,6 +25,7 @@ import Bills from "./pages/Bills.tsx";
 import FinancialServices from "./pages/FinancialServices.tsx";
 import Settings from "./pages/Settings.tsx";
 import Profile from "./pages/Profile.tsx";
+import LoginActivity from "./pages/LoginActivity.tsx";
 import Support from "./pages/Support.tsx";
 import Inbox from "./pages/Inbox.tsx";
 import Verify from "./pages/Verify.tsx";
@@ -65,41 +66,26 @@ const SessionGuard = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
-/**
- * Renders nothing if its children throw, so a failing third-party widget
- * (e.g. live chat) can never blank the whole app.
- */
 class SilentBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
-
   static getDerivedStateFromError() {
     return { failed: true };
   }
-
   componentDidCatch(error: unknown) {
     console.warn("SilentBoundary caught an error:", error);
   }
-
   render() {
     return this.state.failed ? null : this.props.children;
   }
 }
 
-/**
- * The one app-start splash. It stays up until BOTH are true:
- *   1. the minimum splash time (650ms, same as before) has passed, and
- *   2. the session check has finished (auth is no longer loading).
- * So /login and /signup never paint under a spinner or a second splash.
- * A 6s safety limit makes sure a stuck session check can never trap the user.
- */
 const AppSplash = () => {
   const { pathname } = useLocation();
-  const openedOnPin = useRef(pathname === "/pin"); // decided once, at app start
+  const openedOnPin = useRef(pathname === "/pin");
   const auth = useAuth() as any;
   const loading: boolean = auth.loading ?? auth.isLoading ?? false;
   const [minDone, setMinDone] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
-
   useEffect(() => {
     const a = setTimeout(() => setMinDone(true), 650);
     const b = setTimeout(() => setTimedOut(true), 6000);
@@ -108,40 +94,23 @@ const AppSplash = () => {
       clearTimeout(b);
     };
   }, []);
-
   if (openedOnPin.current) return null;
-
-  // exitDelay 0: once released, fade out right away
   return <SplashScreen hold={!timedOut && (loading || !minDone)} exitDelay={0} />;
 };
 
-/**
- * Plays the splash every time someone goes INTO or OUT OF /login or /signup
- * from inside the app (e.g. tapping "Login" on the home page, going back to
- * the home page, or login -> signup). Never when the PIN page is involved.
- * The app-start splash only runs once on a cold load, so without this the
- * animation never shows on auth pages. A cold load straight onto /login is
- * already covered by AppSplash, so that first page view is skipped here to
- * avoid two splashes back to back.
- */
 const isAuthPath = (p: string) => p === "/login" || p === "/signup";
-// The PIN page never shows the splash: moving to or from it is a plain page transition
 const isPinPath = (p: string) => p === "/pin";
 
 const AuthEntrySplash = () => {
   const { pathname } = useLocation();
   const lastPath = useRef(pathname);
   const plays = useRef(0);
-
   if (lastPath.current !== pathname) {
-    // entering OR leaving an auth page counts, except when the PIN page is involved
     const touchesPin = isPinPath(lastPath.current) || isPinPath(pathname);
     if (!touchesPin && (isAuthPath(lastPath.current) || isAuthPath(pathname))) plays.current += 1;
     lastPath.current = pathname;
   }
-
   if (plays.current === 0) return null;
-  // new key = remount, so the animation restarts every time
   return <SplashScreen key={plays.current} />;
 };
 
@@ -152,12 +121,10 @@ const App = () => (
       <BrowserRouter>
         <ScrollToTop />
         <AuthProvider>
-          {/* Inside AuthProvider so the splash can wait for the session check */}
           <AppSplash />
           <AuthEntrySplash />
           <SessionGuard>
             <Routes>
-              {/* PUBLIC pages: a logged-in user is redirected (to /pin until unlocked, then /dashboard) */}
               <Route element={<GuestOnly />}>
                 <Route path="/" element={<Index />} />
                 <Route path="/login" element={<Login />} />
@@ -177,16 +144,10 @@ const App = () => (
                 <Route path="/security" element={<Security />} />
                 <Route path="/compliance" element={<Compliance />} />
               </Route>
-
-              {/* NOT guest-only: a password-recovery link signs the user in, and
-                  /pin, /pending are part of the logged-in flow. */}
               <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/pin" element={<Pin />} />
               <Route path="/pending" element={<Pending />} />
-
-              {/* ID.me is no longer a public page: old links go into the dashboard */}
               <Route path="/verify" element={<Navigate to="/dashboard/verify" replace />} />
-
               <Route element={<ProtectedRoute />}>
                 <Route path="/dashboard" element={<DashboardLayout />}>
                   <Route index element={<DashboardHome />} />
@@ -208,6 +169,7 @@ const App = () => (
                   <Route path="financial-services" element={<FinancialServices />} />
                   <Route path="profile" element={<Profile />} />
                   <Route path="settings" element={<Settings />} />
+                  <Route path="login-activity" element={<LoginActivity />} />
                   <Route path="support" element={<Support />} />
                   <Route path="notifications" element={<Inbox />} />
                   <Route path="success" element={<Success />} />
@@ -215,26 +177,14 @@ const App = () => (
                   <Route path="kyc" element={<Kyc />} />
                 </Route>
               </Route>
-
               <Route path="*" element={<NotFound />} />
             </Routes>
           </SessionGuard>
         </AuthProvider>
-
-        {/* Inside BrowserRouter (it needs useLocation), mounted once so the
-            translation engine persists across every route. The button itself
-            only shows on public pages (see HIDE_ON_PREFIXES in the component). */}
         <LanguageSwitcher />
-
-        {/* Chatwoot visibility controller: public pages + /dashboard/support only.
-            Wrapped in a boundary so a chat failure can never blank the app. */}
         <SilentBoundary>
           <LiveChat />
         </SilentBoundary>
-
-        {/* "Install the app" bottom sheet. Mounted once, inside BrowserRouter (it needs
-            useLocation). It only shows on the pages listed in ALLOWED_PATHS inside the
-            component. Same boundary idea: if it ever throws, the app keeps working. */}
         <SilentBoundary>
           <InstallPrompt />
         </SilentBoundary>
