@@ -1,48 +1,56 @@
 // src/lib/theme.ts
-// Runtime theme engine: primary color, light/dark/system, corner radius, text size.
-// Works with shadcn-style CSS variables (--primary, --primary-foreground, --ring, --radius).
+// Full-app color themes (Blue, Purple, Green, ...) + optional custom color,
+// light/dark mode, corner radius and text size. Uses shadcn-style CSS variables.
 
 export type ThemeMode = "light" | "dark" | "system";
 export type TextSize = "sm" | "md" | "lg";
 
+export interface ThemeDef {
+  id: string;
+  name: string;
+  hex: string; // primary
+  to: string; // gradient end color
+}
+
+export const THEMES: ThemeDef[] = [
+  { id: "ocean", name: "Ocean Blue", hex: "#2563eb", to: "#06b6d4" },
+  { id: "purple", name: "Royal Purple", hex: "#7c3aed", to: "#d946ef" },
+  { id: "emerald", name: "Emerald Green", hex: "#16a34a", to: "#0d9488" },
+  { id: "indigo", name: "Deep Indigo", hex: "#4f46e5", to: "#7c3aed" },
+  { id: "rose", name: "Rose Red", hex: "#e11d48", to: "#f97316" },
+  { id: "sunset", name: "Sunset Orange", hex: "#ea580c", to: "#f59e0b" },
+  { id: "teal", name: "Teal Lagoon", hex: "#0d9488", to: "#2563eb" },
+  { id: "fuchsia", name: "Candy Pink", hex: "#c026d3", to: "#ec4899" },
+  { id: "gold", name: "Golden Amber", hex: "#d97706", to: "#eab308" },
+  { id: "slate", name: "Midnight Slate", hex: "#475569", to: "#1e293b" },
+];
+
 export interface ThemePrefs {
   mode: ThemeMode;
-  color: string; // hex, e.g. "#16a34a"
+  themeId: string; // a THEMES id, or "custom"
+  color: string; // active primary (hex)
   radius: number; // rem
   textSize: TextSize;
 }
 
 export const DEFAULT_THEME: ThemePrefs = {
   mode: "system",
-  color: "#16a34a",
+  themeId: "ocean",
+  color: "#2563eb",
   radius: 1,
   textSize: "md",
 };
 
-export const PRESET_COLORS: { name: string; hex: string }[] = [
-  { name: "Emerald", hex: "#16a34a" },
-  { name: "Ocean", hex: "#2563eb" },
-  { name: "Violet", hex: "#7c3aed" },
-  { name: "Rose", hex: "#e11d48" },
-  { name: "Amber", hex: "#d97706" },
-  { name: "Teal", hex: "#0d9488" },
-  { name: "Orange", hex: "#ea580c" },
-  { name: "Slate", hex: "#475569" },
-];
-
-const KEY = "app-theme-v1";
+const KEY = "app-theme-v2";
 const TEXT_PX: Record<TextSize, string> = { sm: "15px", md: "16px", lg: "18px" };
 
 export const isValidHex = (v: string) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim());
+export const themeSwatch = (t: ThemeDef) => `linear-gradient(135deg, ${t.hex}, ${t.to})`;
 
 function hexToRgb(hex: string) {
   let h = hex.replace("#", "");
   if (h.length === 3) h = h.split("").map((c) => c + c).join("");
-  return {
-    r: parseInt(h.slice(0, 2), 16),
-    g: parseInt(h.slice(2, 4), 16),
-    b: parseInt(h.slice(4, 6), 16),
-  };
+  return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16) };
 }
 
 function rgbToHsl(r: number, g: number, b: number) {
@@ -61,6 +69,11 @@ function rgbToHsl(r: number, g: number, b: number) {
   }
   return { h: Math.round(h), s: Math.round(s * 100), l: Math.round(l * 100) };
 }
+
+const hexToHsl = (hex: string) => {
+  const { r, g, b } = hexToRgb(hex);
+  return rgbToHsl(r, g, b);
+};
 
 function hslToRgb(h: number, s: number, l: number) {
   s /= 100; l /= 100;
@@ -85,24 +98,62 @@ export function resolveMode(mode: ThemeMode): "light" | "dark" {
 
 export function applyTheme(prefs: ThemePrefs) {
   const root = document.documentElement;
+  const set = (k: string, v: string) => root.style.setProperty(k, v);
   const dark = resolveMode(prefs.mode) === "dark";
-  const safeHex = isValidHex(prefs.color) ? prefs.color : DEFAULT_THEME.color;
-  const { r, g, b } = hexToRgb(safeHex);
-  const { h, s, l } = rgbToHsl(r, g, b);
 
-  // keep the color readable on dark surfaces
-  const L = dark ? Math.max(l, 48) : l;
+  const def = THEMES.find((t) => t.id === prefs.themeId);
+  const hex = isValidHex(prefs.color) ? prefs.color : DEFAULT_THEME.color;
+  const { h, s, l } = hexToHsl(hex);
+
+  // Primary (lifted on dark surfaces so it stays readable)
+  const L = dark ? Math.max(l, 52) : l;
   const primary = `${h} ${s}% ${L}%`;
   const fg = relLuminance(hslToRgb(h, s, L)) > 0.4 ? "0 0% 9%" : "0 0% 100%";
 
-  root.style.setProperty("--primary", primary);
-  root.style.setProperty("--primary-foreground", fg);
-  root.style.setProperty("--ring", primary);
-  root.style.setProperty(
-    "--gradient-primary",
-    `linear-gradient(135deg, hsl(${h} ${s}% ${L}%), hsl(${(h + 28) % 360} ${s}% ${Math.max(L - 10, 22)}%))`
-  );
-  root.style.setProperty("--radius", `${prefs.radius}rem`);
+  // Gradient end: the theme's own partner color, or a hue shift for custom colors
+  const end = def ? hexToHsl(def.to) : { h: (h + 28) % 360, s, l: Math.max(l - 10, 22) };
+  const endL = dark ? Math.max(end.l, 40) : end.l;
+
+  set("--primary", primary);
+  set("--primary-foreground", fg);
+  set("--ring", primary);
+  set("--gradient-primary", `linear-gradient(135deg, hsl(${primary}), hsl(${end.h} ${end.s}% ${endL}%))`);
+
+  // Tinted surfaces so the WHOLE app feels like the chosen theme
+  const sS = Math.max(10, Math.min(Math.round(s * 0.5), 32));
+  if (dark) {
+    set("--background", `${h} ${sS}% 6%`);
+    set("--foreground", `${h} 20% 96%`);
+    set("--card", `${h} ${sS}% 9%`);
+    set("--card-foreground", `${h} 20% 96%`);
+    set("--popover", `${h} ${sS}% 9%`);
+    set("--popover-foreground", `${h} 20% 96%`);
+    set("--secondary", `${h} ${sS}% 15%`);
+    set("--secondary-foreground", `${h} 20% 96%`);
+    set("--muted", `${h} ${sS}% 15%`);
+    set("--muted-foreground", `${h} 10% 65%`);
+    set("--accent", `${h} ${sS}% 18%`);
+    set("--accent-foreground", `${h} 40% 92%`);
+    set("--border", `${h} ${sS}% 18%`);
+    set("--input", `${h} ${sS}% 18%`);
+  } else {
+    set("--background", `${h} ${sS}% 98%`);
+    set("--foreground", `${h} 25% 9%`);
+    set("--card", "0 0% 100%");
+    set("--card-foreground", `${h} 25% 9%`);
+    set("--popover", "0 0% 100%");
+    set("--popover-foreground", `${h} 25% 9%`);
+    set("--secondary", `${h} ${sS}% 95%`);
+    set("--secondary-foreground", `${h} 25% 12%`);
+    set("--muted", `${h} ${sS}% 95%`);
+    set("--muted-foreground", `${h} 10% 42%`);
+    set("--accent", `${h} ${sS + 8}% 93%`);
+    set("--accent-foreground", `${h} ${s}% 22%`);
+    set("--border", `${h} ${sS}% 90%`);
+    set("--input", `${h} ${sS}% 90%`);
+  }
+
+  set("--radius", `${prefs.radius}rem`);
   root.style.fontSize = TEXT_PX[prefs.textSize];
   root.classList.toggle("dark", dark);
   root.style.colorScheme = dark ? "dark" : "light";
