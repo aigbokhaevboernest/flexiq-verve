@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -404,7 +405,18 @@ const Settings = () => {
       <ConfirmModal open={modal === "logoutAll"} title="Sign out everywhere?" confirmLabel="Sign out all" loading={busy} onConfirm={() => logout(true)} onCancel={() => setModal(null)}><p>This signs you out of every device, including this one.</p></ConfirmModal>
       <ConfirmModal open={modal === "deactivate"} danger title="Deactivate account?" confirmLabel="Request deactivation" loading={busy} onConfirm={deactivate} onCancel={() => setModal(null)}><p>We will email confirmation after review.</p></ConfirmModal>
       <div className="mx-auto max-w-2xl space-y-6 pb-36 pt-2 md:pb-10">
-        <div key={view} className="animate-in fade-in duration-200">{views[view]()}</div>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={view}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className="space-y-6"
+          >
+            {views[view]()}
+          </motion.div>
+        </AnimatePresence>
       </div>
     </>
   );
