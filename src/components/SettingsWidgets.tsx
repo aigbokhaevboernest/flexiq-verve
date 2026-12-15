@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
-import { Check, Circle, Crown, Lock, ShieldCheck, Sparkles, Star } from "lucide-react";
+import { Check, Circle, Lock, Medal, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { TIERS, TIER_STYLE, tierMeta, type Tier } from "@/lib/tiers";
+import { defaultLimits, useTierLimits } from "@/hooks/useTierLimits";
+
+// Re-exported so existing imports keep working
+export { TIERS, TIER_STYLE };
 
 // ─── Profile header (use on Settings → Personal info AND on Profile.tsx) ─────
 const SEAL = Array.from({ length: 16 }).map((_, i) => {
@@ -26,9 +31,8 @@ export const ProfileHeader = ({
   action?: ReactNode;
 }) => {
   const handle = handleProp ?? (email ? `@${email.split("@")[0].toLowerCase()}` : "");
-  const label =
-    tierLabel ??
-    (tier ? `Tier ${tier} · ${TIERS[Math.min(Math.max(tier, 1), TIERS.length) - 1].name}` : undefined);
+  const meta = tier ? tierMeta(tier) : null;
+  const label = tierLabel ?? (meta ? `Tier ${meta.level} · ${meta.name}` : undefined);
   return (
     <div
       className="relative overflow-hidden px-5 py-6 text-primary-foreground shadow-card"
@@ -78,8 +82,14 @@ export const ProfileHeader = ({
           {(label || badges) && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {label && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold backdrop-blur">
-                  <Sparkles className="h-3 w-3" /> {label}
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold",
+                    meta ? "text-slate-900 shadow-sm" : "bg-white/20 backdrop-blur"
+                  )}
+                  style={meta ? { backgroundImage: meta.grad } : undefined}
+                >
+                  <Medal className="h-3 w-3" /> {label}
                 </span>
               )}
               {badges}
@@ -148,18 +158,6 @@ export const SecurityGauge = ({ items }: { items: GaugeItem[] }) => {
 };
 
 // ─── Account tiers ───────────────────────────────────────────────────────────
-// Limits are PLACEHOLDERS in the account currency: edit them to match your real rules.
-export const TIERS = [
-  { level: 1, name: "Starter", tagline: "Everything you need to get going", daily: 50_000, wallet: 200_000, perks: ["Send and receive money", "One wallet", "Email support"] },
-  { level: 2, name: "Verified", tagline: "Higher limits for verified accounts", daily: 500_000, wallet: 2_000_000, perks: ["Multiple wallets", "Loan eligibility", "Priority support"] },
-  { level: 3, name: "Premium", tagline: "Our highest limits and perks", daily: 5_000_000, wallet: 20_000_000, perks: ["Highest limits", "Best loan offers", "Dedicated support"] },
-];
-
-// Lookup by tier level (1–3), built from TIERS so there's one list to maintain.
-export const TIER_STYLE: Record<number, { name: string }> = Object.fromEntries(
-  TIERS.map((t) => [t.level, { name: t.name }]),
-);
-
 export type TierFlags = { infoOk: boolean; pinOk: boolean; kycInfoOk: boolean; approved: boolean };
 
 export const tierRequirements = (f: TierFlags) => ({
@@ -188,57 +186,60 @@ const money = (n: number, currency: string) => {
   }
 };
 
-// ─── Tier badge (small pill showing a tier's icon + name) ────────────────────
+// Small pill: metal colour + medal icon + tier name
 export const TierBadge = ({ level, className }: { level: number; className?: string }) => {
-  const safe = Math.min(Math.max(Math.round(level) || 1, 1), TIERS.length);
-  const tier = TIERS[safe - 1];
-  const Icon = safe === 3 ? Crown : safe === 2 ? ShieldCheck : Star;
+  const tier = tierMeta(level);
   return (
     <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary",
-        className,
-      )}
+      className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold text-slate-900 shadow-sm", className)}
+      style={{ backgroundImage: tier.grad }}
     >
-      <Icon className="h-3 w-3" />
+      <Medal className="h-3 w-3" />
       {tier.name}
     </span>
   );
 };
 
-export const TierPanel = ({ flags, currency }: { flags: TierFlags; currency: string }) => {
-  const level = computeTier(flags);
+// `level` is the tier an admin set. Without it, the tier is worked out from `flags`.
+export const TierPanel = ({
+  flags, currency, level: levelProp,
+}: { flags: TierFlags; currency: string; level?: number }) => {
+  const level = Math.min(TIERS.length, Math.max(1, Math.round(levelProp ?? computeTier(flags)) || 1));
+  const { data: limitsData } = useTierLimits();
+  const limits = limitsData ?? defaultLimits();
+
   const tier = TIERS[level - 1];
-  const nextTier = TIERS[level] as (typeof TIERS)[number] | undefined;
+  const lim = limits[level] ?? { daily: tier.daily, wallet: tier.wallet };
+  const nextTier = TIERS[level] as Tier | undefined;
+  const nextLim = nextTier ? limits[nextTier.level] ?? { daily: nextTier.daily, wallet: nextTier.wallet } : null;
   const req = tierRequirements(flags);
-  const nextReqs = nextTier ? req[nextTier.level] : [];
+  const nextReqs = nextTier ? req[nextTier.level] ?? [] : [];
   const pct = nextReqs.length ? Math.round((nextReqs.filter((r) => r.done).length / nextReqs.length) * 100) : 100;
-  const Icon = level === 3 ? Crown : level === 2 ? ShieldCheck : Star;
 
   return (
     <div className="space-y-4">
-      <div className="relative overflow-hidden rounded-[32px] p-6 text-primary-foreground shadow-card" style={{ backgroundImage: "var(--gradient-primary)" }}>
-        <span className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/20 blur-3xl" />
+      <div className="relative overflow-hidden rounded-[32px] p-6 text-slate-900 shadow-card" style={{ backgroundImage: tier.grad }}>
+        <span className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/40 blur-3xl" />
         <div className="relative flex items-start justify-between">
           <div>
-            <p className="text-xs font-semibold text-white/75">Your account tier</p>
+            <p className="text-xs font-semibold text-slate-900/70">Your account tier</p>
             <p className="mt-1 font-display text-3xl font-bold">{tier.name}</p>
-            <p className="mt-1 text-sm text-white/80">{tier.tagline}</p>
+            <p className="mt-1 text-sm text-slate-900/75">{tier.tagline}</p>
           </div>
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/20 backdrop-blur"><Icon className="h-7 w-7" /></span>
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/40 backdrop-blur"><Medal className="h-7 w-7" /></span>
         </div>
         {/* tier stepper */}
         <div className="relative mt-6 flex items-center">
           {TIERS.map((t, i) => (
             <div key={t.level} className="flex flex-1 items-center last:flex-none">
-              <span className={cn("flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold", t.level <= level ? "bg-white text-primary" : "bg-white/20 text-white")}>
+              <span className={cn("flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold", t.level <= level ? "bg-slate-900 text-white" : "bg-slate-900/15 text-slate-900")}>
                 {t.level <= level ? <Check className="h-4 w-4" strokeWidth={3} /> : t.level}
               </span>
-              {i < TIERS.length - 1 && <span className={cn("mx-1 h-0.5 flex-1 rounded-full", t.level < level ? "bg-white" : "bg-white/25")} />}
+              {i < TIERS.length - 1 && <span className={cn("mx-1 h-0.5 flex-1 rounded-full", t.level < level ? "bg-slate-900" : "bg-slate-900/20")} />}
             </div>
           ))}
         </div>
-        <div className="mt-2 flex justify-between text-[11px] font-medium text-white/80">
+        <div className="mt-2 flex justify-between text-[11px] font-medium text-slate-900/75">
           {TIERS.map((t) => <span key={t.level}>{t.name}</span>)}
         </div>
       </div>
@@ -246,8 +247,8 @@ export const TierPanel = ({ flags, currency }: { flags: TierFlags; currency: str
       <div className="rounded-3xl border border-border/60 bg-card p-5 shadow-card">
         <p className="text-sm font-semibold">Your limits</p>
         <div className="mt-3 grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-muted p-3"><p className="text-xs text-muted-foreground">Daily sending</p><p className="mt-1 font-display text-lg font-bold tabular-nums">{money(tier.daily, currency)}</p></div>
-          <div className="rounded-2xl bg-muted p-3"><p className="text-xs text-muted-foreground">Wallet balance</p><p className="mt-1 font-display text-lg font-bold tabular-nums">{money(tier.wallet, currency)}</p></div>
+          <div className="rounded-2xl bg-muted p-3"><p className="text-xs text-muted-foreground">Daily sending</p><p className="mt-1 font-display text-lg font-bold tabular-nums">{money(lim.daily, currency)}</p></div>
+          <div className="rounded-2xl bg-muted p-3"><p className="text-xs text-muted-foreground">Wallet balance</p><p className="mt-1 font-display text-lg font-bold tabular-nums">{money(lim.wallet, currency)}</p></div>
         </div>
         <ul className="mt-4 space-y-2">
           {tier.perks.map((p) => (
@@ -256,7 +257,7 @@ export const TierPanel = ({ flags, currency }: { flags: TierFlags; currency: str
         </ul>
       </div>
 
-      {nextTier ? (
+      {nextTier && nextLim ? (
         <div className="rounded-3xl border border-border/60 bg-card p-5 shadow-card">
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold">Unlock {nextTier.name}</p>
@@ -275,7 +276,7 @@ export const TierPanel = ({ flags, currency }: { flags: TierFlags; currency: str
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-xs text-muted-foreground">Unlocks {money(nextTier.daily, currency)} daily sending and {nextTier.perks[0].toLowerCase()}.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Unlocks {money(nextLim.daily, currency)} daily sending and {nextTier.perks[0].toLowerCase()}.</p>
         </div>
       ) : (
         <div className="rounded-3xl border border-border/60 bg-card p-5 text-center text-sm text-muted-foreground shadow-card">
