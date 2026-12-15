@@ -8,15 +8,15 @@ import { toast } from "@/hooks/use-toast";
 import { clearTxFails, readTxFails, registerTxFail, verifyTransactionPin } from "@/lib/transactionPin";
 
 // Controlled dialog, same pattern as ConfirmTransferDialog / CodeGate:
-//   <TransactionPinDialog open={pinOpen} onOpenChange={setPinOpen} onVerified={startTransfer} details={[...]} />
-// Shows what is being approved, asks for the transaction PIN (login PIN unless a separate one is set),
-// calls onVerified() once when it's correct.
+//   <TransactionPinDialog open={pinOpen} onOpenChange={setPinOpen} onVerified={startTransfer} />
+// Asks for the transaction PIN (login PIN unless a separate one is set) and calls onVerified() once it's correct.
+// The transfer details are already shown in the confirm dialog, so they are not repeated here.
+// `details` is still accepted so existing callers keep compiling, but it is not shown.
 export const TransactionPinDialog = ({
   open,
   onOpenChange,
   onVerified,
   title = "Confirm with your transaction PIN",
-  details = [],
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -88,25 +88,15 @@ export const TransactionPinDialog = ({
 
   return (
     <>
-      <Modal open={open} onClose={() => !busy && onOpenChange(false)}>
+      {/* align="top": sits near the top of the screen so the phone keyboard never covers the PIN boxes */}
+      <Modal open={open} align="top" onClose={() => !busy && onOpenChange(false)}>
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary"><ShieldCheck className="h-5 w-5" /></span>
           <div className="min-w-0">
             <h2 className="font-display text-xl font-bold leading-tight">{title}</h2>
-            <p className="text-sm text-muted-foreground">Check the details, then enter your PIN.</p>
+            <p className="text-sm text-muted-foreground">Enter your PIN to continue.</p>
           </div>
         </div>
-
-        {details.length > 0 && (
-          <dl className="mt-5 divide-y divide-border/60 overflow-hidden rounded-2xl bg-muted">
-            {details.map((d) => (
-              <div key={d.label} className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm">
-                <dt className="text-muted-foreground">{d.label}</dt>
-                <dd className="min-w-0 truncate text-right font-semibold">{d.value || "—"}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
 
         <div className="mt-6">
           <OtpField
