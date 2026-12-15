@@ -75,6 +75,47 @@ const buzz = () => {
   }
 };
 
+// Opens the site's live chat widget. Tries the common chat providers; returns false if none is loaded.
+const openLiveChat = (): boolean => {
+  const w = window as any;
+  try {
+    if (w.Tawk_API?.maximize) {
+      w.Tawk_API.showWidget?.();
+      w.Tawk_API.maximize();
+      return true;
+    }
+    if (w.$crisp?.push) {
+      w.$crisp.push(["do", "chat:show"]);
+      w.$crisp.push(["do", "chat:open"]);
+      return true;
+    }
+    if (w.tidioChatApi?.open) {
+      w.tidioChatApi.show?.();
+      w.tidioChatApi.open();
+      return true;
+    }
+    if (typeof w.Intercom === "function") {
+      w.Intercom("show");
+      return true;
+    }
+    if (typeof w.zE === "function") {
+      w.zE("messenger", "open");
+      return true;
+    }
+    if (w.LC_API?.open_chat_window) {
+      w.LC_API.open_chat_window();
+      return true;
+    }
+    if (w.HubSpotConversations?.widget?.open) {
+      w.HubSpotConversations.widget.open();
+      return true;
+    }
+  } catch {
+    /* fall through */
+  }
+  return false;
+};
+
 // Follow the app theme: read the live --primary token (any format), then the saved theme hex.
 const parseColor = (raw: string): [number, number, number] | null => {
   const v = raw.trim();
@@ -122,10 +163,43 @@ const themeIsDark = () => {
     const el = document.documentElement;
     if (el.classList.contains("dark")) return true;
     if (el.classList.contains("light")) return false;
-    return loadTheme().mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const mode = loadTheme().mode;
+    return mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   } catch {
     return false;
   }
+};
+
+// Keeps the PIN page's colours in sync when the theme changes, without a refresh
+const useLiveTheme = () => {
+  const [state, setState] = useState(() => ({ accent: themeAccent(), dark: themeIsDark() }));
+  useEffect(() => {
+    const update = () =>
+      setState((prev) => {
+        const accent = themeAccent();
+        const dark = themeIsDark();
+        return prev.dark === dark && prev.accent.hex === accent.hex ? prev : { accent, dark };
+      });
+    update();
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    if (mq.addEventListener) mq.addEventListener("change", update);
+    else (mq as any).addListener?.(update);
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+    const onVisible = () => {
+      if (!document.hidden) update();
+    };
+    window.addEventListener("pageshow", update);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener("change", update);
+      else (mq as any).removeListener?.(update);
+      observer.disconnect();
+      window.removeEventListener("pageshow", update);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+  return state;
 };
 
 // Attempt counter + lockout (stored on this device)
@@ -503,8 +577,8 @@ const Pin = () => {
   // Forgot PIN uses the shared popup (email code → new PIN → confirm)
   const [forgot, setForgot] = useState<{ email: string; name: string } | null>(null);
 
-  const accent = useMemo(themeAccent, []);
-  const dark = useMemo(themeIsDark, []);
+  // Colours follow the app theme live (no refresh needed when the theme or the device mode changes)
+  const { accent, dark } = useLiveTheme();
   const submittingRef = useRef(false);
   const greeting = useMemo(greetingForNow, []);
   const mood = useMemo(moodForNow, []);
@@ -678,6 +752,15 @@ const Pin = () => {
       /* ignore */
     }
     navigate("/login", { replace: true });
+  };
+
+  // Chat bubble: opens the live chat widget
+  const handleChat = () => {
+    if (openLiveChat()) return;
+    toast({
+      title: "Live chat isn't available right now",
+      description: `Please try again in a moment, or email ${SUPPORT_EMAIL}.`,
+    });
   };
 
   // ── Forgot PIN ──────────────────────────────────────────────────────────
@@ -1268,13 +1351,14 @@ const Pin = () => {
                 "drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff)",
             }}
           />
-          <a
-            href={`mailto:${SUPPORT_EMAIL}`}
-            aria-label="Contact support"
+          <button
+            type="button"
+            onClick={handleChat}
+            aria-label="Open live chat"
             className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition active:scale-95"
           >
             <MessageCircleMore className="h-5 w-5" />
-          </a>
+          </button>
         </div>
       </div>
 
