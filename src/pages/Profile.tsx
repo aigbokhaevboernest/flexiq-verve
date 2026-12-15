@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useProfile, useAccount, useVerification, useIsAdmin, formatMoney } from "@/hooks/useAccount";
 import { useTotalBalance } from "@/hooks/useTotalBalance";
 import { useTier } from "@/hooks/useTier";
-import { ProfileHeader, TIER_STYLE } from "@/components/SettingsWidgets";
+import { ProfileHeader, TierBadge } from "@/components/SettingsWidgets";
 import { AvatarCropper } from "@/components/AvatarCropper";
 import {
   Settings as SettingsIcon,
@@ -29,14 +29,13 @@ import {
   Loader2,
   FileCheck2,
   ArrowRight,
-  Medal,
   Fingerprint,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 
-const Row = ({ label, value, icon: Icon }: { label: string; value?: string | null; icon?: any }) => (
+const Row = ({ label, value, icon: Icon }: { label: string; value?: ReactNode; icon?: any }) => (
   <div className="flex items-start justify-between gap-4 border-b border-border/50 py-3 last:border-0">
     <div className="flex items-center gap-2 text-sm text-muted-foreground">
       {Icon && <Icon className="h-4 w-4" />} {label}
@@ -215,7 +214,15 @@ const Profile = () => {
           <Card className="rounded-3xl border-border/60 p-6 shadow-card">
             <h3 className="font-display text-lg font-bold">Account</h3>
             <div className="mt-4">
-              <Row label="Tier" value={`Tier ${tier} · ${TIER_STYLE[tier].name}`} icon={Medal} />
+              <Row
+                label="Tier"
+                value={
+                  <span className="inline-flex items-center gap-2">
+                    <span className="text-muted-foreground">Tier {tier}</span>
+                    <TierBadge level={tier} />
+                  </span>
+                }
+              />
               <Row label="Currency" value={(account as any)?.currency} />
               <Row
                 label="Balance"
