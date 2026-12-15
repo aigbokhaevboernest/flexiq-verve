@@ -10,12 +10,25 @@ const SEAL = Array.from({ length: 16 }).map((_, i) => {
 }).join(" ");
 
 export const ProfileHeader = ({
-  name, email, avatarUrl, initials, verified = false, tierLabel, action,
+  name, email, handle: handleProp, avatarUrl, initials, verified = false,
+  tierLabel, tier, badges, avatarAction, action,
 }: {
-  name: string; email: string; avatarUrl?: string | null; initials: string;
-  verified?: boolean; tierLabel?: string; action?: ReactNode;
+  name: string;
+  email?: string;
+  handle?: string;
+  avatarUrl?: string | null;
+  initials: string;
+  verified?: boolean;
+  tierLabel?: string;
+  tier?: number;
+  badges?: ReactNode;
+  avatarAction?: ReactNode;
+  action?: ReactNode;
 }) => {
-  const handle = email ? `@${email.split("@")[0].toLowerCase()}` : "";
+  const handle = handleProp ?? (email ? `@${email.split("@")[0].toLowerCase()}` : "");
+  const label =
+    tierLabel ??
+    (tier ? `Tier ${tier} · ${TIERS[Math.min(Math.max(tier, 1), TIERS.length) - 1].name}` : undefined);
   return (
     <div
       className="relative overflow-hidden px-5 py-6 text-primary-foreground shadow-card"
@@ -48,6 +61,7 @@ export const ProfileHeader = ({
               <span className="font-display text-2xl font-bold">{initials}</span>
             )}
           </div>
+          {avatarAction && <div className="absolute -bottom-1 -right-1 z-10">{avatarAction}</div>}
         </div>
 
         <div className="min-w-0 flex-1">
@@ -61,10 +75,15 @@ export const ProfileHeader = ({
             )}
           </div>
           <p className="truncate text-sm text-white/75">{handle}</p>
-          {tierLabel && (
-            <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold backdrop-blur">
-              <Sparkles className="h-3 w-3" /> {tierLabel}
-            </span>
+          {(label || badges) && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {label && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold backdrop-blur">
+                  <Sparkles className="h-3 w-3" /> {label}
+                </span>
+              )}
+              {badges}
+            </div>
           )}
         </div>
         {action}
@@ -135,6 +154,11 @@ export const TIERS = [
   { level: 2, name: "Verified", tagline: "Higher limits for verified accounts", daily: 500_000, wallet: 2_000_000, perks: ["Multiple wallets", "Loan eligibility", "Priority support"] },
   { level: 3, name: "Premium", tagline: "Our highest limits and perks", daily: 5_000_000, wallet: 20_000_000, perks: ["Highest limits", "Best loan offers", "Dedicated support"] },
 ];
+
+// Lookup by tier level (1–3), built from TIERS so there's one list to maintain.
+export const TIER_STYLE: Record<number, { name: string }> = Object.fromEntries(
+  TIERS.map((t) => [t.level, { name: t.name }]),
+);
 
 export type TierFlags = { infoOk: boolean; pinOk: boolean; kycInfoOk: boolean; approved: boolean };
 
