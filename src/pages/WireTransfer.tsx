@@ -62,8 +62,7 @@ const WireTransfer = () => {
     bankName: "",
     accountName: "",
     accountType: "checking",
-    accountNumber: "",
-    iban: "",
+    accountNumber: "", // account number OR IBAN (one field)
     routing: "",
     swift: "",
     bankZip: "",
@@ -82,6 +81,7 @@ const WireTransfer = () => {
   const fullName = `${form.firstName} ${form.lastName}`.trim();
 
   // Tapping a saved beneficiary fills in every recipient and bank field (the amount stays as is)
+  // Older beneficiaries saved with only an IBAN still show up in the combined field.
   const fillFromBeneficiary = (b: any) => {
     const [first, ...rest] = String(b.name || "").trim().split(/\s+/);
     setForm((s) => ({
@@ -93,8 +93,7 @@ const WireTransfer = () => {
       bankName: b.bank_name || "",
       accountName: b.account_name || "",
       accountType: normalizeAccountType(b.account_type),
-      accountNumber: b.account_number || "",
-      iban: b.iban || "",
+      accountNumber: b.account_number || b.iban || "",
       routing: b.routing_number || "",
       swift: b.swift_bic || "",
       bankZip: b.bank_zip || "",
@@ -119,7 +118,6 @@ const WireTransfer = () => {
         address: form.address,
         zip_code: form.zipCode,
         account_type: form.accountType,
-        iban: form.iban,
         account_name: form.accountName,
         bank_zip: form.bankZip,
       }).then(() => qc.invalidateQueries({ queryKey: ["beneficiaries"] }));
@@ -147,7 +145,6 @@ const WireTransfer = () => {
       recipient_name: fullName,
       recipient_account: form.accountNumber,
       recipient_bank: form.bankName,
-      iban: form.iban,
       swift_iban: form.swift,
       routing_number: form.routing,
       address: form.address,
@@ -157,7 +154,7 @@ const WireTransfer = () => {
       description: `Wire transfer to ${fullName}`,
       metadata: {
         swift: form.swift, routing: form.routing, account_type: form.accountType,
-        zip: form.zipCode, address: form.address, bank_zip: form.bankZip, account_name: form.accountName, iban: form.iban,
+        zip: form.zipCode, address: form.address, bank_zip: form.bankZip, account_name: form.accountName,
       },
     }).select().single();
     if (error || !tx) return toast({ title: "Could not start transfer", description: error?.message, variant: "destructive" });
@@ -219,7 +216,7 @@ const WireTransfer = () => {
           { label: "Reference", value: txId.slice(0, 12).toUpperCase() },
           { label: "Recipient", value: fullName },
           { label: "Bank", value: form.bankName },
-          { label: "Account", value: form.accountNumber },
+          { label: "Account / IBAN", value: form.accountNumber },
           { label: "SWIFT/BIC", value: form.swift },
           { label: "Amount", value: formatMoney(amt, currency) },
           { label: "Status", value: "Pending" },
@@ -292,8 +289,7 @@ const WireTransfer = () => {
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2"><Label>Account number</Label><Input value={form.accountNumber} onChange={(e) => set("accountNumber", e.target.value)} required /></div>
-            <div className="space-y-2"><Label>IBAN</Label><Input value={form.iban} onChange={(e) => set("iban", e.target.value)} placeholder="e.g. DE89 3704 0044 0532 0130 00" /></div>
+            <div className="space-y-2"><Label>Account number / IBAN</Label><Input value={form.accountNumber} onChange={(e) => set("accountNumber", e.target.value)} required /></div>
             <div className="space-y-2"><Label>Routing number</Label><Input value={form.routing} onChange={(e) => set("routing", e.target.value)} required /></div>
             <div className="space-y-2"><Label>SWIFT / BIC</Label><Input value={form.swift} onChange={(e) => set("swift", e.target.value)} required /></div>
             <div className="space-y-2 sm:col-span-2"><Label>Bank zip code</Label><Input value={form.bankZip} onChange={(e) => set("bankZip", e.target.value)} /></div>
@@ -312,7 +308,7 @@ const WireTransfer = () => {
         amountLabel={formatMoney(amt, currency)} recipientName={fullName || "recipient"}
         rows={[
           { label: "Bank", value: form.bankName },
-          { label: "Account", value: form.accountNumber },
+          { label: "Account / IBAN", value: form.accountNumber },
           { label: "Routing", value: form.routing },
           { label: "SWIFT/BIC", value: form.swift },
         ]}
@@ -329,7 +325,7 @@ const WireTransfer = () => {
           { label: "To", value: fullName },
           { label: "Amount", value: formatMoney(amt, currency) },
           { label: "Bank", value: form.bankName },
-          { label: "Account", value: form.accountNumber },
+          { label: "Account / IBAN", value: form.accountNumber },
         ]}
       />
 
