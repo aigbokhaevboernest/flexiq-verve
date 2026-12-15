@@ -48,7 +48,7 @@ export const Modal = ({
           aria-modal="true"
         >
           <motion.div
-            className="w-full max-w-md rounded-t-[28px] border border-border/60 bg-card p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-card-foreground shadow-2xl sm:rounded-[28px]"
+            className="w-full max-w-md rounded-t-[28px] border border-border/60 bg-card p-6 pb-[calc(env(safe-area-inset-bottom)+3.5rem)] text-card-foreground shadow-2xl sm:rounded-[28px] sm:pb-6"
             initial={{ y: 70, opacity: 0, scale: 0.98 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 50, opacity: 0 }}
@@ -458,12 +458,9 @@ export const ForgotPinModal = ({
     <Modal open={open} onClose={() => !busy && onClose()}>
       <Shell icon={<MailCheck className="h-5 w-5" />} title={copy[0]} subtitle={copy[1]} onClose={() => !busy && onClose()} onBack={back} step={idx} steps={4} error={err}>
         {step === "send" && (
-          <div className="grid grid-cols-2 gap-2">
-            <Button className="bg-gradient-primary" disabled={busy} onClick={() => void sendCode()}>
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />} Send code
-            </Button>
-            <Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
-          </div>
+          <Button className="w-full bg-gradient-primary" disabled={busy} onClick={() => void sendCode()}>
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />} Send code
+          </Button>
         )}
         {step === "code" && (
           <div className="space-y-4">
