@@ -16,6 +16,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 
 const SUPPORT_EMAIL = "support@flexiqverve.com";
+const FLEXIQ_BANK_NAME = "Flexiq Verve";
 
 type Method = "crypto" | "bank";
 // What the user picked on the first screen. "flexiq" only shows the user's own
@@ -207,9 +208,11 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
     if (err) toast({ title: "Failed to submit", description: err, variant: "destructive" });
   };
 
+  // Details shown under "Flexiq bank transfer" → View account details
   const flexiqDetails = [
+    { label: "Full Name", value: account?.name ?? "…" },
+    { label: "Bank Name", value: FLEXIQ_BANK_NAME },
     { label: "Account Number", value: account?.number ?? "…" },
-    { label: "Account Name", value: account?.name ?? "…" },
     { label: "Email", value: account?.email ?? "…" },
   ];
 
