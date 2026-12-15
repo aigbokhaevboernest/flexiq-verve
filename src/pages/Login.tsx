@@ -5,11 +5,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Link, useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, ShieldCheck, ArrowLeft, Loader2, CheckCircle2, User, Lock } from "lucide-react";
+import { Eye, EyeOff, ShieldCheck, ArrowLeft, Loader2, CheckCircle2, User, Lock, MessageCircleMore } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { toast } from "@/hooks/use-toast";
 import { BrandLogo } from "@/components/BrandLogo";
 import { sendEmail } from "@/lib/sendEmail";
 import { recordLoginEvent } from "@/lib/loginEvents";
+import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -89,9 +91,9 @@ const OtpInput = ({
               : status === "success"
               ? "border-emerald-400 bg-emerald-50 text-emerald-600"
               : isActive
-              ? "border-primary bg-white text-foreground ring-4 ring-primary/20 -translate-y-0.5"
+              ? "border-[hsl(212_72%_50%)] bg-white text-foreground ring-4 ring-[rgba(36,121,219,0.2)] -translate-y-0.5"
               : isFilled
-              ? "border-primary/40 bg-white text-foreground"
+              ? "border-[rgba(36,121,219,0.4)] bg-white text-foreground"
               : "border-border bg-white text-foreground";
 
           return (
@@ -105,7 +107,7 @@ const OtpInput = ({
                 </span>
               )}
               {isActive && !isFilled && (
-                <span className="otp-caret absolute h-6 w-0.5 rounded-full bg-primary" />
+                <span className="otp-caret absolute h-6 w-0.5 rounded-full bg-[hsl(212_72%_50%)]" />
               )}
             </div>
           );
@@ -408,7 +410,7 @@ const ForgotPasswordModal = ({
               <Button
                 onClick={handleEmailSubmit}
                 disabled={loading || !emailInput.trim()}
-                className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
+                className="w-full bg-[hsl(212_72%_50%)] text-white hover:bg-[hsl(212_72%_45%)]"
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Send reset code"}
               </Button>
@@ -440,7 +442,7 @@ const ForgotPasswordModal = ({
               <Button
                 onClick={() => handleCodeSubmit()}
                 disabled={loading || codeInput.length !== 6 || otpStatus !== "idle"}
-                className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
+                className="w-full bg-[hsl(212_72%_50%)] text-white hover:bg-[hsl(212_72%_45%)]"
               >
                 {loading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -462,7 +464,7 @@ const ForgotPasswordModal = ({
                     type="button"
                     onClick={handleResend}
                     disabled={loading}
-                    className="font-medium text-primary hover:underline"
+                    className="font-medium text-[hsl(212_72%_50%)] hover:underline"
                   >
                     Resend code
                   </button>
@@ -511,7 +513,7 @@ const ForgotPasswordModal = ({
               <Button
                 onClick={handlePasswordSubmit}
                 disabled={loading || !newPassword || !confirmPassword}
-                className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
+                className="w-full bg-[hsl(212_72%_50%)] text-white hover:bg-[hsl(212_72%_45%)]"
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Change password"}
               </Button>
@@ -538,6 +540,7 @@ const darkIcon =
   "pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/45";
 
 const Login = () => {
+  useHiddenLiveChat();
   const navigate = useNavigate();
   const [showPwd, setShowPwd] = useState(false);
   const [identifier, setIdentifier] = useState("");
@@ -552,6 +555,15 @@ const Login = () => {
   if (typeof window !== "undefined" && sessionStorage.getItem("flexiq_blocked") === "1") {
     sessionStorage.removeItem("flexiq_blocked");
   }
+
+  // Chat bubble: opens the Chatwoot live chat (same as the Support page)
+  const handleChat = async () => {
+    if (await openLiveChat()) return;
+    toast({
+      title: "Live chat isn't available right now",
+      description: "Please try again in a moment, or email support@flexiqverve.com.",
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -637,6 +649,16 @@ const Login = () => {
         className="absolute inset-0"
         style={{ background: "linear-gradient(180deg, rgba(8,14,32,0.72) 0%, rgba(8,14,32,0.62) 50%, rgba(8,14,32,0.82) 100%)" }}
       />
+
+      {/* Live chat bubble */}
+      <button
+        type="button"
+        onClick={() => void handleChat()}
+        aria-label="Open live chat"
+        className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] z-20 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition active:scale-95"
+      >
+        <MessageCircleMore className="h-5 w-5" />
+      </button>
 
       <div className="relative z-10 w-full max-w-md animate-fade-in">
         <Link to="/" className="mb-6 flex items-center justify-center">
