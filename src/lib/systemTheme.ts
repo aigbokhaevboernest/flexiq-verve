@@ -1,14 +1,33 @@
 import { loadTheme, type ThemePrefs } from "@/lib/theme";
 
-// Makes Light / Dark / System apply instantly and keeps "System" following the device,
-// without a refresh. Independent of applyTheme, so it also fixes mode drift.
+// Light / Dark / System that applies instantly and follows the device,
+// but ONLY on logged-in pages. Public pages (landing, login, register, ...)
+// always keep the default look, whatever the user saved in Settings.
+//
+// Add a path here if another logged-in page should follow the theme.
+const THEMED_PREFIXES = ["/dashboard", "/pin", "/pending"];
+
+const isThemedPath = () => {
+  const path = window.location.pathname;
+  return THEMED_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
+};
 
 const query = () => window.matchMedia("(prefers-color-scheme: dark)");
 
 export const resolveDark = (mode: ThemePrefs["mode"]) =>
   mode === "dark" || (mode === "system" && query().matches);
 
+const clearMode = () => {
+  const el = document.documentElement;
+  el.classList.remove("dark", "light");
+  el.style.colorScheme = "";
+};
+
 export const syncThemeMode = (mode: ThemePrefs["mode"]) => {
+  if (!isThemedPath()) {
+    clearMode(); // public page: default look
+    return;
+  }
   const dark = resolveDark(mode);
   const el = document.documentElement;
   el.classList.toggle("dark", dark);
@@ -25,6 +44,18 @@ export const initSystemThemeSync = () => {
 
   const run = () => syncThemeMode(loadTheme().mode);
   run();
+
+  // The app is a single-page app, so re-check whenever the route changes
+  (["pushState", "replaceState"] as const).forEach((k) => {
+    const original = history[k];
+    history[k] = function (this: History, ...args: Parameters<History["pushState"]>) {
+      const result = original.apply(this, args);
+      window.dispatchEvent(new Event("locationchange"));
+      return result;
+    } as typeof history.pushState;
+  });
+  window.addEventListener("locationchange", run);
+  window.addEventListener("popstate", run);
 
   const mq = query();
   if (mq.addEventListener) mq.addEventListener("change", run);
