@@ -11,6 +11,7 @@ import { formatMoney } from "@/hooks/useAccount";
 import { useTotalBalance, planDeduction } from "@/hooks/useTotalBalance";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CodeGate } from "@/components/CodeGate";
 import { TransactionPinDialog } from "@/components/TransactionPinDialog";
@@ -113,7 +114,7 @@ const FxTransfer = () => {
   };
 
   // Step 1: validate, save the recipient, then ask for the transaction PIN
-  const handleSend = () => {
+  const handleSend = async () => {
     if (!user || !account) return;
     const amt = Number(amount);
     if (!amt || amt <= 0) return toast({ title: "Enter amount", variant: "destructive" });
@@ -125,6 +126,10 @@ const FxTransfer = () => {
     if (fromInBase > availableBalance) {
       return toast({ title: "Insufficient funds", description: `Need ${formatMoney(fromInBase, baseCurrency)}`, variant: "destructive" });
     }
+
+    // Daily sending limit (admin-set per tier): tell the customer now, before PIN / code
+    const dailyLim = await fetchDailyLimit(fromInBase, baseCurrency);
+    if (dailyLim && !dailyLim.ok) return toast(dailyLimitToast(dailyLim));
 
     // Save the entered recipient details as soon as Send is clicked
     saveBeneficiary(user.id, "fx", {
