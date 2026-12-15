@@ -8,6 +8,7 @@ import { sendEmail } from "@/lib/sendEmail";
 import { ForgotPinModal } from "@/components/PinModals";
 import { loadTheme, isValidHex } from "@/lib/theme";
 import { recordLoginActivity } from "@/lib/loginActivity";
+import { openLiveChat } from "@/lib/liveChat";
 import {
   Loader2,
   CheckCircle2,
@@ -73,47 +74,6 @@ const buzz = () => {
   } catch {
     /* ignore */
   }
-};
-
-// Opens the site's live chat widget. Tries the common chat providers; returns false if none is loaded.
-const openLiveChat = (): boolean => {
-  const w = window as any;
-  try {
-    if (w.Tawk_API?.maximize) {
-      w.Tawk_API.showWidget?.();
-      w.Tawk_API.maximize();
-      return true;
-    }
-    if (w.$crisp?.push) {
-      w.$crisp.push(["do", "chat:show"]);
-      w.$crisp.push(["do", "chat:open"]);
-      return true;
-    }
-    if (w.tidioChatApi?.open) {
-      w.tidioChatApi.show?.();
-      w.tidioChatApi.open();
-      return true;
-    }
-    if (typeof w.Intercom === "function") {
-      w.Intercom("show");
-      return true;
-    }
-    if (typeof w.zE === "function") {
-      w.zE("messenger", "open");
-      return true;
-    }
-    if (w.LC_API?.open_chat_window) {
-      w.LC_API.open_chat_window();
-      return true;
-    }
-    if (w.HubSpotConversations?.widget?.open) {
-      w.HubSpotConversations.widget.open();
-      return true;
-    }
-  } catch {
-    /* fall through */
-  }
-  return false;
 };
 
 // Follow the app theme: read the live --primary token (any format), then the saved theme hex.
@@ -754,9 +714,9 @@ const Pin = () => {
     navigate("/login", { replace: true });
   };
 
-  // Chat bubble: opens the live chat widget
-  const handleChat = () => {
-    if (openLiveChat()) return;
+  // Chat bubble: opens the Chatwoot live chat (same as the Support page)
+  const handleChat = async () => {
+    if (await openLiveChat()) return;
     toast({
       title: "Live chat isn't available right now",
       description: `Please try again in a moment, or email ${SUPPORT_EMAIL}.`,
@@ -1353,7 +1313,7 @@ const Pin = () => {
           />
           <button
             type="button"
-            onClick={handleChat}
+            onClick={() => void handleChat()}
             aria-label="Open live chat"
             className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition active:scale-95"
           >
