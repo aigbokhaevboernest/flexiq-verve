@@ -10,16 +10,9 @@ import { clearTxFails, readTxFails, registerTxFail, verifyTransactionPin } from 
 // Controlled dialog, same pattern as ConfirmTransferDialog / CodeGate:
 //   <TransactionPinDialog open={pinOpen} onOpenChange={setPinOpen} onVerified={startTransfer}
 //     amount={548226} recipient="John Doe" />
-// Custom on-screen keypad (fixed 1-9, 0 layout), so the phone keyboard never appears.
+// Custom on-screen keypad (fixed 1-9, 0 layout, app theme colors/fonts), so the phone keyboard never appears.
 // Label reads "You're sending ₦amount to recipient."
 // `amount` / `recipient` are optional: if missing, they're read from `details` (labels containing "amount" / "to", "recipient", "name").
-
-const BLOBS = [
-  "46% 54% 52% 48% / 52% 46% 54% 48%",
-  "54% 46% 48% 52% / 46% 54% 50% 50%",
-  "48% 52% 54% 46% / 54% 48% 52% 46%",
-  "52% 48% 46% 54% / 48% 52% 46% 54%",
-];
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
@@ -141,7 +134,7 @@ export const TransactionPinDialog = ({
   const label = amt ? `You're sending ${amt}${to ? ` to ${to}` : ""}.` : "Enter your PIN to continue.";
 
   const keyCls =
-    "flex h-16 items-center justify-center rounded-2xl text-3xl font-semibold text-white transition-transform active:scale-90 active:bg-white/10 disabled:opacity-40";
+    "flex h-16 items-center justify-center rounded-2xl text-3xl font-semibold text-foreground transition-transform active:scale-90 active:bg-muted disabled:opacity-40";
 
   return (
     <>
@@ -154,32 +147,32 @@ export const TransactionPinDialog = ({
               role="dialog"
               aria-modal="true"
               aria-label={title}
-              className="relative w-full max-w-md bg-[#1a1a1a] px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 text-white animate-in slide-in-from-bottom duration-300"
+              className="relative w-full max-w-md bg-card px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 text-foreground animate-in slide-in-from-bottom duration-300"
             >
               {/* wavy top edge */}
               <svg
                 aria-hidden
-                className="absolute inset-x-0 -top-[33px] h-[34px] w-full"
+                className="absolute inset-x-0 -top-[33px] h-[34px] w-full text-card"
                 viewBox="0 0 400 34"
                 preserveAspectRatio="none"
               >
                 <path
                   d="M0 34 V22 C0 10 12 4 30 4 C100 4 150 14 200 14 C250 14 300 4 370 4 C388 4 400 10 400 22 V34 Z"
-                  fill="#1a1a1a"
+                  fill="currentColor"
                 />
               </svg>
 
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <h2 className="font-display text-2xl font-bold leading-tight">{title}</h2>
-                  <p className="mt-2 text-sm text-white/60">{label}</p>
+                  <p className="mt-2 text-sm text-muted-foreground">{label}</p>
                 </div>
                 <button
                   type="button"
                   aria-label="Close"
                   disabled={busy}
                   onClick={() => onOpenChange(false)}
-                  className="-mr-1 rounded-full p-1.5 text-white/60 transition hover:text-white disabled:opacity-40"
+                  className="-mr-1 rounded-full p-1.5 text-muted-foreground transition hover:text-foreground disabled:opacity-40"
                 >
                   <X className="h-6 w-6" />
                 </button>
@@ -193,13 +186,12 @@ export const TransactionPinDialog = ({
                   return (
                     <div
                       key={i}
-                      style={{ borderRadius: BLOBS[i] }}
-                      className={[
-                        "flex h-14 w-14 items-center justify-center border-2 transition-all duration-150",
-                        err ? "border-red-500 bg-red-500/10" : active ? "border-green-500 bg-transparent" : "border-transparent bg-white/10",
+                                      className={[
+                        "flex h-14 w-14 items-center justify-center rounded-xl border-2 transition-all duration-150",
+                        err ? "border-red-500 bg-red-500/10" : active ? "border-primary bg-transparent" : "border-transparent bg-muted",
                       ].join(" ")}
                     >
-                      {filled && <span className="h-3.5 w-3.5 rounded-full bg-white" />}
+                      {filled && <span className="h-3.5 w-3.5 rounded-full bg-foreground" />}
                     </div>
                   );
                 })}
@@ -221,7 +213,7 @@ export const TransactionPinDialog = ({
                   0
                 </button>
                 <button type="button" aria-label="Delete" disabled={disabled} onClick={back} className={keyCls}>
-                  {busy ? <Loader2 className="h-6 w-6 animate-spin" /> : <Delete className="h-7 w-7 text-white/70" />}
+                  {busy ? <Loader2 className="h-6 w-6 animate-spin" /> : <Delete className="h-7 w-7 text-muted-foreground" />}
                 </button>
               </div>
 
@@ -229,7 +221,7 @@ export const TransactionPinDialog = ({
                 type="button"
                 disabled={busy}
                 onClick={() => void openForgot()}
-                className="mx-auto mt-4 block text-sm font-medium text-green-500 transition hover:text-green-400 disabled:opacity-40"
+                className="mx-auto mt-4 block text-sm font-medium text-primary transition hover:opacity-80 disabled:opacity-40"
               >
                 Forgot PIN?
               </button>
