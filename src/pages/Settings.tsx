@@ -22,6 +22,7 @@ import {
   DEFAULT_THEME, PRESET_COLORS, SECONDARY_PRESETS, applyTheme, isValidHex, loadTheme, saveTheme,
   type ThemePrefs,
 } from "@/lib/theme";
+import { syncThemeMode } from "@/lib/systemTheme";
 import {
   ADMIN_EMAIL, usePref, Toggle, Row, Group, Segmented, SubHeader,
   LANGS, POPULAR_LANGS, MORE_LANGS, popularCodes, type View,
@@ -143,7 +144,13 @@ const Settings = () => {
 
   // ── theme ──
   const [theme, setTheme] = useState<ThemePrefs>(() => loadTheme());
-  const updateTheme = (patch: Partial<ThemePrefs>) => { const next = { ...theme, ...patch }; setTheme(next); applyTheme(next); saveTheme(next); };
+  const updateTheme = (patch: Partial<ThemePrefs>) => {
+    const next = { ...theme, ...patch };
+    setTheme(next);
+    applyTheme(next);
+    saveTheme(next);
+    syncThemeMode(next.mode); // makes Light / Dark / System apply instantly, no refresh
+  };
   const [hexInput, setHexInput] = useState(theme.color);
   const [hexSecondary, setHexSecondary] = useState(theme.secondary);
   useEffect(() => setHexInput(theme.color), [theme.color]);
@@ -191,6 +198,15 @@ const Settings = () => {
   }, [user]);
   useEffect(() => { void refreshPin(); }, [refreshPin]);
   useEffect(() => { if (user) recordLoginActivity(user.id, user.email || ""); }, [user]);
+
+  // Opening the tier page always fetches the latest tier and limits,
+  // so an admin approval or a limits change shows up without a refresh
+  useEffect(() => {
+    if (view !== "tier") return;
+    qc.invalidateQueries({ queryKey: ["tier"] });
+    qc.invalidateQueries({ queryKey: ["tier-limits"] });
+    qc.invalidateQueries({ queryKey: ["profile"] });
+  }, [view, qc]);
 
   const flags = {
     infoOk: !!(form.first_name && form.last_name && form.phone && form.country),
@@ -451,7 +467,7 @@ const Settings = () => {
       {ColorPicker({ title: "Primary colour", presets: PRESET_COLORS, current: theme.color, hex: hexInput, setHex: setHexInput, apply: (c) => updateTheme({ color: c }) })}
       {ColorPicker({ title: "Secondary colour", presets: SECONDARY_PRESETS, current: theme.secondary, hex: hexSecondary, setHex: setHexSecondary, apply: (c) => updateTheme({ secondary: c }) })}
       <Group title="Text size"><TextSizeSlider value={theme.fontSize as any} onChange={(fontSize) => updateTheme({ fontSize })} /></Group>
-      <Button type="button" variant="outline" className="w-full" onClick={() => { setTheme(DEFAULT_THEME); applyTheme(DEFAULT_THEME); saveTheme(DEFAULT_THEME); }}>
+      <Button type="button" variant="outline" className="w-full" onClick={() => { setTheme(DEFAULT_THEME); applyTheme(DEFAULT_THEME); saveTheme(DEFAULT_THEME); syncThemeMode(DEFAULT_THEME.mode); }}>
         <RotateCcw className="h-4 w-4" /> Reset to default
       </Button>
     </>
