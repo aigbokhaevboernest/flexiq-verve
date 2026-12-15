@@ -11,16 +11,24 @@ import { clearTxFails, readTxFails, registerTxFail, verifyTransactionPin } from 
 //   <TransactionPinDialog open={pinOpen} onOpenChange={setPinOpen} onVerified={startTransfer}
 //     amount={548226} recipient="John Doe" />
 // Custom on-screen keypad (fixed 1-9, 0 layout, app theme colors/fonts), so the phone keyboard never appears.
-// Label reads "You're sending ₦amount to recipient."
+// Label reads "You're sending {amount} to recipient."
 // `amount` / `recipient` are optional: if missing, they're read from `details` (labels containing "amount" / "to", "recipient", "name").
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
+// Use the amount as-is when it already looks formatted (symbol, code, or non-digits).
+// Only add a plain locale number string for bare numeric values — never force ₦.
 const formatAmount = (a?: string | number) => {
   if (a === undefined || a === null || a === "") return "";
-  if (typeof a === "number") return `₦${a.toLocaleString("en-NG")}`;
+  if (typeof a === "number") return a.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const s = String(a).trim();
-  return /^[₦N]/.test(s) ? s.replace(/^N(?=\d)/, "₦") : `₦${s}`;
+  if (!s) return "";
+  // Already has a currency symbol, ISO code, or mixed formatting from the caller
+  if (/[₦$€£¥₩₹]|\b[A-Z]{3}\b/.test(s) || /[^0-9.,\s-]/.test(s)) return s;
+  // Plain numeric string — show digits only (caller should pass a formatted string for currency)
+  const n = Number(s.replace(/,/g, ""));
+  if (!Number.isFinite(n)) return s;
+  return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
 export const TransactionPinDialog = ({
@@ -127,7 +135,7 @@ export const TransactionPinDialog = ({
     setForgot({ email: data?.email || user.email || "", name: data?.first_name || "" });
   };
 
-  // Label: "You're sending ₦amount to recipient."
+  // Label: "You're sending {amount} to recipient."
   const find = (re: RegExp) => details?.find((d) => re.test(d.label))?.value;
   const amt = formatAmount(amount ?? find(/amount/i));
   const to = recipient ?? find(/^(to|recipient|beneficiary|name|account name)\b/i) ?? find(/recipient|beneficiary|account name/i);
