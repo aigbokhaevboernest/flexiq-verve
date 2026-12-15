@@ -13,6 +13,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CodeGate } from "@/components/CodeGate";
+import { TransactionPinDialog } from "@/components/TransactionPinDialog";
 import { useNavigate } from "react-router-dom";
 import { SectionLabel } from "@/components/SectionLabel";
 import { sendEmail } from "@/lib/sendEmail";
@@ -49,6 +50,7 @@ const FxTransfer = () => {
   const [amount, setAmount] = useState("100");
   const [recipient, setRecipient] = useState({ name: "", iban: "", swift: "", bank: "", address: "", zip: "", country: "", accountType: "checking" });
 
+  const [pinOpen, setPinOpen] = useState(false); // transaction PIN step
   const [gateOpen, setGateOpen] = useState(false);
   const [pendingTxId, setPendingTxId] = useState<string | null>(null);
   // Refs mirror the gate state so the verify / close callbacks never read a stale value
@@ -110,7 +112,8 @@ const FxTransfer = () => {
     });
   };
 
-  const handleSend = async () => {
+  // Step 1: validate, save the recipient, then ask for the transaction PIN
+  const handleSend = () => {
     if (!user || !account) return;
     const amt = Number(amount);
     if (!amt || amt <= 0) return toast({ title: "Enter amount", variant: "destructive" });
@@ -135,6 +138,15 @@ const FxTransfer = () => {
       country: recipient.country,
       account_type: recipient.accountType,
     }).then(() => qc.invalidateQueries({ queryKey: ["beneficiaries"] }));
+
+    setPinOpen(true);
+  };
+
+  // Step 2: transaction PIN was correct → create the pending transfer and open the CodeGate
+  const startTransfer = async () => {
+    if (!user || !account) return;
+    const amt = Number(amount);
+    const fromInBase = toBase(amt);
 
     const { data: tx, error } = await (supabase as any).from("transactions").insert({
       user_id: user.id,
@@ -325,7 +337,7 @@ Flexiq Verve Support Team`,
             <SectionLabel>Recipient details</SectionLabel>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2"><Label>Full name</Label><Input value={recipient.name} onChange={(e) => setRecipient({ ...recipient, name: e.target.value })} /></div>
-              <div className="space-y-2"><Label>IBAN / Account</Label><Input value={recipient.iban} onChange={(e) => setRecipient({ ...recipient, iban: e.target.value })} /></div>
+              <div className="space-y-2"><Label>Account number / IBAN</Label><Input value={recipient.iban} onChange={(e) => setRecipient({ ...recipient, iban: e.target.value })} /></div>
               <div className="space-y-2"><Label>SWIFT / BIC</Label><Input value={recipient.swift} onChange={(e) => setRecipient({ ...recipient, swift: e.target.value })} /></div>
               <div className="space-y-2"><Label>Recipient bank</Label><Input value={recipient.bank} onChange={(e) => setRecipient({ ...recipient, bank: e.target.value })} /></div>
               <div className="space-y-2 sm:col-span-2"><Label>Address</Label><Input value={recipient.address} onChange={(e) => setRecipient({ ...recipient, address: e.target.value })} /></div>
@@ -372,6 +384,15 @@ Flexiq Verve Support Team`,
           </Card>
         </div>
       </div>
+
+      {/* Transaction PIN: login PIN by default, or the separate one set in Settings */}
+      <TransactionPinDialog
+        open={pinOpen}
+        onOpenChange={setPinOpen}
+        onVerified={startTransfer}
+        amount={formatMoney(Number(amount || 0), from)}
+        recipient={recipient.name}
+      />
 
       <CodeGate
         open={gateOpen}
