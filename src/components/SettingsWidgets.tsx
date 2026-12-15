@@ -164,6 +164,24 @@ const money = (n: number, currency: string) => {
   }
 };
 
+// ─── Tier badge (small pill showing a tier's icon + name) ────────────────────
+export const TierBadge = ({ level, className }: { level: number; className?: string }) => {
+  const safe = Math.min(Math.max(Math.round(level) || 1, 1), TIERS.length);
+  const tier = TIERS[safe - 1];
+  const Icon = safe === 3 ? Crown : safe === 2 ? ShieldCheck : Star;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary",
+        className,
+      )}
+    >
+      <Icon className="h-3 w-3" />
+      {tier.name}
+    </span>
+  );
+};
+
 export const TierPanel = ({ flags, currency }: { flags: TierFlags; currency: string }) => {
   const level = computeTier(flags);
   const tier = TIERS[level - 1];
