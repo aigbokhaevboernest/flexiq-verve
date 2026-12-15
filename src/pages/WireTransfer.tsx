@@ -14,6 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { CodeGate } from "@/components/CodeGate";
 import { ConfirmTransferDialog } from "@/components/ConfirmTransferDialog";
+import { TransactionPinDialog } from "@/components/TransactionPinDialog";
 import { useNavigate } from "react-router-dom";
 import { SectionLabel } from "@/components/SectionLabel";
 import { sendEmail } from "@/lib/sendEmail";
@@ -68,6 +69,7 @@ const WireTransfer = () => {
     bankZip: "",
   });
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false); // transaction PIN step
   const [gateOpen, setGateOpen] = useState(false);
   const [pendingTxId, setPendingTxId] = useState<string | null>(null);
   // Refs mirror the gate state so the verify / close callbacks never read a stale value
@@ -126,6 +128,13 @@ const WireTransfer = () => {
     setConfirmOpen(true);
   };
 
+  // Step 2: the review dialog was confirmed → ask for the transaction PIN
+  const askTransactionPin = () => {
+    setConfirmOpen(false);
+    setPinOpen(true);
+  };
+
+  // Step 3: transaction PIN was correct → create the pending transfer and open the existing CodeGate
   const confirmAndStart = async () => {
     if (!user) return;
     setConfirmOpen(false);
@@ -307,7 +316,21 @@ const WireTransfer = () => {
           { label: "Routing", value: form.routing },
           { label: "SWIFT/BIC", value: form.swift },
         ]}
-        onConfirm={confirmAndStart}
+        onConfirm={askTransactionPin}
+      />
+
+      {/* Transaction PIN: login PIN by default, or the separate one set in Settings */}
+      <TransactionPinDialog
+        open={pinOpen}
+        onOpenChange={setPinOpen}
+        onVerified={confirmAndStart}
+        title="Confirm with your transaction PIN"
+        details={[
+          { label: "To", value: fullName },
+          { label: "Amount", value: formatMoney(amt, currency) },
+          { label: "Bank", value: form.bankName },
+          { label: "Account", value: form.accountNumber },
+        ]}
       />
 
       <CodeGate
