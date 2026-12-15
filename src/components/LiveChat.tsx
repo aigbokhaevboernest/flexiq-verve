@@ -33,6 +33,9 @@ export const LiveChat = () => {
 
     // CSS class in index.html hides the bubble + window instantly
     document.documentElement.classList.toggle("chat-hidden", !show);
+    // A previous openLiveChat() may have left chat-no-bubble on; clear it when
+    // the bubble is meant to be visible (public pages, support page).
+    if (show) document.documentElement.classList.remove("chat-no-bubble");
 
     // Best-effort only: the Chatwoot SDK can throw while its bubble DOM is
     // not rendered yet. That must never be fatal to the app.
