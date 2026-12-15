@@ -106,9 +106,10 @@ const Settings = () => {
   const back = useCallback((to: SView = "home") => { setDir(-1); setViewState(to); }, []);
 
   const [modal, setModal] = useState<null | "logout" | "logoutAll" | "deactivate">(null);
-  const [pinModal, setPinModal] = useState<null | "change" | "forgot">(null);
+  const [pinModal, setPinModal] = useState<null | "change" | "forgot" | "txChange" | "txForgot">(null);
   const [busy, setBusy] = useState(false);
   const [hasPin, setHasPin] = useState(false);
+  const [txCustom, setTxCustom] = useState(false);
 
   // ── profile form ──
   const colOf = useMemo(() => {
@@ -184,8 +185,9 @@ const Settings = () => {
 
   const refreshPin = useCallback(async () => {
     if (!user) return;
-    const { data } = await sb.from("profiles").select("pin").eq("id", user.id).maybeSingle();
+    const { data } = await sb.from("profiles").select("pin,transaction_pin").eq("id", user.id).maybeSingle();
     setHasPin(!!data?.pin);
+    setTxCustom(!!data?.transaction_pin);
   }, [user]);
   useEffect(() => { void refreshPin(); }, [refreshPin]);
   useEffect(() => { if (user) recordLoginActivity(user.id, user.email || ""); }, [user]);
@@ -241,6 +243,14 @@ const Settings = () => {
     } finally { setBusy(false); }
   };
 
+  const useLoginPinForTransfers = async () => {
+    if (!user) return;
+    const { error } = await sb.from("profiles").update({ transaction_pin: null }).eq("id", user.id);
+    if (error) return toast({ title: "Couldn't update", description: error.message, variant: "destructive" });
+    toast({ title: "Using your login PIN for transfers" });
+    void refreshPin();
+  };
+
   const logout = async (global = false) => {
     setBusy(true);
     await supabase.auth.signOut(global ? { scope: "global" } : undefined);
@@ -294,7 +304,11 @@ const Settings = () => {
       <Group title="PIN">
         <Row icon={Smartphone} title="Change PIN" hint="Enter your current PIN, then a new one" onClick={() => setPinModal("change")} />
         <Row icon={KeyRound} title="Forgot PIN" hint="Get a 6-digit code by email" onClick={() => setPinModal("forgot")} />
-        <Row icon={Lock} title="Transaction PIN" hint="Asked before you send money, take loans or withdraw" right={<Toggle checked label="Transaction PIN" locked />} />
+      </Group>
+      <Group title="Transaction PIN">
+        <Row icon={Lock} title="Change transaction PIN" hint={txCustom ? "Custom PIN set" : "Same as your login PIN right now"} onClick={() => setPinModal("txChange")} />
+        <Row icon={KeyRound} title="Reset transaction PIN" hint="Get a 6-digit code by email" onClick={() => setPinModal("txForgot")} />
+        {txCustom && <Row icon={RotateCcw} title="Use my login PIN again" hint="Remove the separate transaction PIN" onClick={() => void useLoginPinForTransfers()} />}
       </Group>
       <Group title="Password">
         <Row icon={Lock} title="Change password" onClick={() => go("password")} />
@@ -541,6 +555,8 @@ const Settings = () => {
       {user && (
         <>
           <ChangePinModal open={pinModal === "change"} onClose={() => setPinModal(null)} userId={user.id} onDone={() => void refreshPin()} />
+          <ChangePinModal kind="transaction" open={pinModal === "txChange"} onClose={() => setPinModal(null)} userId={user.id} onDone={() => void refreshPin()} />
+          <ForgotPinModal kind="transaction" open={pinModal === "txForgot"} onClose={() => setPinModal(null)} userId={user.id} email={userEmail} firstName={firstName} onDone={() => void refreshPin()} />
           <ForgotPinModal open={pinModal === "forgot"} onClose={() => setPinModal(null)} userId={user.id} email={userEmail} firstName={firstName} onDone={() => void refreshPin()} />
         </>
       )}
