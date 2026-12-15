@@ -3,12 +3,19 @@ import { useLocation } from "react-router-dom";
 
 /**
  * Live chat (Chatwoot) visibility:
- *  - public pages                       -> visible
- *  - /login, /signup, /pin, /pending    -> hidden
+ *  - public marketing pages             -> visible
+ *  - auth / gate pages (login, signup, forgot/reset password, pin, pending) -> hidden
  *  - /dashboard/support (and sub-paths) -> visible
  *  - every other /dashboard page        -> hidden
  */
-const HIDDEN_EXACT = ["/login", "/signup", "/pin", "/pending"];
+const HIDDEN_EXACT = [
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+  "/pin",
+  "/pending",
+];
 
 export const shouldShowChat = (pathname: string) => {
   const p = pathname.replace(/\/+$/, "") || "/";
