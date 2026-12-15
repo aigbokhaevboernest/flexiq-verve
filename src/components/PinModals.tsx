@@ -192,13 +192,17 @@ export const ChangePinModal = ({
   onClose,
   userId,
   onDone,
+  kind = "login",
 }: {
   open: boolean;
   onClose: () => void;
   userId: string;
   onDone?: () => void;
+  kind?: "login" | "transaction";
 }) => {
   type S = "old" | "new" | "confirm";
+  const col = kind === "transaction" ? "transaction_pin" : "pin";
+  const noun = kind === "transaction" ? "transaction PIN" : "PIN";
   const [step, setStep] = useState<S>("old");
   const [hasPin, setHasPin] = useState<boolean | null>(null);
   const [oldPin, setOldPin] = useState("");
@@ -212,8 +216,8 @@ export const ChangePinModal = ({
     if (!open) return;
     setOldPin(""); setA(""); setB(""); setErr(""); setBusy(false); setHasPin(null); tries.current = 0;
     void (async () => {
-      const { data } = await sb.from("profiles").select("pin").eq("id", userId).maybeSingle();
-      const has = !!data?.pin;
+      const { data } = await sb.from("profiles").select("pin,transaction_pin").eq("id", userId).maybeSingle();
+      const has = !!(kind === "transaction" ? data?.transaction_pin || data?.pin : data?.pin);
       setHasPin(has);
       setStep(has ? "old" : "new");
     })();
@@ -226,10 +230,11 @@ export const ChangePinModal = ({
 
   const verifyOld = async (value: string) => {
     setBusy(true);
-    const { data, error } = await sb.from("profiles").select("pin").eq("id", userId).maybeSingle();
+    const { data, error } = await sb.from("profiles").select("pin,transaction_pin").eq("id", userId).maybeSingle();
     setBusy(false);
     if (error) return fail("Couldn't check your PIN. Try again.", () => setOldPin(""));
-    if (String(data?.pin) !== value) {
+    const current = kind === "transaction" ? data?.transaction_pin || data?.pin : data?.pin;
+    if (String(current) !== value) {
       tries.current += 1;
       return fail(
         tries.current >= MAX_TRIES ? "Too many attempts. Use Forgot PIN instead." : "That isn't your current PIN.",
@@ -243,7 +248,7 @@ export const ChangePinModal = ({
   const save = async () => {
     if (a !== b) return fail("PINs don't match. Try again.", () => { setB(""); });
     setBusy(true);
-    const { error } = await sb.from("profiles").update({ pin: a }).eq("id", userId);
+    const { error } = await sb.from("profiles").update({ [col]: a }).eq("id", userId);
     setBusy(false);
     if (error) return fail("Couldn't save your PIN. Try again.", () => setB(""));
     toast({ title: "PIN updated" });
@@ -265,9 +270,9 @@ export const ChangePinModal = ({
   const steps = hasPin ? 3 : 2;
   const idx = hasPin ? { old: 1, new: 2, confirm: 3 }[step] : { old: 1, new: 1, confirm: 2 }[step];
   const copy = {
-    old: ["Enter your current PIN", "Confirm it's you before choosing a new one."],
-    new: ["Choose a new PIN", "Pick 4 digits you'll remember."],
-    confirm: ["Confirm your new PIN", "Enter the same 4 digits again."],
+    old: [`Enter your current ${noun}`, "Confirm it's you before choosing a new one."],
+    new: [`Choose a new ${noun}`, "Pick 4 digits you'll remember."],
+    confirm: [`Confirm your new ${noun}`, "Enter the same 4 digits again."],
   }[step];
   const back = step === "confirm" ? () => { setB(""); setA(""); setErr(""); setStep("new"); } : step === "new" && hasPin ? () => { setA(""); setErr(""); setStep("old"); } : undefined;
 
@@ -311,6 +316,7 @@ export const ForgotPinModal = ({
   email,
   firstName = "",
   onDone,
+  kind = "login",
 }: {
   open: boolean;
   onClose: () => void;
@@ -318,8 +324,11 @@ export const ForgotPinModal = ({
   email: string;
   firstName?: string;
   onDone?: () => void;
+  kind?: "login" | "transaction";
 }) => {
   type S = "send" | "code" | "new" | "confirm";
+  const col = kind === "transaction" ? "transaction_pin" : "pin";
+  const noun = kind === "transaction" ? "transaction PIN" : "PIN";
   const [step, setStep] = useState<S>("send");
   const [code, setCode] = useState("");
   const [a, setA] = useState("");
@@ -346,10 +355,11 @@ export const ForgotPinModal = ({
     if (busy) return;
     setBusy(true); setErr("");
     try {
-      await sb.from("pin_reset_codes").update({ used_at: new Date().toISOString() }).eq("user_id", userId).is("used_at", null);
+      await sb.from("pin_reset_codes").update({ used_at: new Date().toISOString() }).eq("user_id", userId).eq("purpose", kind).is("used_at", null);
       const c = makeCode();
       const { error } = await sb.from("pin_reset_codes").insert({
         user_id: userId,
+        purpose: kind,
         code: c,
         expires_at: new Date(Date.now() + CODE_TTL_MIN * 60_000).toISOString(),
       });
@@ -358,8 +368,8 @@ export const ForgotPinModal = ({
       await sendEmail({
         email,
         first_name: firstName,
-        subject: "Your PIN Reset Code — Flexiq Verve",
-        message: `Your Flexiq Verve PIN reset code is: ${c}\n\nIt expires in ${CODE_TTL_MIN} minutes and works once. Never share it with anyone.\n\nDidn't ask for this? Ignore this email and contact ${SUPPORT_EMAIL}.\n\nKind Regards,\nFlexiq Verve Support Team`,
+        subject: `Your ${noun === "PIN" ? "PIN" : "Transaction PIN"} Reset Code — Flexiq Verve`,
+        message: `Your Flexiq Verve ${noun} reset code is: ${c}\n\nIt expires in ${CODE_TTL_MIN} minutes and works once. Never share it with anyone.\n\nDidn't ask for this? Ignore this email and contact ${SUPPORT_EMAIL}.\n\nKind Regards,\nFlexiq Verve Support Team`,
       });
       tries.current = 0;
       setCode("");
@@ -380,7 +390,7 @@ export const ForgotPinModal = ({
     try {
       const { data, error } = await sb
         .from("pin_reset_codes").select("id")
-        .eq("user_id", userId).eq("code", value).is("used_at", null)
+        .eq("user_id", userId).eq("purpose", kind).eq("code", value).is("used_at", null)
         .gt("expires_at", new Date().toISOString())
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (error) throw error;
@@ -404,20 +414,20 @@ export const ForgotPinModal = ({
   const save = async () => {
     if (a !== b) { setErr("PINs don't match. Try again."); window.setTimeout(() => setB(""), 450); return; }
     setBusy(true);
-    const { error } = await sb.from("profiles").update({ pin: a }).eq("id", userId);
+    const { error } = await sb.from("profiles").update({ [col]: a }).eq("id", userId);
     if (error) { setBusy(false); setErr("Couldn't save your PIN. Try again."); window.setTimeout(() => setB(""), 450); return; }
-    clearDeviceUnlockState(userId);
+    if (kind === "login") clearDeviceUnlockState(userId);
     try {
       if (email) {
         await sendEmail({
           email, first_name: firstName,
-          subject: "Your Account PIN Has Been Changed — Flexiq Verve",
-          message: `Your Flexiq Verve PIN was reset on ${new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}. Your old PIN no longer works.\n\nIf this wasn't you, contact ${SUPPORT_EMAIL} immediately and change your password.\n\nKind Regards,\nFlexiq Verve Support Team`,
+          subject: kind === "login" ? "Your Account PIN Has Been Changed — Flexiq Verve" : "Your Transaction PIN Was Reset — Flexiq Verve",
+          message: `Your Flexiq Verve ${noun} was reset on ${new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}. Your old PIN no longer works.\n\nIf this wasn't you, contact ${SUPPORT_EMAIL} immediately and change your password.\n\nKind Regards,\nFlexiq Verve Support Team`,
         });
       }
     } catch { /* best effort */ }
     setBusy(false);
-    toast({ title: "PIN reset", description: "Your new PIN is active." });
+    toast({ title: kind === "login" ? "PIN reset" : "Transaction PIN reset", description: "Your new PIN is active." });
     onDone?.();
     onClose();
   };
@@ -435,10 +445,10 @@ export const ForgotPinModal = ({
 
   const idx = { send: 1, code: 2, new: 3, confirm: 4 }[step];
   const copy = {
-    send: ["Reset your PIN", `We'll email a ${CODE_LEN}-digit code to ${maskEmail(email) || "your email"}.`],
+    send: [`Reset your ${noun}`, `We'll email a ${CODE_LEN}-digit code to ${maskEmail(email) || "your email"}.`],
     code: ["Enter the code", `Sent to ${maskEmail(email)}. It expires in ${CODE_TTL_MIN} minutes.`],
-    new: ["Choose a new PIN", "Pick 4 digits you'll remember."],
-    confirm: ["Confirm your new PIN", "Enter the same 4 digits again."],
+    new: [`Choose a new ${noun}`, "Pick 4 digits you'll remember."],
+    confirm: [`Confirm your new ${noun}`, "Enter the same 4 digits again."],
   }[step];
   const back =
     step === "code" ? () => { setErr(""); setStep("send"); } :
