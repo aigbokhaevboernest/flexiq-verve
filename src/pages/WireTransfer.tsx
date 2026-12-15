@@ -11,6 +11,7 @@ import { formatMoney, currencySymbol } from "@/hooks/useAccount";
 import { useTotalBalance, planDeduction } from "@/hooks/useTotalBalance";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
 import { useQueryClient } from "@tanstack/react-query";
 import { CodeGate } from "@/components/CodeGate";
 import { ConfirmTransferDialog } from "@/components/ConfirmTransferDialog";
@@ -100,12 +101,15 @@ const WireTransfer = () => {
     }));
   };
 
-  const startConfirm = (e: React.FormEvent) => {
+  const startConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!amt || amt <= 0) return toast({ title: "Enter a valid amount", variant: "destructive" });
     // Single shared frozen toast (fires once, Snowflake icon)
     if (account?.frozen) return showFrozenToast();
     if (amt > availableBalance) return toast({ title: "Insufficient funds", variant: "destructive" });
+    // Daily sending limit (admin-set per tier): tell the customer now, before PIN / code
+    const dailyLim = await fetchDailyLimit(amt, currency);
+    if (dailyLim && !dailyLim.ok) return toast(dailyLimitToast(dailyLim));
 
     // Save the entered recipient details as soon as Continue is clicked
     if (user) {
