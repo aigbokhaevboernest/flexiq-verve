@@ -15,6 +15,7 @@ import { clearTxFails, readTxFails, registerTxFail, verifyTransactionPin } from 
 // `amount` / `recipient` are optional: if missing, they're read from `details` (labels containing "amount" / "to", "recipient", "name").
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+const CLOSE_MS = 280;
 
 // Use the amount as-is when it already looks formatted (symbol, code, or non-digits).
 // Only add a plain locale number string for bare numeric values — never force ₦.
@@ -55,6 +56,24 @@ export const TransactionPinDialog = ({
   const [lockUntil, setLockUntil] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [forgot, setForgot] = useState<{ email: string; name: string } | null>(null);
+  // Keep the portal mounted while the close animation runs (avoids the hard jump)
+  const [mounted, setMounted] = useState(open);
+  const [closing, setClosing] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      setClosing(false);
+      return;
+    }
+    if (!mounted) return;
+    setClosing(true);
+    const t = window.setTimeout(() => {
+      setMounted(false);
+      setClosing(false);
+    }, CLOSE_MS);
+    return () => window.clearTimeout(t);
+  }, [open, mounted]);
 
   useEffect(() => {
     if (!open || !user) return;
@@ -146,16 +165,21 @@ export const TransactionPinDialog = ({
 
   return (
     <>
-      {open && typeof document !== "undefined" &&
+      {mounted && typeof document !== "undefined" &&
         createPortal(
           <div className="fixed inset-0 z-[100] flex items-end justify-center">
-            <div className="absolute inset-0 bg-black/60" onClick={() => !busy && onOpenChange(false)} />
+            <div
+              className={["absolute inset-0 bg-black/60 transition-opacity duration-280 ease-out", closing ? "opacity-0" : "opacity-100"].join(" ")}
+              style={{ transitionDuration: `${CLOSE_MS}ms` }}
+              onClick={() => !busy && !closing && onOpenChange(false)}
+            />
 
             <div
               role="dialog"
               aria-modal="true"
               aria-label={title}
-              className="relative w-full max-w-md bg-card px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 text-foreground animate-in slide-in-from-bottom duration-300"
+              className={["relative w-full max-w-md bg-card px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 text-foreground transition-transform duration-280 ease-out", closing ? "translate-y-full" : "translate-y-0 animate-in slide-in-from-bottom duration-300"].join(" ")}
+              style={{ transitionDuration: `${CLOSE_MS}ms`, transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)" }}
             >
               {/* wavy top edge */}
               <svg
@@ -178,7 +202,7 @@ export const TransactionPinDialog = ({
                 <button
                   type="button"
                   aria-label="Close"
-                  disabled={busy}
+                  disabled={busy || closing}
                   onClick={() => onOpenChange(false)}
                   className="-mr-1 rounded-full p-1.5 text-muted-foreground transition hover:text-foreground disabled:opacity-40"
                 >
