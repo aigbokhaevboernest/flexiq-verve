@@ -1,27 +1,50 @@
-import { useEffect, useState } from "react";
-import { Loader2, ShieldCheck } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { ForgotPinModal, Modal, OtpField } from "@/components/PinModals";
+import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { Delete, Loader2, X } from "lucide-react";
+import { ForgotPinModal } from "@/components/PinModals";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { clearTxFails, readTxFails, registerTxFail, verifyTransactionPin } from "@/lib/transactionPin";
 
 // Controlled dialog, same pattern as ConfirmTransferDialog / CodeGate:
-//   <TransactionPinDialog open={pinOpen} onOpenChange={setPinOpen} onVerified={startTransfer} />
-// Asks for the transaction PIN (login PIN unless a separate one is set) and calls onVerified() once it's correct.
-// The transfer details are already shown in the confirm dialog, so they are not repeated here.
-// `details` is still accepted so existing callers keep compiling, but it is not shown.
+//   <TransactionPinDialog open={pinOpen} onOpenChange={setPinOpen} onVerified={startTransfer}
+//     amount={548226} recipient="John Doe" />
+// Custom on-screen keypad (fixed 1-9, 0 layout), so the phone keyboard never appears.
+// Label reads "You're sending ₦amount to recipient."
+// `amount` / `recipient` are optional: if missing, they're read from `details` (labels containing "amount" / "to", "recipient", "name").
+
+const BLOBS = [
+  "46% 54% 52% 48% / 52% 46% 54% 48%",
+  "54% 46% 48% 52% / 46% 54% 50% 50%",
+  "48% 52% 54% 46% / 54% 48% 52% 46%",
+  "52% 48% 46% 54% / 48% 52% 46% 54%",
+];
+
+const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
+const formatAmount = (a?: string | number) => {
+  if (a === undefined || a === null || a === "") return "";
+  if (typeof a === "number") return `₦${a.toLocaleString("en-NG")}`;
+  const s = String(a).trim();
+  return /^[₦N]/.test(s) ? s.replace(/^N(?=\d)/, "₦") : `₦${s}`;
+};
+
 export const TransactionPinDialog = ({
   open,
   onOpenChange,
   onVerified,
-  title = "Confirm with your transaction PIN",
+  title = "Enter your PIN",
+  amount,
+  recipient,
+  details,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onVerified: () => void;
   title?: string;
+  amount?: string | number;
+  recipient?: string;
   details?: { label: string; value: string }[];
 }) => {
   const { user } = useAuth();
@@ -45,6 +68,7 @@ export const TransactionPinDialog = ({
     return () => window.clearInterval(id);
   }, [lockUntil]);
   const lockLeft = Math.max(0, Math.ceil((lockUntil - now) / 1000));
+  const disabled = busy || lockLeft > 0;
 
   const check = async (pin: string) => {
     if (!user) return;
@@ -79,6 +103,30 @@ export const TransactionPinDialog = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 
+  const press = useCallback((d: string) => {
+    if (disabled) return;
+    setErr("");
+    setValue((v) => (v.length >= 4 ? v : v + d));
+  }, [disabled]);
+
+  const back = useCallback(() => {
+    if (disabled) return;
+    setErr("");
+    setValue((v) => v.slice(0, -1));
+  }, [disabled]);
+
+  // Desktop: allow the physical keyboard too
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (/^\d$/.test(e.key)) press(e.key);
+      else if (e.key === "Backspace") back();
+      else if (e.key === "Escape" && !busy) onOpenChange(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, press, back, busy, onOpenChange]);
+
   const openForgot = async () => {
     if (!user) return;
     const { data } = await (supabase as any).from("profiles").select("first_name,email").eq("id", user.id).maybeSingle();
@@ -86,41 +134,109 @@ export const TransactionPinDialog = ({
     setForgot({ email: data?.email || user.email || "", name: data?.first_name || "" });
   };
 
+  // Label: "You're sending ₦amount to recipient."
+  const find = (re: RegExp) => details?.find((d) => re.test(d.label))?.value;
+  const amt = formatAmount(amount ?? find(/amount/i));
+  const to = recipient ?? find(/^(to|recipient|beneficiary|name|account name)\b/i) ?? find(/recipient|beneficiary|account name/i);
+  const label = amt ? `You're sending ${amt}${to ? ` to ${to}` : ""}.` : "Enter your PIN to continue.";
+
+  const keyCls =
+    "flex h-16 items-center justify-center rounded-2xl text-3xl font-semibold text-white transition-transform active:scale-90 active:bg-white/10 disabled:opacity-40";
+
   return (
     <>
-      {/* align="top": sits near the top of the screen so the phone keyboard never covers the PIN boxes */}
-      <Modal open={open} align="top" onClose={() => !busy && onOpenChange(false)}>
-        <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary"><ShieldCheck className="h-5 w-5" /></span>
-          <div className="min-w-0">
-            <h2 className="font-display text-xl font-bold leading-tight">{title}</h2>
-            <p className="text-sm text-muted-foreground">Enter your PIN to continue.</p>
-          </div>
-        </div>
+      {open && typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-end justify-center">
+            <div className="absolute inset-0 bg-black/60" onClick={() => !busy && onOpenChange(false)} />
 
-        <div className="mt-6">
-          <OtpField
-            key={String(open)}
-            label="Transaction PIN"
-            length={4}
-            secure
-            error={!!err}
-            disabled={busy || lockLeft > 0}
-            value={value}
-            onChange={(v) => { setErr(""); setValue(v); }}
-          />
-        </div>
-        <p role="alert" className="mt-3 min-h-[18px] text-center text-xs font-medium text-red-500">
-          {lockLeft > 0 ? `Locked. Try again in ${lockLeft}s.` : err}
-        </p>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={title}
+              className="relative w-full max-w-md bg-[#1a1a1a] px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 text-white animate-in slide-in-from-bottom duration-300"
+            >
+              {/* wavy top edge */}
+              <svg
+                aria-hidden
+                className="absolute inset-x-0 -top-[33px] h-[34px] w-full"
+                viewBox="0 0 400 34"
+                preserveAspectRatio="none"
+              >
+                <path
+                  d="M0 34 V22 C0 10 12 4 30 4 C100 4 150 14 200 14 C250 14 300 4 370 4 C388 4 400 10 400 22 V34 Z"
+                  fill="#1a1a1a"
+                />
+              </svg>
 
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button variant="ghost" disabled={busy} onClick={() => void openForgot()}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Forgot PIN?"}
-          </Button>
-        </div>
-      </Modal>
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <h2 className="font-display text-2xl font-bold leading-tight">{title}</h2>
+                  <p className="mt-2 text-sm text-white/60">{label}</p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  disabled={busy}
+                  onClick={() => onOpenChange(false)}
+                  className="-mr-1 rounded-full p-1.5 text-white/60 transition hover:text-white disabled:opacity-40"
+                >
+                  <X className="h-6 w-6" />
+                </button>
+              </div>
+
+              {/* PIN boxes */}
+              <div className="mt-8 flex justify-center gap-3" aria-label="PIN" role="group">
+                {[0, 1, 2, 3].map((i) => {
+                  const filled = i < value.length;
+                  const active = i === value.length && !disabled;
+                  return (
+                    <div
+                      key={i}
+                      style={{ borderRadius: BLOBS[i] }}
+                      className={[
+                        "flex h-14 w-14 items-center justify-center border-2 transition-all duration-150",
+                        err ? "border-red-500 bg-red-500/10" : active ? "border-green-500 bg-transparent" : "border-transparent bg-white/10",
+                      ].join(" ")}
+                    >
+                      {filled && <span className="h-3.5 w-3.5 rounded-full bg-white" />}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <p role="alert" className="mt-3 min-h-[18px] text-center text-xs font-medium text-red-500">
+                {lockLeft > 0 ? `Locked. Try again in ${lockLeft}s.` : err}
+              </p>
+
+              {/* Custom keypad */}
+              <div className="mx-auto mt-3 grid max-w-xs grid-cols-3 gap-y-1">
+                {KEYS.map((d) => (
+                  <button key={d} type="button" disabled={disabled} onClick={() => press(d)} className={keyCls}>
+                    {d}
+                  </button>
+                ))}
+                <div />
+                <button type="button" disabled={disabled} onClick={() => press("0")} className={keyCls}>
+                  0
+                </button>
+                <button type="button" aria-label="Delete" disabled={disabled} onClick={back} className={keyCls}>
+                  {busy ? <Loader2 className="h-6 w-6 animate-spin" /> : <Delete className="h-7 w-7 text-white/70" />}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void openForgot()}
+                className="mx-auto mt-4 block text-sm font-medium text-green-500 transition hover:text-green-400 disabled:opacity-40"
+              >
+                Forgot PIN?
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {user && forgot && (
         <ForgotPinModal
