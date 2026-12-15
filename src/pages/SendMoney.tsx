@@ -13,7 +13,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
 import { ConfirmTransferDialog } from "@/components/ConfirmTransferDialog";
-import { TransactionPinDialog } from "@/components/TransactionPinDialog";
 import { CodeGate } from "@/components/CodeGate";
 import { formatMoney } from "@/hooks/useAccount";
 import { useTotalBalance, getBalanceBreakdown, planDeduction } from "@/hooks/useTotalBalance";
@@ -103,7 +102,6 @@ const SendMoney = () => {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [pinOpen, setPinOpen] = useState(false); // transaction PIN step
   const [codeGateOpen, setCodeGateOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<any[]>([]);
@@ -191,7 +189,6 @@ const SendMoney = () => {
     setConfirmOpen(true);
   };
 
-  // Step 2: the review dialog was confirmed → keep the details and ask for the transaction PIN
   const handleConfirm = () => {
     setPendingPlatform(selected);
     setPendingAmount(Number(amount));
@@ -199,11 +196,6 @@ const SendMoney = () => {
     setPendingNote(note);
     setConfirmOpen(false);
     setSelected(null);
-    setPinOpen(true);
-  };
-
-  // Step 3: transaction PIN was correct → open the existing CodeGate
-  const afterPin = () => {
     setCodeGateOpen(true);
   };
 
@@ -422,15 +414,6 @@ Flexiq Verve Support Team`,
         ]}
         onConfirm={handleConfirm}
         busy={busy}
-      />
-
-      {/* Transaction PIN: login PIN by default, or the separate one set in Settings */}
-      <TransactionPinDialog
-        open={pinOpen}
-        onOpenChange={setPinOpen}
-        onVerified={afterPin}
-        amount={formatMoney(pendingAmount, currency)}
-        recipient={pendingRecipient}
       />
 
       <CodeGate
