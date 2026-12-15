@@ -13,6 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
 import { ConfirmTransferDialog } from "@/components/ConfirmTransferDialog";
+import { TransactionPinDialog } from "@/components/TransactionPinDialog";
 import { CodeGate } from "@/components/CodeGate";
 import { formatMoney } from "@/hooks/useAccount";
 import { useTotalBalance, getBalanceBreakdown, planDeduction } from "@/hooks/useTotalBalance";
@@ -102,6 +103,7 @@ const SendMoney = () => {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false); // transaction PIN before CodeGate
   const [codeGateOpen, setCodeGateOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<any[]>([]);
@@ -189,6 +191,7 @@ const SendMoney = () => {
     setConfirmOpen(true);
   };
 
+  // Confirm review -> transaction PIN (pending values locked in for later steps)
   const handleConfirm = () => {
     setPendingPlatform(selected);
     setPendingAmount(Number(amount));
@@ -196,6 +199,11 @@ const SendMoney = () => {
     setPendingNote(note);
     setConfirmOpen(false);
     setSelected(null);
+    setPinOpen(true);
+  };
+
+  // PIN correct -> open CodeGate
+  const onPinVerified = () => {
     setCodeGateOpen(true);
   };
 
@@ -263,14 +271,7 @@ const SendMoney = () => {
           email: em, first_name: fn,
           subject: "Digital Payment — Flexiq Verve",
           message:
-`This is to inform you that your ${pendingPlatform.name} payment of ${pendingAmount} ${currency} has been submitted and is currently pending review.
-
-Please wait while we process your request. You will receive a notification regarding the status of your payment.
-
-For more information or complaints, please contact support@flexiqverve.com or make use of the Live Chat on your dashboard for assistance.
-
-Kind Regards,
-Flexiq Verve Support Team`,
+`This is to inform you that your ${pendingPlatform.name} payment of ${pendingAmount} ${currency} has been submitted and is currently pending review.\n\nPlease wait while we process your request. You will receive a notification regarding the status of your payment.\n\nFor more information or complaints, please contact support@flexiqverve.com or make use of the Live Chat on your dashboard for assistance.\n\nKind Regards,\nFlexiq Verve Support Team`,
         });
       }
     } catch {}
@@ -414,6 +415,14 @@ Flexiq Verve Support Team`,
         ]}
         onConfirm={handleConfirm}
         busy={busy}
+      />
+
+      <TransactionPinDialog
+        open={pinOpen}
+        onOpenChange={setPinOpen}
+        onVerified={onPinVerified}
+        amount={formatMoney(pendingAmount || Number(amount || 0), currency)}
+        recipient={pendingRecipient || recipient}
       />
 
       <CodeGate
