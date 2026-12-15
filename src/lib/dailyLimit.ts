@@ -56,4 +56,4 @@ export const dailyLimitToast = (lim: DailyLimitInfo) => ({
     lim.message ||
     `Your daily limit is ${lim.limit.toLocaleString()} ${lim.currency}. You can send up to ${lim.remaining.toLocaleString()} ${lim.currency} more today.`,
   variant: "destructive" as const,
-});S
+});
