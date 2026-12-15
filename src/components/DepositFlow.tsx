@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Bitcoin, ChevronRight, Copy, Landmark, Mail, MessageCircle, Upload, User, Wallet } from "lucide-react";
+import { ArrowLeft, Bitcoin, ChevronRight, Copy, Landmark, Mail, Upload, User, Wallet } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useAppSettings } from "@/hooks/useAppSettings";
 import { useToast } from "@/hooks/use-toast";
@@ -42,17 +42,7 @@ type Props = {
   onSubmit: (data: DepositSubmit) => Promise<string | null>;
 };
 
-// Chatwoot helpers (dashboard pages normally hide the widget via html.chat-hidden)
-const showLiveChatBubble = () => {
-  document.documentElement.classList.remove("chat-hidden");
-  try {
-    const cw = (window as any).$chatwoot;
-    cw?.toggleBubbleVisibility?.("show");
-  } catch {
-    /* SDK not ready */
-  }
-};
-
+// Keep Chatwoot bubble hidden while this deposit UI is mounted
 const hideLiveChatBubble = () => {
   try {
     const cw = (window as any).$chatwoot;
@@ -62,17 +52,6 @@ const hideLiveChatBubble = () => {
     /* SDK not ready */
   }
   document.documentElement.classList.add("chat-hidden");
-};
-
-const openLiveChat = () => {
-  showLiveChatBubble();
-  try {
-    const cw = (window as any).$chatwoot;
-    // open the conversation window (not only the bubble)
-    cw?.toggle?.("open");
-  } catch {
-    /* SDK not ready */
-  }
 };
 
 // Ethereum diamond logo (inline SVG, no network request)
@@ -159,7 +138,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
     };
   }, [user]);
 
-  // Hide Live Chat bubble for the entire deposit flow (bubble stays hidden; user can still open chat from the bank dialog button).
+  // Hide Live Chat bubble for the entire deposit flow — contact is email only
   useEffect(() => {
     hideLiveChatBubble();
     return () => hideLiveChatBubble();
@@ -441,7 +420,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
         </Card>
       )}
 
-      {/* ---------- Bank transfer: details unavailable — contact support / open Live Chat ---------- */}
+      {/* ---------- Bank transfer: details unavailable — contact support by email ---------- */}
       <Dialog
         open={step === "bank"}
         onOpenChange={(open) => {
@@ -459,26 +438,14 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
             </span>
             <DialogTitle className="mt-2">Pay by bank transfer</DialogTitle>
             <DialogDescription className="text-center">
-              Bank deposit details are currently unavailable. Please contact Live Chat support or email{" "}
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="font-medium text-foreground underline underline-offset-2">
-                {SUPPORT_EMAIL}
-              </a>{" "}
-              for assistance.
+              Bank deposit details are currently unavailable. Please contact support by email for assistance.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 text-center">
-            <button
-              type="button"
-              onClick={() => openLiveChat()}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium transition hover:bg-muted"
-            >
-              <MessageCircle className="h-4 w-4" /> Contact Live Chat support ›
-            </button>
-            <p className="text-xs text-muted-foreground">or</p>
             <a
-              href={`mailto:${SUPPORT_EMAIL}`}
-              className="flex items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium hover:bg-muted"
+              href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Bank deposit assistance")}`}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium transition hover:bg-muted"
             >
               <Mail className="h-4 w-4" /> Contact {SUPPORT_EMAIL} ›
             </a>
