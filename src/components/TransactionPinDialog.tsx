@@ -36,7 +36,7 @@ export const TransactionPinDialog = ({
   open,
   onOpenChange,
   onVerified,
-  title = "Enter your PIN",
+  title = "Enter your Transaction PIN",
   amount,
   recipient,
   details,
