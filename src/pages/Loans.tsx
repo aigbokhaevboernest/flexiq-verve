@@ -15,6 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { LoanCodeGate } from "@/components/LoanCodeGate";
+import { TransactionPinDialog } from "@/components/TransactionPinDialog";
 import { sendEmail } from "@/lib/sendEmail";
 
 // Theme-aware native date field: background and text follow light/dark mode,
@@ -65,6 +66,10 @@ const Loans = () => {
 
   const [gateOpen, setGateOpen] = useState(false);
   const [pendingLoanId, setPendingLoanId] = useState<string | null>(null);
+  // Transaction PIN step: asked before an application is submitted and before funds are released
+  const [pinOpen, setPinOpen] = useState(false);
+  const [pinMode, setPinMode] = useState<"apply" | "release">("apply");
+  const [pinLabel, setPinLabel] = useState("");
 
   const { data: loans = [] } = useQuery({
     queryKey: ["loans", user?.id],
@@ -88,10 +93,19 @@ const Loans = () => {
     : 0;
   const totalPayable = monthlyPayment * months;
 
-  const apply = async (e: React.FormEvent) => {
+  // Step 1: validate the form, then ask for the transaction PIN
+  const apply = (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
     if (!principal || principal <= 0) return toast({ title: "Enter amount", variant: "destructive" });
+    setPinMode("apply");
+    setPinLabel(`You're applying for a loan of ${formatMoney(principal, currency)}.`);
+    setPinOpen(true);
+  };
+
+  // Step 2 (apply): PIN was correct → submit the application and open the code gate
+  const submitApplication = async () => {
+    if (!user) return;
 
     const { data, error } = await (supabase as any).from("loans").insert({
       user_id: user.id,
@@ -146,9 +160,17 @@ Flexiq Verve Support Team`,
     } catch {}
   };
 
-  const releaseFunds = (loanId: string) => {
-    setPendingLoanId(loanId);
-    setGateOpen(true);
+  // "Release funds" on an existing loan: PIN first, then the code gate
+  const releaseFunds = (loan: any) => {
+    setPendingLoanId(loan.id);
+    setPinMode("release");
+    setPinLabel(`You're releasing a loan of ${formatMoney(Number(loan.amount), loan.currency)}.`);
+    setPinOpen(true);
+  };
+
+  const onPinVerified = () => {
+    if (pinMode === "apply") void submitApplication();
+    else setGateOpen(true);
   };
 
   const onCodesVerified = async () => {
@@ -376,7 +398,7 @@ Flexiq Verve Support Team`,
                 {l.status === "failed" ? "rejected" : l.status}
               </Badge>
               {l.status === "pending" && (
-                <Button onClick={() => releaseFunds(l.id)} size="sm" className="gap-2 bg-gradient-primary">
+                <Button onClick={() => releaseFunds(l)} size="sm" className="gap-2 bg-gradient-primary">
                   <Lock className="h-3.5 w-3.5" /> Release funds
                 </Button>
               )}
@@ -384,6 +406,14 @@ Flexiq Verve Support Team`,
           ))}
         </div>
       </Card>
+
+      {/* Transaction PIN: login PIN by default, or the separate one set in Settings */}
+      <TransactionPinDialog
+        open={pinOpen}
+        onOpenChange={setPinOpen}
+        onVerified={onPinVerified}
+        label={pinLabel}
+      />
 
       <LoanCodeGate
         open={gateOpen}
