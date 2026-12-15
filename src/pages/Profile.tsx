@@ -13,6 +13,9 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useProfile, useAccount, useVerification, useIsAdmin, formatMoney } from "@/hooks/useAccount";
 import { useTotalBalance } from "@/hooks/useTotalBalance";
+import { useTier } from "@/hooks/useTier";
+import { ProfileHeader, TIER_STYLE } from "@/components/SettingsWidgets";
+import { AvatarCropper } from "@/components/AvatarCropper";
 import {
   Settings as SettingsIcon,
   ShieldCheck,
@@ -20,13 +23,14 @@ import {
   Phone,
   Globe2,
   MapPin,
-  CreditCard,
   BadgeCheck,
   CalendarClock,
   Camera,
   Loader2,
   FileCheck2,
   ArrowRight,
+  Medal,
+  Fingerprint,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -51,11 +55,13 @@ const Profile = () => {
   const { total: totalBalance } = useTotalBalance();
   const { data: verification } = useVerification();
   const { data: isAdmin } = useIsAdmin();
+  const { data: tierData } = useTier();
   const { toast } = useToast();
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
 
   const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || "Account holder";
   const initials = (
@@ -64,50 +70,56 @@ const Profile = () => {
   ).toUpperCase() || "U";
 
   const verifStatus = verification?.status || "not_started";
+  const verified = verifStatus === "approved"; // badge only for approved ID / KYC verification
   const verifColor =
     verifStatus === "approved"
-      ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
+      ? "bg-emerald-500/20 text-emerald-100 border-emerald-300/50"
       : verifStatus === "pending" || verifStatus === "submitted"
-      ? "bg-amber-500/20 text-amber-400 border-amber-500/40"
+      ? "bg-amber-500/25 text-amber-100 border-amber-300/50"
       : verifStatus === "rejected"
-      ? "bg-red-500/20 text-red-400 border-red-500/40"
-      : "bg-white/10 text-white/70 border-white/20";
+      ? "bg-red-500/25 text-red-100 border-red-300/50"
+      : "bg-white/10 text-white/80 border-white/30";
 
+  const tier = Math.min(3, Math.max(1, Number(tierData ?? (profile as any)?.tier) || 1));
   const avatarUrl = (profile as any)?.avatar_url || null;
+  const username = (profile as any)?.username ? `@${(profile as any).username}` : null;
 
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Step 1: validate the picked file, then open the cropper
+  const handlePhotoPick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    if (fileRef.current) fileRef.current.value = "";
     if (!file || !user) return;
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
-    if (!allowedTypes.includes(file.type)) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       return toast({ title: "Invalid file type", description: "Please upload a JPG, PNG, or WebP image.", variant: "destructive" });
     }
-    if (file.size > 5 * 1024 * 1024) {
-      return toast({ title: "File too large", description: "Max file size is 5MB.", variant: "destructive" });
+    if (file.size > 10 * 1024 * 1024) {
+      return toast({ title: "File too large", description: "Max file size is 10MB.", variant: "destructive" });
     }
+    setCropFile(file);
+  };
+
+  // Step 2: upload the cropped 512x512 JPEG
+  const uploadCropped = async (blob: Blob) => {
+    if (!user) return;
     setUploading(true);
     try {
-      const ext = file.name.split(".").pop();
-      const path = `avatars/${user.id}.${ext}`;
+      const path = `avatars/${user.id}.jpg`;
       const { error: uploadError } = await supabase.storage
         .from("app-assets")
-        .upload(path, file, { upsert: true, contentType: file.type });
+        .upload(path, blob, { upsert: true, contentType: "image/jpeg", cacheControl: "3600" });
       if (uploadError) throw uploadError;
       const { data: urlData } = supabase.storage.from("app-assets").getPublicUrl(path);
-      const publicUrl = urlData?.publicUrl;
-      if (!publicUrl) throw new Error("Could not get public URL");
-      const { error: updateError } = await supabase
-        .from("profiles")
-        .update({ avatar_url: publicUrl })
-        .eq("id", user.id);
+      if (!urlData?.publicUrl) throw new Error("Could not get public URL");
+      const publicUrl = `${urlData.publicUrl}?v=${Date.now()}`; // bust the cache: same path every time
+      const { error: updateError } = await supabase.from("profiles").update({ avatar_url: publicUrl }).eq("id", user.id);
       if (updateError) throw updateError;
       qc.invalidateQueries({ queryKey: ["profile"] });
       toast({ title: "Photo updated" });
+      setCropFile(null);
     } catch (err: any) {
       toast({ title: "Upload failed", description: err.message, variant: "destructive" });
     } finally {
       setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
     }
   };
 
@@ -134,71 +146,53 @@ const Profile = () => {
         </Button>
       </div>
 
-      <Card className="overflow-hidden rounded-3xl border-border/60 shadow-card">
-        <div
-          className="relative overflow-hidden p-6 sm:p-7 text-primary-foreground"
-          style={{
-            backgroundImage:
-              "var(--gradient-primary, linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary-glow, var(--primary))))",
-          }}
-        >
-          <span className="pointer-events-none absolute -right-8 -top-10 h-44 w-44 rounded-full bg-white/15 blur-2xl" />
-          <span className="pointer-events-none absolute -bottom-16 left-6 h-40 w-40 rounded-full bg-black/15 blur-2xl" />
-          <span className="pointer-events-none absolute right-16 bottom-0 h-20 w-20 rounded-full bg-white/10 blur-xl" />
-          <div className="relative flex items-center gap-4">
-            <div className="relative shrink-0">
-              <div className="flex h-[5.25rem] w-[5.25rem] items-center justify-center overflow-hidden rounded-full bg-white/20 text-2xl font-bold ring-2 ring-white/50 shadow-lg backdrop-blur">
-                {avatarUrl ? (
-                  <img src={avatarUrl} alt={fullName} className="h-full w-full object-cover" />
-                ) : (
-                  initials
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                disabled={uploading}
-                className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-white text-primary shadow-md transition hover:scale-105 disabled:opacity-60"
-                title="Upload photo"
-              >
-                {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}
-              </button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                onChange={handlePhotoUpload}
-              />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h2 className="truncate font-display text-xl font-bold">{fullName}</h2>
-                <BadgeCheck className="h-4 w-4 shrink-0 text-white/90" />
-              </div>
-              <p className="truncate text-sm text-white/85">
-                {(profile as any)?.username ? `@${(profile as any).username}` : user?.email}
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Badge key={verifStatus} variant="outline" className={verifColor + " capitalize font-semibold"}>
-                  <BadgeCheck className="mr-1 h-3 w-3" />
-                  {verifStatus.replace(/_/g, " ")}
-                </Badge>
-                {isAdmin && (
-                  <Badge variant="outline" className="border-white/40 bg-white/10 text-white">
-                    <ShieldCheck className="mr-1 h-3 w-3" /> Admin
-                  </Badge>
-                )}
-                {profile?.account_type && (
-                  <Badge variant="outline" className="border-white/40 bg-white/10 text-white capitalize">
-                    {profile.account_type}
-                  </Badge>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </Card>
+      <ProfileHeader
+        name={fullName}
+        handle={username || user?.email || ""}
+        avatarUrl={avatarUrl}
+        initials={initials}
+        verified={verified}
+        tier={tier}
+        badges={
+          <>
+            <Badge key={verifStatus} variant="outline" className={verifColor + " capitalize font-semibold"}>
+              <Fingerprint className="mr-1 h-3 w-3" />
+              {verifStatus.replace(/_/g, " ")}
+            </Badge>
+            {isAdmin && (
+              <Badge variant="outline" className="border-white/40 bg-white/10 text-white">
+                <ShieldCheck className="mr-1 h-3 w-3" /> Admin
+              </Badge>
+            )}
+            {profile?.account_type && (
+              <Badge variant="outline" className="border-white/40 bg-white/10 text-white capitalize">
+                {profile.account_type}
+              </Badge>
+            )}
+          </>
+        }
+        avatarAction={
+          <>
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-primary shadow-md transition hover:scale-105 disabled:opacity-60"
+              title="Upload photo"
+              aria-label="Upload photo"
+            >
+              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={handlePhotoPick}
+            />
+          </>
+        }
+      />
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card className="rounded-3xl border-border/60 p-6 shadow-card">
@@ -212,7 +206,7 @@ const Profile = () => {
             <Row label="City" value={(profile as any)?.city} icon={MapPin} />
             <Row label="Address" value={(profile as any)?.address} />
             <Row label="Date of birth" value={(profile as any)?.date_of_birth} icon={CalendarClock} />
-            <Row label="Username" value={(profile as any)?.username ? `@${(profile as any).username}` : null} />
+            <Row label="User ID" value={username} />
             <Row label="Account type" value={profile?.account_type} />
           </div>
         </Card>
@@ -221,6 +215,7 @@ const Profile = () => {
           <Card className="rounded-3xl border-border/60 p-6 shadow-card">
             <h3 className="font-display text-lg font-bold">Account</h3>
             <div className="mt-4">
+              <Row label="Tier" value={`Tier ${tier} · ${TIER_STYLE[tier].name}`} icon={Medal} />
               <Row label="Currency" value={(account as any)?.currency} />
               <Row
                 label="Balance"
@@ -246,6 +241,8 @@ const Profile = () => {
           </Card>
         </div>
       </div>
+
+      <AvatarCropper file={cropFile} busy={uploading} onCancel={() => setCropFile(null)} onDone={(b) => void uploadCropped(b)} />
 
       <Dialog open={verifyOpen} onOpenChange={setVerifyOpen}>
         <DialogContent className="max-w-md rounded-3xl">
