@@ -1,800 +1,1540 @@
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Link, useNavigate } from "react-router-dom";
-import { useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, ShieldCheck, ArrowLeft, Loader2, CheckCircle2, User, Lock, MessageCircleMore } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { BrandLogo } from "@/components/BrandLogo";
 import { sendEmail } from "@/lib/sendEmail";
-import { recordLoginEvent } from "@/lib/loginEvents";
+import { ForgotPinModal } from "@/components/PinModals";
+import { loadTheme, isValidHex } from "@/lib/theme";
+import { recordLoginActivity } from "@/lib/loginActivity";
 import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
+import {
+  Loader2,
+  CheckCircle2,
+  Check,
+  Delete,
+  Lock,
+  Fingerprint,
+  Unlock as UnlockIcon,
+  MessageCircleMore,
+} from "lucide-react";
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+// Photo lives in public/login-bg.JPG (name is case-sensitive)
+const BG_IMAGE = "/login-bg.JPG";
+const PIN_LENGTH = 4;
+const MAX_ATTEMPTS = 5;
+const SUPPORT_EMAIL = "support@flexiqverve.com";
+const ORDERED = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+// Size of the white sheet (0.85 = the compact look)
+const SHEET_ZOOM = 0.85;
+// This page always uses the brand blue (same as login/signup), never the dashboard theme colour
+const BRAND_ACCENT = { hex: "rgb(36, 121, 219)", rgb: "36, 121, 219" };
 
-const generateCode = () => Math.floor(100000 + Math.random() * 900000).toString();
+type BoxStatus = "idle" | "error" | "success";
 
-type ForgotStep = "email" | "code" | "password";
-type OtpStatus = "idle" | "error" | "success";
+// ─── Small helpers ────────────────────────────────────────────────────────────
 
-// ─── Segmented code input ─────────────────────────────────────────────────────
-// One hidden real <input> holds the value (so paste, backspace and SMS
-// autofill all work natively). The six boxes are just a visual layer.
+const greetingForNow = () => {
+  const h = new Date().getHours();
+  if (h < 5 || h >= 22) return "Good night";
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+};
 
-const OtpInput = ({
+// A faint colour wash over the photo that follows the time of day
+const moodForNow = () => {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 12) return "rgba(255,170,90,0.16)"; // warm morning
+  if (h >= 12 && h < 17) return "rgba(0,0,0,0)"; // neutral midday
+  if (h >= 17 && h < 21) return "rgba(150,90,220,0.16)"; // dusk
+  return "rgba(2,6,23,0.38)"; // night
+};
+
+const formatLast = (ts: number) => {
+  const d = new Date(ts);
+  const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const now = new Date();
+  const y = new Date();
+  y.setDate(now.getDate() - 1);
+  if (d.toDateString() === now.toDateString()) return `Today, ${t}`;
+  if (d.toDateString() === y.toDateString()) return `Yesterday, ${t}`;
+  return `${d.toLocaleDateString([], { month: "short", day: "numeric" })}, ${t}`;
+};
+
+// Only accounts that are not yet approved wait on /pending (also after a PIN reset)
+const destinationFor = (status?: string | null) => {
+  if (status?.trim().toLowerCase() === "approved") return "/dashboard";
+  console.warn("Sent to /pending. application_status is:", status);
+  return "/pending";
+};
+
+const buzz = () => {
+  try {
+    navigator.vibrate?.(8); // light haptic on Android; ignored on iOS
+  } catch {
+    /* ignore */
+  }
+};
+
+// Follow the app theme: read the live --primary token (any format), then the saved theme hex.
+const parseColor = (raw: string): [number, number, number] | null => {
+  const v = raw.trim();
+  if (!v) return null;
+  let m = v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (m) {
+    let h = m[1];
+    if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+    const n = parseInt(h, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  m = v.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
+  if (m) return [Math.round(+m[1]), Math.round(+m[2]), Math.round(+m[3])];
+  m = v.match(/^(?:hsla?\()?\s*([\d.]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%/i); // "243 75% 59%" or hsl(...)
+  if (m) {
+    const h = (+m[1] % 360) / 360, s2 = +m[2] / 100, l = +m[3] / 100;
+    const f = (n: number) => {
+      const k = (n + h * 12) % 12;
+      return Math.round(255 * (l - s2 * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+    };
+    return [f(0), f(8), f(4)];
+  }
+  return null;
+};
+const themeAccent = () => {
+  let rgb: [number, number, number] | null = null;
+  try {
+    rgb = parseColor(getComputedStyle(document.documentElement).getPropertyValue("--primary"));
+  } catch {
+    /* ignore */
+  }
+  if (!rgb) {
+    try {
+      const c = loadTheme().color;
+      if (c && isValidHex(c)) rgb = parseColor(c.trim());
+    } catch {
+      /* ignore */
+    }
+  }
+  const [r, g, b] = rgb || [99, 102, 241];
+  return { hex: `rgb(${r}, ${g}, ${b})`, rgb: `${r}, ${g}, ${b}` };
+};
+const themeIsDark = () => {
+  try {
+    const el = document.documentElement;
+    if (el.classList.contains("dark")) return true;
+    if (el.classList.contains("light")) return false;
+    const mode = loadTheme().mode;
+    return mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  } catch {
+    return false;
+  }
+};
+
+// Keeps the PIN page's colours in sync when the theme changes, without a refresh
+const useLiveTheme = () => {
+  const [state, setState] = useState(() => ({ accent: themeAccent(), dark: themeIsDark() }));
+  useEffect(() => {
+    const update = () =>
+      setState((prev) => {
+        const accent = themeAccent();
+        const dark = themeIsDark();
+        return prev.dark === dark && prev.accent.hex === accent.hex ? prev : { accent, dark };
+      });
+    update();
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    if (mq.addEventListener) mq.addEventListener("change", update);
+    else (mq as any).addListener?.(update);
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+    const onVisible = () => {
+      if (!document.hidden) update();
+    };
+    window.addEventListener("pageshow", update);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener("change", update);
+      else (mq as any).removeListener?.(update);
+      observer.disconnect();
+      window.removeEventListener("pageshow", update);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+  return state;
+};
+
+// Attempt counter + lockout (stored on this device)
+type Fails = { count: number; round: number; lockUntil: number };
+const failsKey = (id: string) => `pinFails:${id}`;
+const readFails = (id: string): Fails => {
+  try {
+    const r = JSON.parse(localStorage.getItem(failsKey(id)) || "");
+    return { count: +r.count || 0, round: +r.round || 0, lockUntil: +r.lockUntil || 0 };
+  } catch {
+    return { count: 0, round: 0, lockUntil: 0 };
+  }
+};
+const writeFails = (id: string, f: Fails) => {
+  try {
+    localStorage.setItem(failsKey(id), JSON.stringify(f));
+  } catch {
+    /* ignore */
+  }
+};
+
+// Face ID / fingerprint through the device's own authenticator (WebAuthn)
+const bioKey = (id: string) => `pinBio:${id}`;
+const toB64 = (buf: ArrayBuffer) =>
+  btoa(String.fromCharCode(...new Uint8Array(buf)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+const fromB64 = (s: string) => {
+  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+};
+const bioSupported = async () => {
+  try {
+    return (
+      !!window.PublicKeyCredential &&
+      !!(await (window.PublicKeyCredential as any).isUserVerifyingPlatformAuthenticatorAvailable?.())
+    );
+  } catch {
+    return false;
+  }
+};
+const bioEnroll = async (userId: string, email: string, name: string) => {
+  const cred: any = await navigator.credentials.create({
+    publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rp: { name: "Flexiq Verve", id: window.location.hostname },
+      user: {
+        id: new TextEncoder().encode(userId),
+        name: email || userId,
+        displayName: name || email || "Account holder",
+      },
+      pubKeyCredParams: [
+        { type: "public-key", alg: -7 },
+        { type: "public-key", alg: -257 },
+      ],
+      authenticatorSelection: {
+        authenticatorAttachment: "platform",
+        userVerification: "required",
+        residentKey: "discouraged",
+      },
+      timeout: 60000,
+    },
+  } as any);
+  return toB64(cred.rawId);
+};
+const bioVerify = async (credId: string) => {
+  try {
+    const res = await navigator.credentials.get({
+      publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        rpId: window.location.hostname,
+        allowCredentials: [{ type: "public-key", id: fromB64(credId), transports: ["internal"] }],
+        userVerification: "required",
+        timeout: 60000,
+      },
+    } as any);
+    return !!res;
+  } catch {
+    return false;
+  }
+};
+
+const InlineError = ({ msg }: { msg: string }) =>
+  msg ? (
+    <p role="alert" className="mt-2 text-center text-xs font-medium text-red-500">
+      {msg}
+    </p>
+  ) : null;
+
+const BottomSheet = ({ children, onClose }: { children: React.ReactNode; onClose: () => void }) => (
+  <div
+    className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    onClick={onClose}
+  >
+    <div
+      className="pin-sheet w-full max-w-sm rounded-t-[28px] bg-white px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 shadow-2xl"
+      onClick={(e) => e.stopPropagation()}
+    >
+      {children}
+    </div>
+  </div>
+);
+
+// ─── PIN boxes (no <input> → no native keyboard) ──────────────────────────────
+
+const PinBoxes = ({
   value,
-  onChange,
-  length = 6,
+  length = PIN_LENGTH,
   status = "idle",
-  disabled = false,
+  active = false,
+  label,
 }: {
   value: string;
-  onChange: (v: string) => void;
   length?: number;
-  status?: OtpStatus;
-  disabled?: boolean;
+  status?: BoxStatus;
+  active?: boolean;
+  label: string;
 }) => {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [focused, setFocused] = useState(false);
-
-  useEffect(() => {
-    const t = setTimeout(() => inputRef.current?.focus(), 150);
-    return () => clearTimeout(t);
-  }, []);
-
-  // Re-focus after an error clears the code
-  useEffect(() => {
-    if (status === "idle" && value === "") inputRef.current?.focus();
-  }, [status, value]);
-
   const activeIndex = Math.min(value.length, length - 1);
 
   return (
-    <div className="relative">
-      <style>{`
-        @keyframes otp-pop {
-          0%   { transform: scale(0.4); opacity: 0; }
-          60%  { transform: scale(1.18); opacity: 1; }
-          100% { transform: scale(1); opacity: 1; }
-        }
-        @keyframes otp-shake {
-          10%, 90% { transform: translateX(-2px); }
-          20%, 80% { transform: translateX(3px); }
-          30%, 50%, 70% { transform: translateX(-6px); }
-          40%, 60% { transform: translateX(6px); }
-        }
-        @keyframes otp-caret {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0; }
-        }
-        .otp-pop { animation: otp-pop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
-        .otp-shake { animation: otp-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
-        .otp-caret { animation: otp-caret 1s steps(1) infinite; }
-        @media (prefers-reduced-motion: reduce) {
-          .otp-pop, .otp-shake, .otp-caret { animation: none; }
-        }
-      `}</style>
-
-      <div className={`flex justify-center gap-2 ${status === "error" ? "otp-shake" : ""}`}>
+    <div role="group" aria-label={label}>
+      <div className={`flex justify-center gap-3.5 ${status === "error" ? "pin-shake" : ""}`}>
         {Array.from({ length }).map((_, i) => {
-          const digit = value[i] ?? "";
-          const isActive = focused && i === activeIndex && status === "idle";
-          const isFilled = digit !== "";
+          const filled = i < value.length;
+          const isActive = active && !filled && i === activeIndex && status === "idle";
 
-          const tone =
+          const box =
             status === "error"
-              ? "border-red-400 bg-red-50 text-red-600"
+              ? "border-red-400 bg-red-50"
               : status === "success"
-              ? "border-emerald-400 bg-emerald-50 text-emerald-600"
+              ? "border-emerald-400 bg-emerald-50"
               : isActive
-              ? "border-primary bg-white text-foreground ring-4 ring-primary/20 -translate-y-0.5"
-              : isFilled
-              ? "border-primary/40 bg-white text-foreground"
-              : "border-border bg-white text-foreground";
+              ? "pin-breathe pa-border bg-white"
+              : "border-transparent bg-slate-100";
+
+          const dot = status === "error" ? "bg-red-500" : status === "success" ? "bg-emerald-500" : "pa-bg";
 
           return (
-            <div
+            <span
               key={i}
-              className={`relative flex h-14 w-11 items-center justify-center rounded-xl border text-2xl font-semibold shadow-[0_4px_14px_-6px_rgba(15,23,42,0.25)] transition-all duration-200 sm:h-16 sm:w-12 sm:text-3xl ${tone}`}
+              aria-hidden
+              className={`flex h-[60px] w-[56px] items-center justify-center rounded-2xl border-2 shadow-[inset_0_-3px_0_rgba(15,23,42,0.06)] transition-colors duration-150 ${box}`}
             >
-              {isFilled && (
-                <span key={`${i}-${digit}`} className="otp-pop">
-                  {digit}
-                </span>
+              {filled && (
+                <span
+                  key={`${i}-${value.length}`}
+                  className={`pin-pop block h-3.5 w-3.5 rounded-full ${dot}`}
+                />
               )}
-              {isActive && !isFilled && (
-                <span className="otp-caret absolute h-6 w-0.5 rounded-full bg-primary" />
-              )}
-            </div>
+            </span>
           );
         })}
       </div>
-
-      <input
-        ref={inputRef}
-        type="text"
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        pattern="[0-9]*"
-        maxLength={length}
-        value={value}
-        disabled={disabled}
-        aria-label={`${length}-digit code`}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, length))}
-        onFocus={(e) => {
-          setFocused(true);
-          const end = e.target.value.length;
-          e.target.setSelectionRange(end, end);
-        }}
-        onBlur={() => setFocused(false)}
-        className="absolute inset-0 h-full w-full cursor-text opacity-0"
-        style={{ caretColor: "transparent" }}
-      />
     </div>
   );
 };
 
-// ─── Forgot password modal ────────────────────────────────────────────────────
+// ─── Keypad ───────────────────────────────────────────────────────────────────
 
-const ForgotPasswordModal = ({
-  open,
-  onClose,
-  onDone,
+// One key: fires on pointer-down (instant), ripples from the tap point, optional hold action
+const Key = ({
+  children,
+  label,
+  onPress,
+  onHold,
+  disabled,
+  className = "",
 }: {
-  open: boolean;
-  onClose: () => void;
-  onDone: () => void;
+  children: React.ReactNode;
+  label: string;
+  onPress: () => void;
+  onHold?: () => void;
+  disabled?: boolean;
+  className?: string;
 }) => {
-  const [step, setStep] = useState<ForgotStep>("email");
-  const [loading, setLoading] = useState(false);
-  const [emailInput, setEmailInput] = useState("");
-  const [foundUser, setFoundUser] = useState<{ email: string; first_name: string } | null>(null);
-  const [codeInput, setCodeInput] = useState("");
-  const [otpStatus, setOtpStatus] = useState<OtpStatus>("idle");
-  const [resendIn, setResendIn] = useState(0);
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showNew, setShowNew] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [error, setError] = useState("");
-  const [info, setInfo] = useState("");
+  const [ripples, setRipples] = useState<{ id: number; x: number; y: number }[]>([]);
+  const idRef = useRef(0);
+  const holdRef = useRef<number | null>(null);
 
-  // Resend countdown
-  useEffect(() => {
-    if (resendIn <= 0) return;
-    const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [resendIn]);
-
-  // Auto-verify as soon as the 6th digit is typed
-  useEffect(() => {
-    if (step === "code" && codeInput.length === 6 && otpStatus === "idle" && !loading) {
-      handleCodeSubmit(codeInput);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [codeInput, step]);
-
-  const resetModal = () => {
-    setStep("email");
-    setEmailInput("");
-    setFoundUser(null);
-    setCodeInput("");
-    setOtpStatus("idle");
-    setResendIn(0);
-    setNewPassword("");
-    setConfirmPassword("");
-    setLoading(false);
-    setError("");
-    setInfo("");
-  };
-
-  const handleClose = () => { resetModal(); onClose(); };
-
-  // Creates a fresh code, stores it, and emails it
-  const issueCode = async (email: string, firstName: string) => {
-    const code = generateCode();
-
-    await (supabase as any)
-      .from("password_reset_codes")
-      .delete()
-      .eq("email", email)
-      .eq("used", false);
-
-    const { error: insertError } = await (supabase as any)
-      .from("password_reset_codes")
-      .insert({ email, code });
-
-    if (insertError) return false;
-
-    await sendEmail({
-      email,
-      first_name: firstName,
-      subject: "Your Password Reset Code — Flexiq Verve",
-      message: `<strong>Your Password Reset Code:</strong><br/><table cellpadding="0" cellspacing="0" border="0" style="margin:4px 0;"><tr><td style="background:#f8fafc; border:2px dashed #e2e8f0; border-radius:10px; padding:14px 24px;"><span style="font-size:26px; font-weight:700; letter-spacing:6px; font-family:'Courier New',monospace; color:#111827;">${code}</span></td></tr></table><br/>Enter this code on the Flexiq Verve password reset page. This code expires in <strong>15 minutes</strong>. Do not share this code with anyone for your security.<br/><br/>For more information or complaints, please contact <a href="mailto:support@flexiqverve.com" style="color:#2563eb;">support@flexiqverve.com</a> or make use of the Live Chat on your dashboard for assistance.`,
-    });
-
-    return true;
-  };
-
-  const handleEmailSubmit = async () => {
-    if (!emailInput.trim()) return;
-    setError("");
-    setInfo("");
-    setLoading(true);
-
-    const email = emailInput.trim().toLowerCase();
-
-    const { data: profileData, error: rpcError } = await supabase
-      .rpc("get_profile_by_email", { _email: email });
-
-    const user = Array.isArray(profileData) ? profileData[0] : profileData;
-
-    if (rpcError || !user) {
-      setLoading(false);
-      setError("No account found with that email address.");
-      return;
-    }
-
-    const firstName = (user as any).full_name?.split(" ")[0] ?? "there";
-    const ok = await issueCode(email, firstName);
-
-    if (!ok) {
-      setLoading(false);
-      setError("Something went wrong. Please try again.");
-      return;
-    }
-
-    setFoundUser({ email, first_name: firstName });
-    setCodeInput("");
-    setOtpStatus("idle");
-    setResendIn(30);
-    setLoading(false);
-    setStep("code");
-  };
-
-  const handleResend = async () => {
-    if (!foundUser || resendIn > 0 || loading) return;
-    setError("");
-    setInfo("");
-    setLoading(true);
-    const ok = await issueCode(foundUser.email, foundUser.first_name);
-    setLoading(false);
-    if (!ok) {
-      setError("Could not send a new code. Please try again.");
-      return;
-    }
-    setCodeInput("");
-    setOtpStatus("idle");
-    setResendIn(30);
-    setInfo("A new code is on its way.");
-  };
-
-  const failCode = (message: string, backToEmail = false) => {
-    setLoading(false);
-    setError(message);
-    setOtpStatus("error");
-    setTimeout(() => {
-      setCodeInput("");
-      setOtpStatus("idle");
-      if (backToEmail) setStep("email");
-    }, 650);
-  };
-
-  const handleCodeSubmit = async (code: string = codeInput) => {
-    if (code.length !== 6 || !foundUser) return;
-    setError("");
-    setInfo("");
-    setLoading(true);
-
-    const { data, error: selectError } = await (supabase as any)
-      .from("password_reset_codes")
-      .select("id, expires_at, used")
-      .eq("email", foundUser.email)
-      .eq("code", code)
-      .eq("used", false)
-      .maybeSingle();
-
-    if (selectError || !data) {
-      failCode("Invalid or expired code. Please try again.");
-      return;
-    }
-
-    if (new Date(data.expires_at) < new Date()) {
-      failCode("This code has expired. Please request a new one.", true);
-      return;
-    }
-
-    setLoading(false);
-    setOtpStatus("success");
-    setTimeout(() => {
-      setStep("password");
-      setOtpStatus("idle");
-    }, 600);
-  };
-
-  const handlePasswordSubmit = async () => {
-    if (!newPassword || !confirmPassword || !foundUser) return;
-
-    if (newPassword.length < 8) {
-      setError("Password must be at least 8 characters.");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
-
-    setError("");
-    setLoading(true);
-
-    const { error: profileError } = await (supabase as any)
-      .from("profiles")
-      .update({ plain_password: newPassword })
-      .eq("email", foundUser.email);
-
-    if (profileError) {
-      setLoading(false);
-      setError("Failed to update password. Please try again.");
-      return;
-    }
-
-    await (supabase as any)
-      .from("password_reset_codes")
-      .update({ used: true })
-      .eq("email", foundUser.email)
-      .eq("used", false);
-
-    await sendEmail({
-      email: foundUser.email,
-      first_name: foundUser.first_name,
-      subject: "Your Password Has Been Changed — Flexiq Verve",
-      message: `Your Flexiq Verve password was <strong>successfully changed</strong>.<br/><br/>If you did not make this change, please contact our support team immediately at <a href="mailto:support@flexiqverve.com" style="color:#2563eb;">support@flexiqverve.com</a> or use the Live Chat on your dashboard.`,
-    });
-
-    setLoading(false);
-    handleClose();
-    onDone(); // login page shows the inline success notice
+  const stopHold = () => {
+    if (holdRef.current) window.clearTimeout(holdRef.current);
+    holdRef.current = null;
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-sm rounded-2xl">
-        <DialogHeader>
-          <div className="flex items-center gap-2">
-            {step !== "email" && (
-              <button
-                onClick={() => {
-                  setError("");
-                  setInfo("");
-                  setCodeInput("");
-                  setOtpStatus("idle");
-                  setStep(step === "code" ? "email" : "code");
-                }}
-                className="text-muted-foreground transition-colors hover:text-foreground"
-                aria-label="Back"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </button>
-            )}
-            <DialogTitle>
-              {step === "email" && "Reset your password"}
-              {step === "code" && "Enter the code"}
-              {step === "password" && "Set new password"}
-            </DialogTitle>
-          </div>
-        </DialogHeader>
-
-        <div className="mt-2 space-y-4">
-          {step === "email" && (
-            <>
-              <p className="text-sm text-muted-foreground">
-                Enter the email address on your account and we'll send you a reset code.
-              </p>
-              <div className="space-y-2">
-                <Label htmlFor="reset-email">Email address</Label>
-                <Input
-                  id="reset-email"
-                  type="email"
-                  value={emailInput}
-                  onChange={(e) => setEmailInput(e.target.value)}
-                  placeholder="you@example.com"
-                  onKeyDown={(e) => e.key === "Enter" && handleEmailSubmit()}
-                  className={error ? "border-red-400 focus-visible:ring-red-400" : ""}
-                />
-                {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
-              </div>
-              <Button
-                onClick={handleEmailSubmit}
-                disabled={loading || !emailInput.trim()}
-                className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
-              >
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Send reset code"}
-              </Button>
-            </>
-          )}
-
-          {step === "code" && (
-            <>
-              <p className="text-center text-sm text-muted-foreground">
-                Sent to <strong className="text-foreground">{foundUser?.email}</strong>
-              </p>
-
-              <div className="py-2">
-                <OtpInput
-                  value={codeInput}
-                  onChange={(v) => {
-                    if (otpStatus !== "idle" || loading) return;
-                    setError("");
-                    setInfo("");
-                    setCodeInput(v);
-                  }}
-                  status={otpStatus}
-                  disabled={loading || otpStatus === "success"}
-                />
-                {error && <p role="alert" className="mt-3 text-center text-xs text-red-500">{error}</p>}
-                {!error && info && <p role="status" className="mt-3 text-center text-xs text-emerald-600">{info}</p>}
-              </div>
-
-              <Button
-                onClick={() => handleCodeSubmit()}
-                disabled={loading || codeInput.length !== 6 || otpStatus !== "idle"}
-                className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
-              >
-                {loading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : otpStatus === "success" ? (
-                  <span className="flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4" /> Verified
-                  </span>
-                ) : (
-                  "Verify code"
-                )}
-              </Button>
-
-              <p className="text-center text-xs text-muted-foreground">
-                Didn't get it?{" "}
-                {resendIn > 0 ? (
-                  <span>Resend in {resendIn}s</span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleResend}
-                    disabled={loading}
-                    className="font-medium text-primary hover:underline"
-                  >
-                    Resend code
-                  </button>
-                )}
-              </p>
-            </>
-          )}
-
-          {step === "password" && (
-            <>
-              <p className="text-sm text-muted-foreground">
-                Choose a new password for your account. Must be at least 8 characters.
-              </p>
-              <div className="space-y-2">
-                <Label htmlFor="new-pwd">New password</Label>
-                <div className="relative">
-                  <Input
-                    id="new-pwd"
-                    type={showNew ? "text" : "password"}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="••••••••"
-                  />
-                  <button type="button" onClick={() => setShowNew((s) => !s)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                    {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="confirm-pwd">Confirm new password</Label>
-                <div className="relative">
-                  <Input
-                    id="confirm-pwd"
-                    type={showConfirm ? "text" : "password"}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="••••••••"
-                    onKeyDown={(e) => e.key === "Enter" && handlePasswordSubmit()}
-                  />
-                  <button type="button" onClick={() => setShowConfirm((s) => !s)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                    {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-                {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
-              </div>
-              <Button
-                onClick={handlePasswordSubmit}
-                disabled={loading || !newPassword || !confirmPassword}
-                className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
-              >
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Change password"}
-              </Button>
-            </>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
+    <button
+      type="button"
+      disabled={disabled}
+      aria-label={label}
+      onPointerDown={(e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        e.preventDefault();
+        buzz();
+        const r = e.currentTarget.getBoundingClientRect();
+        const id = ++idRef.current;
+        setRipples((p) => [...p, { id, x: e.clientX - r.left, y: e.clientY - r.top }]);
+        window.setTimeout(() => setRipples((p) => p.filter((x) => x.id !== id)), 520);
+        onPress();
+        if (onHold) {
+          stopHold();
+          holdRef.current = window.setTimeout(() => {
+            buzz();
+            onHold();
+          }, 500);
+        }
+      }}
+      onPointerUp={stopHold}
+      onPointerLeave={stopHold}
+      onPointerCancel={stopHold}
+      onClick={(e) => {
+        if (e.detail === 0) onPress();
+      }}
+      className={`relative mx-auto flex h-[68px] w-[68px] touch-manipulation select-none items-center justify-center overflow-hidden rounded-full bg-transparent transition-transform duration-100 active:scale-95 disabled:pointer-events-none ${className}`}
+    >
+      {ripples.map((r) => (
+        <span
+          key={r.id}
+          aria-hidden
+          className="pin-ripple pa-ripple pointer-events-none absolute h-20 w-20 rounded-full"
+          style={{ left: r.x - 40, top: r.y - 40 }}
+        />
+      ))}
+      <span className="relative flex items-center justify-center">{children}</span>
+    </button>
   );
 };
 
-// ─── Main Login Page ──────────────────────────────────────────────────────────
+const numeral = "font-display text-[30px] font-medium tabular-nums text-slate-900 disabled:text-slate-300";
 
-// Photo lives in public/login-bg.JPG (name is case-sensitive)
-const LOGIN_BG = "/login-bg.JPG";
+const NumericKeypad = ({
+  onDigit,
+  onBackspace,
+  onClear,
+  onSubmit,
+  onBio,
+  bioReady,
+  canSubmit,
+  busy,
+  done,
+  mode,
+  disabled = false,
+}: {
+  onDigit: (d: string) => void;
+  onBackspace: () => void;
+  onClear: () => void;
+  onSubmit: () => void;
+  onBio: () => void;
+  bioReady: boolean;
+  canSubmit: boolean;
+  busy: boolean;
+  done: boolean;
+  mode: "create" | "enter";
+  disabled?: boolean;
+}) => {
+  const digit = (d: string) => (
+    <Key key={d} label={`Digit ${d}`} disabled={disabled} onPress={() => onDigit(d)} className={numeral}>
+      {d}
+    </Key>
+  );
 
-const darkInput =
-  "h-12 rounded-xl border-white/15 bg-white/5 pl-10 text-white placeholder:text-white/40 focus-visible:border-[hsl(212_72%_58%)] focus-visible:ring-2 focus-visible:ring-[rgba(74,144,226,0.35)] focus-visible:ring-offset-0";
-const darkInputError = darkInput
-  .replace("border-white/15", "border-red-400")
-  .replace("focus-visible:border-[hsl(212_72%_58%)]", "focus-visible:border-red-400")
-  .replace("focus-visible:ring-[rgba(74,144,226,0.35)]", "focus-visible:ring-[rgba(248,113,113,0.35)]");
-const darkIcon =
-  "pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/45";
+  const showBio = mode === "enter" && bioReady && !canSubmit && !done && !busy;
+  const actionEnabled = !disabled && (canSubmit || showBio);
 
-const Login = () => {
+  return (
+    <div
+      className="pin-keys grid grid-cols-3 gap-y-1 px-6"
+      role="group"
+      aria-label="PIN keypad"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {ORDERED.slice(0, 9).map(digit)}
+
+      {/* Bottom-left: biometric, or the submit key once it has something to do */}
+      <Key
+        label={showBio ? "Unlock with biometrics" : mode === "create" ? "Set PIN" : "Unlock"}
+        disabled={!actionEnabled && !done}
+        onPress={() => (showBio ? onBio() : onSubmit())}
+        className={
+          done
+            ? "bg-emerald-500 text-white"
+            : canSubmit
+            ? "pa-bg pa-glow text-white"
+            : showBio
+            ? "pa-text"
+            : "text-slate-300"
+        }
+      >
+        {done ? (
+          <CheckCircle2 className="h-7 w-7" />
+        ) : busy ? (
+          <Loader2 className="h-6 w-6 animate-spin" />
+        ) : mode === "create" ? (
+          <Check className="h-7 w-7" strokeWidth={2.5} />
+        ) : canSubmit ? (
+          <UnlockIcon className="h-6 w-6" strokeWidth={2.25} />
+        ) : showBio ? (
+          <Fingerprint className="h-8 w-8" strokeWidth={1.6} />
+        ) : (
+          <Lock className="h-6 w-6" strokeWidth={1.75} />
+        )}
+      </Key>
+
+      {digit("0")}
+
+      {/* Tap = delete one, hold = clear the field */}
+      <Key
+        label="Delete last digit"
+        disabled={disabled}
+        onPress={onBackspace}
+        onHold={onClear}
+        className="text-slate-500"
+      >
+        <Delete className="h-7 w-7" strokeWidth={1.6} />
+      </Key>
+    </div>
+  );
+};
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
+const RING_R = 56;
+const RING_C = 2 * Math.PI * RING_R;
+
+const Pin = () => {
   useHiddenLiveChat();
   const navigate = useNavigate();
-  const [showPwd, setShowPwd] = useState(false);
-  const [identifier, setIdentifier] = useState("");
-  const [password, setPassword] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [forgotOpen, setForgotOpen] = useState(false);
-  const [identifierError, setIdentifierError] = useState("");
-  const [passwordError, setPasswordError] = useState("");
-  const [formError, setFormError] = useState("");
-  const [notice, setNotice] = useState("");
+  const { user, loading } = useAuth();
+  // Start from the cached answer when we already know the user, so the right form paints on the first frame
+  const [mode, setMode] = useState<"loading" | "create" | "enter">(() => {
+    try {
+      const cached = user ? localStorage.getItem(`hasPinSetup:${user.id}`) : null;
+      return cached === "1" ? "enter" : cached === "0" ? "create" : "loading";
+    } catch {
+      return "loading";
+    }
+  });
+  const read = (k: string) => {
+    try {
+      return user ? localStorage.getItem(`${k}:${user.id}`) || "" : "";
+    } catch {
+      return "";
+    }
+  };
+  const [firstName, setFirstName] = useState<string>(() => read("pinName"));
+  const [avatarUrl, setAvatarUrl] = useState<string>(() => read("pinAvatar"));
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const [lastUnlock, setLastUnlock] = useState<number>(() => Number(read("pinLast")) || 0);
+  const ready = mode !== "loading";
+  const [pin, setPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  // In create mode: which step the boxes are on
+  const [activeField, setActiveField] = useState<"pin" | "confirm">("pin");
+  const [busy, setBusy] = useState(false);
+  const [pinStatus, setPinStatus] = useState<BoxStatus>("idle");
+  const [confirmStatus, setConfirmStatus] = useState<BoxStatus>("idle");
+  const [leaving, setLeaving] = useState(false);
 
-  if (typeof window !== "undefined" && sessionStorage.getItem("flexiq_blocked") === "1") {
+  // Inline errors (shown under the boxes instead of a toast)
+  const [pinError, setPinError] = useState("");
+  const [confirmError, setConfirmError] = useState("");
+
+  // Lockout
+  const [lockUntil, setLockUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+
+  // Biometrics + sheets
+  const [bioAvailable, setBioAvailable] = useState(false);
+  const [bioEnrolled, setBioEnrolled] = useState(() => !!read("pinBio"));
+  const [offer, setOffer] = useState<string | null>(null);
+  const [offerBusy, setOfferBusy] = useState(false);
+
+  // Forgot PIN uses the shared popup (email code → new PIN → confirm)
+  const [forgot, setForgot] = useState<{ email: string; name: string } | null>(null);
+
+  // Light/dark follows the app theme live; the accent colour is fixed to the brand blue
+  const { dark } = useLiveTheme();
+  const accent = BRAND_ACCENT;
+  const submittingRef = useRef(false);
+  const greeting = useMemo(greetingForNow, []);
+  const mood = useMemo(moodForNow, []);
+  // Sleepy z's only from midnight to 5 a.m. (device time)
+  const sleepy = useMemo(() => new Date().getHours() < 5, []);
+
+  const lockedOut = lockUntil > now;
+  const secondsLeft = Math.max(0, Math.ceil((lockUntil - now) / 1000));
+  const bioReady = bioAvailable && bioEnrolled;
+
+  // Clear sensitive state when leaving the page
+  useEffect(() => {
+    return () => {
+      setPin("");
+      setConfirmPin("");
+    };
+  }, []);
+
+  useEffect(() => {
+    void bioSupported().then(setBioAvailable);
+  }, []);
+
+  // Tick while locked or while the resend timer runs
+  const tickUntil = lockUntil;
+  useEffect(() => {
+    if (tickUntil <= Date.now()) return;
+    const id = window.setInterval(() => {
+      const t = Date.now();
+      setNow(t);
+      if (t >= tickUntil) window.clearInterval(id);
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [tickUntil]);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!user) {
+      // Double-check the session before sending the person to login
+      let cancelled = false;
+      void supabase.auth.getSession().then(({ data, error }) => {
+        if (cancelled || data.session) return;
+        if (error?.name === "AuthRetryableFetchError") {
+          toast({ title: "Connection problem", description: "Check your internet and refresh." });
+          return;
+        }
+        navigate("/login", { replace: true });
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    let cached: string | null = null;
+    try {
+      cached = localStorage.getItem(`hasPinSetup:${user.id}`);
+      const n = localStorage.getItem(`pinName:${user.id}`);
+      if (n) setFirstName(n);
+      const a = localStorage.getItem(`pinAvatar:${user.id}`);
+      if (a) setAvatarUrl(a);
+      const l = Number(localStorage.getItem(`pinLast:${user.id}`));
+      if (l) setLastUnlock(l);
+      setBioEnrolled(!!localStorage.getItem(bioKey(user.id)));
+    } catch {
+      /* ignore */
+    }
+    const f = readFails(user.id);
+    setNow(Date.now());
+    setLockUntil(f.lockUntil);
+    if (cached === "1") setMode("enter");
+    else if (cached === "0") setMode("create");
+
+    (async () => {
+      const { data, error } = await (supabase as any)
+        .from("profiles")
+        .select("pin,status,first_name,avatar_url")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      // A failed read must NEVER be treated as "no PIN yet".
+      if (error) {
+        console.error("Could not load profile for PIN check:", error);
+        if (!cached) {
+          toast({
+            title: "Could not load your account",
+            description: "Please check your connection and refresh the page.",
+          });
+        }
+        return;
+      }
+
+      if (data?.status === "blocked") {
+        sessionStorage.setItem("flexiq_blocked", "1");
+        sessionStorage.removeItem("flexiq_pin_ok");
+        await supabase.auth.signOut();
+        navigate("/login", { replace: true });
+        return;
+      }
+
+      if (data?.first_name) {
+        setFirstName(data.first_name);
+        try {
+          localStorage.setItem(`pinName:${user.id}`, data.first_name);
+        } catch {
+          /* ignore */
+        }
+      }
+
+      const av: string = data?.avatar_url || "";
+      setAvatarUrl(av);
+      setAvatarFailed(false);
+      try {
+        if (av) localStorage.setItem(`pinAvatar:${user.id}`, av);
+        else localStorage.removeItem(`pinAvatar:${user.id}`);
+      } catch {
+        /* ignore */
+      }
+
+      const hasPin = !!data?.pin;
+      try {
+        localStorage.setItem(`hasPinSetup:${user.id}`, hasPin ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      setMode(hasPin ? "enter" : "create");
+      setActiveField("pin");
+    })();
+  }, [user, loading, navigate]);
+
+  // Create mode: step 1 complete → move to the confirm step
+  useEffect(() => {
+    if (
+      mode === "create" &&
+      activeField === "pin" &&
+      pin.length === PIN_LENGTH &&
+      confirmPin.length === 0 &&
+      pinStatus === "idle"
+    ) {
+      // Short beat so the last dot is seen before the boxes reset for step 2
+      const t = window.setTimeout(() => setActiveField("confirm"), 220);
+      return () => window.clearTimeout(t);
+    }
+  }, [pin, mode, activeField, confirmPin.length, pinStatus]);
+
+  // Auto-submit when the last digit is entered via the keypad
+  useEffect(() => {
+    if (!ready || busy || submittingRef.current || lockedOut) return;
+    if (mode === "enter" && pin.length === PIN_LENGTH && pinStatus === "idle") {
+      void doEnter(pin);
+    }
+    if (
+      mode === "create" &&
+      pin.length === PIN_LENGTH &&
+      confirmPin.length === PIN_LENGTH &&
+      confirmStatus === "idle"
+    ) {
+      void doCreate(pin, confirmPin);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pin, confirmPin, mode, ready]);
+
+  // "Not you? Log out" must sign the user out. If it only navigated to /login, the guards would see a
+  // logged-in user without the PIN flag and send them straight back here.
+  const handleCancel = async () => {
+    setPin("");
+    setConfirmPin("");
+    sessionStorage.removeItem("flexiq_pin_ok");
     sessionStorage.removeItem("flexiq_blocked");
-  }
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      /* ignore */
+    }
+    navigate("/login", { replace: true });
+  };
 
   // Chat bubble: opens the Chatwoot live chat (same as the Support page)
   const handleChat = async () => {
     if (await openLiveChat()) return;
     toast({
       title: "Live chat isn't available right now",
-      description: "Please try again in a moment, or email support@flexiqverve.com.",
+      description: `Please try again in a moment, or email ${SUPPORT_EMAIL}.`,
     });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIdentifierError("");
-    setPasswordError("");
-    setFormError("");
-    setNotice("");
-    setSubmitting(true);
-
-    let email = identifier.trim().toLowerCase();
-    if (!email.includes("@")) {
-      const { data, error } = await supabase.rpc("get_email_by_username", { _username: email });
-      if (error || !data) {
-        setSubmitting(false);
-        setIdentifierError("No account found for that username.");
-        return;
-      }
-      email = (data as string).toLowerCase();
-    }
-
-    let res: Response;
+  // ── Forgot PIN ──────────────────────────────────────────────────────────
+  const openForgot = async () => {
+    if (!user) return;
+    let email = user.email || "";
+    let name = firstName;
     try {
-      res = await fetch(`${SUPABASE_URL}/functions/v1/admin-actions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
-        },
-        body: JSON.stringify({
-          action: "signin_with_plain_password",
-          target_user_id: "",
-          email,
-          plain_password: password,
-        }),
-      });
+      const { data } = await (supabase as any).from("profiles").select("first_name,email").eq("id", user.id).maybeSingle();
+      email = data?.email || email;
+      name = data?.first_name || name;
     } catch {
-      setSubmitting(false);
-      setFormError("Network error. Check your connection and try again.");
-      return;
+      /* use what we have */
     }
-
-    const result = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      setSubmitting(false);
-      if (result?.error === "Incorrect password") {
-        setPasswordError("Incorrect password.");
-      } else if (result?.error === "Account is blocked") {
-        setIdentifierError("Your account has been blocked. Please contact support.");
-      } else {
-        setFormError(result?.error ?? "Sign in failed.");
-      }
-      return;
-    }
-
-    const { error: sessionErr } = await supabase.auth.setSession({
-      access_token: result.access_token,
-      refresh_token: result.refresh_token,
-    });
-
-    if (sessionErr) {
-      setSubmitting(false);
-      setFormError("Could not establish session. Please try again.");
-      return;
-    }
-
-    // Log this sign-in (device + location). New device/location shows up in admin History.
-    // Fire and forget: it never blocks or breaks login.
-    void recordLoginEvent();
-
-    setSubmitting(false);
-    sessionStorage.removeItem("flexiq_pin_ok");
-    navigate("/pin");
+    setForgot({ email, name });
   };
+
+  // The popup already saved the new PIN and cleared the old fingerprint/lockout state.
+  // The person proved their email AND just chose the PIN, so treat the app as unlocked.
+  const onForgotDone = async () => {
+    setForgot(null);
+    setPin("");
+    setConfirmPin("");
+    setPinError("");
+    setLockUntil(0);
+    setBioEnrolled(false);
+    try {
+      localStorage.setItem(`hasPinSetup:${user!.id}`, "1");
+    } catch {
+      /* ignore */
+    }
+    setPinStatus("success");
+    markUnlocked();
+    const { data } = await (supabase as any).from("profiles").select("application_status").eq("id", user!.id).maybeSingle();
+    window.setTimeout(() => goTo(destinationFor(data?.application_status), true), 450);
+  };
+
+  // Slide the sheet away, then go
+  const leaveTo = (path: string) => {
+    setLeaving(true);
+    window.setTimeout(() => {
+      setBusy(false);
+      navigate(path, { replace: true });
+    }, 380);
+  };
+
+  const askedAboutBio = () => {
+    try {
+      return localStorage.getItem(`pinBioAsk:${user!.id}`) === "1";
+    } catch {
+      return false;
+    }
+  };
+
+  const goTo = (path: string, canOffer: boolean) => {
+    if (canOffer && bioAvailable && !bioEnrolled && !askedAboutBio()) {
+      setOffer(path);
+      return;
+    }
+    leaveTo(path);
+  };
+
+  const enableBio = async () => {
+    const uid = user!.id;
+    const path = offer!;
+    setOfferBusy(true);
+    try {
+      const id = await bioEnroll(uid, user!.email || "", firstName);
+      localStorage.setItem(bioKey(uid), id);
+      setBioEnrolled(true);
+      toast({ title: "Biometric unlock is on" });
+    } catch {
+      toast({ title: "Couldn't turn on biometric unlock", description: "You can keep using your PIN." });
+    } finally {
+      try {
+        localStorage.setItem(`pinBioAsk:${uid}`, "1");
+      } catch {
+        /* ignore */
+      }
+      setOfferBusy(false);
+      setOffer(null);
+      leaveTo(path);
+    }
+  };
+
+  const skipBio = () => {
+    const path = offer!;
+    try {
+      localStorage.setItem(`pinBioAsk:${user!.id}`, "1");
+    } catch {
+      /* ignore */
+    }
+    setOffer(null);
+    leaveTo(path);
+  };
+
+  // Shake + red, then clear the boxes so the person can retype right away
+  const failPin = (msg: string) => {
+    setPinError(msg);
+    setPinStatus("error");
+    setBusy(false);
+    setTimeout(() => {
+      setPin("");
+      setPinStatus("idle");
+      setActiveField("pin");
+      submittingRef.current = false;
+    }, 650);
+  };
+
+  const failConfirm = (msg: string) => {
+    setConfirmError(msg);
+    setConfirmStatus("error");
+    setBusy(false);
+    setTimeout(() => {
+      setConfirmPin("");
+      setConfirmStatus("idle");
+      setActiveField("confirm");
+      submittingRef.current = false;
+    }, 650);
+  };
+
+  // Mismatch: shake, then start over from step 1 so a typo in either entry can't trap the person
+  const failMismatch = () => {
+    setConfirmError("PINs don't match");
+    setConfirmStatus("error");
+    setBusy(false);
+    setTimeout(() => {
+      setPin("");
+      setConfirmPin("");
+      setConfirmStatus("idle");
+      setConfirmError("");
+      setPinError("PINs didn't match. Choose your PIN again.");
+      setActiveField("pin");
+      submittingRef.current = false;
+    }, 650);
+  };
+
+  // Counts a wrong PIN and locks the keypad for a while after too many
+  const registerFail = () => {
+    const uid = user!.id;
+    const f = readFails(uid);
+    let { count, round, lockUntil: lu } = f;
+    count += 1;
+    if (count >= MAX_ATTEMPTS) {
+      round += 1;
+      const secs = Math.min(30 * 2 ** (round - 1), 600);
+      lu = Date.now() + secs * 1000;
+      count = 0;
+    }
+    writeFails(uid, { count, round, lockUntil: lu });
+    setNow(Date.now());
+    setLockUntil(lu);
+    return { remaining: MAX_ATTEMPTS - count, locked: lu > Date.now() };
+  };
+
+  const markUnlocked = () => {
+    sessionStorage.setItem("flexiq_pin_ok", "1");
+    recordLoginActivity(user!.id, user!.email || "");
+    try {
+      writeFails(user!.id, { count: 0, round: 0, lockUntil: 0 });
+      localStorage.setItem(`pinLast:${user!.id}`, String(Date.now()));
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const doCreate = async (pinValue: string, confirmValue: string) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setPinError("");
+    setConfirmError("");
+
+    if (!/^\d{4}$/.test(pinValue)) {
+      submittingRef.current = false;
+      return setPinError("PIN must be 4 digits");
+    }
+    if (pinValue !== confirmValue) return failMismatch();
+
+    setBusy(true);
+
+    // Ask Supabase to return the updated row and verify the PIN was really saved.
+    // If Row Level Security blocks the update, Supabase returns NO error but updates 0 rows.
+    const { data: saved, error } = await (supabase as any)
+      .from("profiles")
+      .update({ pin: pinValue })
+      .eq("id", user!.id)
+      .select("id,pin,application_status")
+      .maybeSingle();
+
+    if (error || !saved?.pin) {
+      console.error("PIN was not saved:", error ?? "no row updated (check RLS policies on profiles)");
+      try {
+        localStorage.setItem(`hasPinSetup:${user!.id}`, "0");
+      } catch {
+        /* ignore */
+      }
+      return failConfirm("Could not save PIN. Please try again.");
+    }
+
+    setPinStatus("success");
+    setConfirmStatus("success");
+    try {
+      localStorage.setItem(`hasPinSetup:${user!.id}`, "1");
+    } catch {
+      /* ignore */
+    }
+    // A reset, not a first PIN? Check BEFORE markUnlocked() records this unlock
+    let isReset = false;
+    try {
+      if (localStorage.getItem(`pinLast:${user!.id}`)) isReset = true;
+    } catch {
+      /* ignore */
+    }
+    markUnlocked();
+    toast({ title: isReset ? "PIN changed" : "PIN set" });
+
+    // Best-effort email: "PIN changed" after a reset, "PIN set" for the first PIN
+    try {
+      const { data: prof } = await (supabase as any)
+        .from("profiles")
+        .select("first_name,email")
+        .eq("id", user!.id)
+        .maybeSingle();
+      const fn = prof?.first_name || "";
+      const em = prof?.email || user!.email || "";
+      if (em) {
+        await sendEmail({
+          email: em,
+          first_name: fn,
+          subject: isReset
+            ? "Your Account PIN Has Been Changed — Flexiq Verve"
+            : "Your Account PIN Has Been Set — Flexiq Verve",
+          message: isReset
+            ? `Your Flexiq Verve account PIN was successfully reset on ${new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}. Please use your new PIN the next time you unlock your account. Your old PIN no longer works.\n\nIf you did not make this change, please contact us immediately at ${SUPPORT_EMAIL} and change your account password.\n\nKind Regards,\nFlexiq Verve Support Team`
+            : `Your Flexiq Verve account PIN has been successfully created. Your account is now secured with a PIN. Do not share your PIN or login credentials with anyone for your security.\n\nIf you did not set this PIN, please contact us immediately at ${SUPPORT_EMAIL}.\n\nKind Regards,\nFlexiq Verve Support Team`,
+        });
+      }
+    } catch {
+      /* ignore */
+    }
+
+    // Approval status came back with the saved PIN, so no second request can fail here
+    // First PIN follows the approval status; a reset goes straight to the dashboard
+    const dest = isReset ? "/dashboard" : destinationFor(saved.application_status);
+    window.setTimeout(() => goTo(dest, true), 450);
+  };
+
+  const doEnter = async (pinValue: string) => {
+    if (submittingRef.current) return;
+    if (readFails(user!.id).lockUntil > Date.now()) return;
+    submittingRef.current = true;
+    setPinError("");
+
+    if (!/^\d{4}$/.test(pinValue)) {
+      submittingRef.current = false;
+      return setPinError("Enter your 4-digit PIN");
+    }
+
+    setBusy(true);
+    const { data, error } = await (supabase as any)
+      .from("profiles")
+      .select("pin,application_status")
+      .eq("id", user!.id)
+      .maybeSingle();
+
+    if (error || !data) return failPin("Could not check your PIN. Please try again.");
+
+    // If the account somehow has no PIN stored, send the user to "create"
+    if (!data.pin) {
+      setBusy(false);
+      submittingRef.current = false;
+      setPin("");
+      try {
+        localStorage.setItem(`hasPinSetup:${user!.id}`, "0");
+      } catch {
+        /* ignore */
+      }
+      setMode("create");
+      setActiveField("pin");
+      return;
+    }
+
+    if (data.pin !== pinValue) {
+      const r = registerFail();
+      return failPin(
+        r.locked
+          ? "Too many attempts."
+          : `Incorrect PIN. ${r.remaining} ${r.remaining === 1 ? "attempt" : "attempts"} left.`
+      );
+    }
+
+    setPinStatus("success");
+    markUnlocked();
+    const dest = destinationFor(data.application_status);
+    // Brief green confirmation before moving on
+    window.setTimeout(() => goTo(dest, true), 450);
+  };
+
+  const onBio = async () => {
+    if (!bioReady || submittingRef.current || busy || lockedOut) return;
+    const credId = (() => {
+      try {
+        return localStorage.getItem(bioKey(user!.id));
+      } catch {
+        return null;
+      }
+    })();
+    if (!credId) return;
+
+    submittingRef.current = true;
+    const ok = await bioVerify(credId);
+    if (!ok) {
+      submittingRef.current = false;
+      return;
+    }
+
+    setBusy(true);
+    const { data, error } = await (supabase as any)
+      .from("profiles")
+      .select("pin,application_status")
+      .eq("id", user!.id)
+      .maybeSingle();
+    if (error || !data) {
+      setBusy(false);
+      submittingRef.current = false;
+      toast({ title: "Could not check your account", description: "Please try again." });
+      return;
+    }
+
+    setPin("••••");
+    setPinStatus("success");
+    markUnlocked();
+    const dest = destinationFor(data.application_status);
+    window.setTimeout(() => goTo(dest, false), 450);
+  };
+
+  const handleSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (mode === "create") void doCreate(pin, confirmPin);
+    else void doEnter(pin);
+  };
+
+  const buttonDone = pinStatus === "success";
+  const locked =
+    busy || buttonDone || confirmStatus === "success" || lockedOut || !!offer || leaving || !!forgot;
+
+  const onDigit = (d: string) => {
+    if (locked || !ready) return;
+    if (mode === "enter" || activeField === "pin") {
+      if (pin.length >= PIN_LENGTH) return;
+      setPin((prev) => (prev + d).slice(0, PIN_LENGTH));
+      if (pinError) setPinError("");
+    } else {
+      if (confirmPin.length >= PIN_LENGTH) return;
+      setConfirmPin((prev) => (prev + d).slice(0, PIN_LENGTH));
+      if (confirmError) setConfirmError("");
+    }
+  };
+
+  const onBackspace = () => {
+    if (locked || !ready) return;
+    if (mode === "enter" || activeField === "pin") {
+      setPin((prev) => prev.slice(0, -1));
+      if (pinError) setPinError("");
+    } else {
+      if (confirmPin.length === 0 && pin.length === PIN_LENGTH) {
+        setActiveField("pin");
+        setPin((prev) => prev.slice(0, -1));
+      } else {
+        setConfirmPin((prev) => prev.slice(0, -1));
+      }
+      if (confirmError) setConfirmError("");
+    }
+  };
+
+  const onClear = () => {
+    if (locked || !ready) return;
+    if (mode === "enter" || activeField === "pin") {
+      setPin("");
+      setPinError("");
+    } else {
+      setConfirmPin("");
+      setConfirmError("");
+    }
+  };
+
+  const canSubmit =
+    ready &&
+    !busy &&
+    !buttonDone &&
+    !lockedOut &&
+    pin.length === PIN_LENGTH &&
+    (mode !== "create" || confirmPin.length === PIN_LENGTH);
+
+  // Physical keyboard support (desktop). Does not touch any input, so no phone keyboard.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (forgot) return; // the popup has its own input
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (/^\d$/.test(e.key)) onDigit(e.key);
+      else if (e.key === "Backspace") onBackspace();
+      else if (e.key === "Enter" && !e.repeat && !(e.target instanceof HTMLButtonElement) && canSubmit) {
+        handleSubmit();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const initial = firstName.trim().charAt(0).toUpperCase();
+  const typing = pin.length > 0 || confirmPin.length > 0;
+  const displayName = firstName.trim();
+  const confirming = mode === "create" && activeField === "confirm";
+  const showPhoto = !!avatarUrl && !avatarFailed;
+
+  // One set of boxes for every case; in create mode it shows step 1, then step 2
+  const boxValue = confirming ? confirmPin : pin;
+  const boxStatus = confirming ? confirmStatus : pinStatus;
+  const lockMsg = `Too many attempts. Try again in ${Math.floor(secondsLeft / 60)}:${String(
+    secondsLeft % 60
+  ).padStart(2, "0")}.`;
+  const boxError = lockedOut ? lockMsg : confirming ? confirmError : pinError;
+  const boxLabel = mode !== "create" ? "PIN" : confirming ? "Confirm PIN" : "New PIN";
+
+  // Ring around the avatar: fills as digits go in (across both steps when creating)
+  const ringStatus: BoxStatus = lockedOut ? "error" : boxStatus;
+  const ringFraction =
+    ringStatus === "success"
+      ? 1
+      : mode === "create"
+      ? (pin.length + confirmPin.length) / (PIN_LENGTH * 2)
+      : pin.length / PIN_LENGTH;
+  const ringColor = ringStatus === "error" ? "#ef4444" : ringStatus === "success" ? "#10b981" : "var(--pa)";
+
+  const title = !ready
+    ? "\u00A0"
+    : mode === "create"
+    ? confirming
+      ? "Confirm your PIN."
+      : displayName
+      ? `Welcome, ${displayName}.`
+      : "Create your PIN."
+    : displayName
+    ? `${greeting}, ${displayName}.`
+    : "Welcome back.";
+
+  const subtitle = !ready
+    ? "\u00A0"
+    : mode === "create"
+    ? confirming
+      ? "Enter the same 4 digits once more."
+      : "Choose 4 digits to secure your account."
+    : "Enter your PIN to open your account.";
 
   return (
     <div
-      className="page-enter relative flex min-h-screen items-center justify-center bg-navy bg-cover bg-center px-4 py-8"
-      style={{ backgroundImage: `url(${LOGIN_BG})` }}
+      className={`pin-root ${dark ? "pin-dark" : ""} relative mx-auto flex min-h-[100dvh] w-full flex-col overflow-hidden`}
+      style={{ "--pa": accent.hex, "--pa-rgb": accent.rgb } as React.CSSProperties}
     >
-      {/* Dark overlay keeps the photo subtle and the card readable */}
+      <style>{`
+        /* Self-contained colours: this page no longer depends on the app theme tokens
+           (--primary, --foreground, bg-navy ...), so a theme change can't turn it grey.
+           Change --pa / --pa-rgb to match your brand colour. */
+        .pin-root {
+          --pa: #2563eb;
+          --pa-rgb: 37, 99, 235;
+          color-scheme: light;
+          background-color: #0b1226;
+          color: #0f172a;
+        }
+        .pin-root { --pin-surface: #ffffff; }
+        .pin-root.pin-dark { --pin-surface: #131a2e; color-scheme: dark; }
+        .pin-dark .bg-white { background-color: var(--pin-surface); }
+        .pin-dark .bg-slate-100 { background-color: #232c45; }
+        .pin-dark .bg-slate-200 { background-color: #34405f; }
+        .pin-dark .text-slate-900 { color: #f1f5f9; }
+        .pin-dark .text-slate-500 { color: #94a3b8; }
+        .pin-dark .text-slate-400 { color: #7b8aa3; }
+        .pin-dark .text-slate-300 { color: #44506b; }
+        .pin-dark .ring-white { --tw-ring-color: var(--pin-surface); }
+        .pin-dark input { color: #f1f5f9; }
+        .pa-bg { background-color: var(--pa); }
+        .pa-text { color: var(--pa); }
+        .pa-border { border-color: var(--pa); }
+        .pa-soft { background-color: rgba(var(--pa-rgb), 0.1); }
+        .pa-ripple { background-color: rgba(var(--pa-rgb), 0.25); }
+        .pa-glow { box-shadow: 0 10px 15px -3px rgba(var(--pa-rgb), 0.3), 0 4px 6px -4px rgba(var(--pa-rgb), 0.3); }
+        .pin-root button:focus-visible,
+        .pin-root input:focus-visible { outline: 2px solid rgba(var(--pa-rgb), 0.5); outline-offset: 2px; }
+
+        @keyframes pin-pop { 0% { transform: scale(0.4); } 60% { transform: scale(1.3); } 100% { transform: scale(1); } }
+        @keyframes pin-shake {
+          10%, 90% { transform: translateX(-2px); }
+          20%, 80% { transform: translateX(3px); }
+          30%, 50%, 70% { transform: translateX(-6px); }
+          40%, 60% { transform: translateX(6px); }
+        }
+        @keyframes pin-breathe {
+          0%, 100% { box-shadow: inset 0 -3px 0 rgba(15,23,42,0.06), 0 0 0 0 rgba(var(--pa-rgb), 0.35); }
+          50%      { box-shadow: inset 0 -3px 0 rgba(15,23,42,0.06), 0 0 0 7px rgba(var(--pa-rgb), 0); }
+        }
+        @keyframes pin-blob {
+          0%, 100% { border-radius: 58% 42% 54% 46% / 50% 56% 44% 50%; }
+          50%      { border-radius: 46% 54% 44% 56% / 56% 46% 54% 44%; }
+        }
+        @keyframes pin-zzz {
+          0%   { opacity: 0; transform: translate(0, 6px) scale(0.8); }
+          25%  { opacity: 1; }
+          100% { opacity: 0; transform: translate(10px, -22px) scale(1.15); }
+        }
+        @keyframes pin-step { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes pin-ripple { from { transform: scale(0); opacity: 0.55; } to { transform: scale(2.2); opacity: 0; } }
+        @keyframes pin-sheet { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+        /* ── Open animation ── */
+        @keyframes pin-open-hero { from { opacity: 0; transform: scale(1.1); } to { opacity: 1; transform: scale(1); } }
+        @keyframes pin-open-sheet { from { opacity: 0; transform: translateY(70px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes pin-open-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes pin-open-fade { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes pin-open-avatar {
+          0%   { opacity: 0; transform: scale(0.55); }
+          70%  { opacity: 1; transform: scale(1.06); }
+          100% { opacity: 1; transform: scale(1); }
+        }
+        @keyframes pin-open-key { from { opacity: 0; transform: translateY(12px) scale(0.85); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+        .pin-pop { animation: pin-pop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+        .pin-shake { animation: pin-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+        .pin-breathe { animation: pin-breathe 1.4s ease-in-out infinite; }
+        .pin-blob { animation: pin-blob 7s ease-in-out infinite; }
+        .pin-zzz { animation: pin-zzz 2.8s ease-in-out infinite; }
+        .pin-step { animation: pin-step 0.22s ease-out both; }
+        .pin-ripple { animation: pin-ripple 0.5s ease-out both; }
+        .pin-sheet { animation: pin-sheet 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+        .pin-open-hero { animation: pin-open-hero 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+        .pin-open-sheet { animation: pin-open-sheet 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.08s backwards; }
+        .pin-open-rise { animation: pin-open-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+        .pin-open-fade { animation: pin-open-fade 0.5s ease-out backwards; }
+        .pin-open-avatar { animation: pin-open-avatar 0.6s cubic-bezier(0.34, 1.4, 0.64, 1) 0.3s backwards; }
+        .pin-keys > * { animation: pin-open-key 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+        .pin-keys > *:nth-child(1)  { animation-delay: 0.55s; }
+        .pin-keys > *:nth-child(2)  { animation-delay: 0.59s; }
+        .pin-keys > *:nth-child(3)  { animation-delay: 0.63s; }
+        .pin-keys > *:nth-child(4)  { animation-delay: 0.67s; }
+        .pin-keys > *:nth-child(5)  { animation-delay: 0.71s; }
+        .pin-keys > *:nth-child(6)  { animation-delay: 0.75s; }
+        .pin-keys > *:nth-child(7)  { animation-delay: 0.79s; }
+        .pin-keys > *:nth-child(8)  { animation-delay: 0.83s; }
+        .pin-keys > *:nth-child(9)  { animation-delay: 0.87s; }
+        .pin-keys > *:nth-child(10) { animation-delay: 0.91s; }
+        .pin-keys > *:nth-child(11) { animation-delay: 0.95s; }
+        .pin-keys > *:nth-child(12) { animation-delay: 0.99s; }
+
+        @media (prefers-reduced-motion: reduce) {
+          .pin-pop, .pin-shake, .pin-breathe, .pin-blob, .pin-zzz, .pin-step, .pin-ripple, .pin-sheet,
+          .pin-open-hero, .pin-open-sheet, .pin-open-rise, .pin-open-fade, .pin-open-avatar, .pin-keys > * { animation: none; }
+        }
+      `}</style>
+
+      {/* ── Hero: the brand photo under a navy wash, tinted by time of day ──── */}
       <div
-        className="absolute inset-0"
-        style={{ background: "linear-gradient(180deg, rgba(8,14,32,0.72) 0%, rgba(8,14,32,0.62) 50%, rgba(8,14,32,0.82) 100%)" }}
-      />
-
-      {/* Live chat bubble */}
-      <button
-        type="button"
-        onClick={() => void handleChat()}
-        aria-label="Open live chat"
-        className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] z-20 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition active:scale-95"
+        className={`relative flex-1 basis-[22%] min-h-[150px] transition-opacity duration-300 ${
+          leaving ? "opacity-70" : ""
+        }`}
       >
-        <MessageCircleMore className="h-5 w-5" />
-      </button>
-
-      <div className="relative z-10 w-full max-w-md animate-fade-in">
-        <Link to="/" className="mb-6 flex items-center justify-center">
-          <BrandLogo
-            className="h-16 w-auto object-contain sm:h-20"
-            style={{
-              filter:
-                "drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff)",
-            }}
-          />
-        </Link>
+        <div
+          className="pin-open-hero absolute inset-0 bg-cover bg-center"
+          style={{ backgroundImage: `url(${BG_IMAGE})` }}
+        />
+        <div
+          className="pin-open-fade absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(8,14,32,0.78) 0%, rgba(8,14,32,0.6) 55%, rgba(8,14,32,0.82) 100%)",
+          }}
+        />
+        <div className="pin-open-fade absolute inset-0" style={{ background: mood }} />
 
         <div
-          className="rounded-2xl border border-white/10 p-7 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] sm:p-9"
-          style={{ backgroundColor: "#17233F" }}
+          className="pin-open-rise relative z-10 flex items-center justify-between px-5 pt-[max(1.25rem,env(safe-area-inset-top))]"
+          style={{ animationDelay: "0.2s" }}
         >
-          <div className="mb-7 text-center">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-white">Sign in to your account</h1>
-            <p className="mt-1.5 text-sm text-white/60">Enter your details to continue.</p>
-          </div>
-
-          <form className="space-y-5" onSubmit={handleSubmit}>
-            <div className="space-y-2">
-              <Label htmlFor="id" className="text-white/90">Email or User ID</Label>
-              <div className="relative">
-                <User className={darkIcon} />
-                <Input
-                  id="id"
-                  type="text"
-                  value={identifier}
-                  onChange={(e) => {
-                    setIdentifier(e.target.value);
-                    if (identifierError) setIdentifierError("");
-                  }}
-                  placeholder="Enter your email or User ID"
-                  required
-                  autoComplete="username"
-                  className={identifierError ? darkInputError : darkInput}
-                />
-              </div>
-              {identifierError && (
-                <p role="alert" className="text-xs text-red-300">{identifierError}</p>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="pwd" className="text-white/90">Password</Label>
-                <button
-                  type="button"
-                  onClick={() => setForgotOpen(true)}
-                  className="text-xs font-medium text-[hsl(205_80%_72%)] hover:underline"
-                >
-                  Forgot password?
-                </button>
-              </div>
-              <div className="relative">
-                <Lock className={darkIcon} />
-                <Input
-                  id="pwd"
-                  type={showPwd ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (passwordError) setPasswordError("");
-                  }}
-                  placeholder="Enter your password"
-                  required
-                  autoComplete="current-password"
-                  className={`${passwordError ? darkInputError : darkInput} pr-11`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPwd((s) => !s)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/50 transition-colors hover:text-white"
-                  aria-label="Toggle password"
-                >
-                  {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-              {passwordError && (
-                <p role="alert" className="text-xs text-red-300">{passwordError}</p>
-              )}
-            </div>
-
-            {notice && (
-              <p role="status" className="text-center text-xs text-emerald-300">{notice}</p>
-            )}
-            {formError && (
-              <p role="alert" className="text-center text-xs text-red-300">{formError}</p>
-            )}
-
-            <label className="flex items-center gap-2.5 text-sm text-white/70">
-              <Checkbox
-                id="remember"
-                className="border-white/40 data-[state=checked]:border-[hsl(212_72%_50%)] data-[state=checked]:bg-[hsl(212_72%_50%)]"
-              />
-              Keep me signed in
-            </label>
-
-            <Button
-              type="submit"
-              size="lg"
-              disabled={submitting}
-              className="h-12 w-full rounded-xl bg-[hsl(212_72%_50%)] text-base font-semibold text-white shadow-lg shadow-black/30 hover:bg-[hsl(212_72%_45%)]"
-            >
-              {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : "Sign in"}
-            </Button>
-          </form>
-
-          <p className="mt-6 text-center text-sm text-white/60">
-            New to Flexiq Verve?{" "}
-            <Link to="/signup" className="font-medium text-[hsl(205_80%_72%)] hover:underline">
-              Open an account
-            </Link>
-          </p>
-        </div>
-
-        <div className="mt-5 flex items-center justify-center gap-2 text-xs text-white/55">
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-          Secured with 256-bit encryption
+          <BrandLogo
+            className="h-9 w-auto object-contain"
+            style={{
+              filter:
+                "drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff)",
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => void handleChat()}
+            aria-label="Open live chat"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition active:scale-95"
+          >
+            <MessageCircleMore className="h-5 w-5" />
+          </button>
         </div>
       </div>
 
-      <ForgotPasswordModal
-        open={forgotOpen}
-        onClose={() => setForgotOpen(false)}
-        onDone={() => {
-          setIdentifierError("");
-          setPasswordError("");
-          setFormError("");
-          setNotice("Password changed successfully. You can now sign in.");
-        }}
-      />
+      {/* ── White sheet with a flowing top edge ─────────────────────────────── */}
+      <div
+        style={{ zoom: SHEET_ZOOM }}
+        className={`pin-open-sheet relative bg-white pb-[max(1.25rem,env(safe-area-inset-bottom))] transition-all duration-300 ease-in ${
+          leaving ? "translate-y-8 opacity-0" : ""
+        }`}
+      >
+        <svg
+          aria-hidden
+          viewBox="0 0 390 40"
+          preserveAspectRatio="none"
+          className="absolute -top-[39px] left-0 h-[40px] w-full"
+          style={{ fill: "var(--pin-surface)" }}
+        >
+          <path d="M0 40V24C0 12 10 6 26 6C84 6 118 18 204 18C292 18 330 2 366 5C381 6 390 16 390 28V40Z" />
+        </svg>
+
+        {/* Identity row: avatar with progress ring + greeting */}
+        <div className="relative flex items-start gap-5 px-6">
+          <div className="relative -mt-14 shrink-0">
+            {/* sleepy z's: drift away the moment the person starts typing */}
+            <div
+              aria-hidden
+              className={`pa-text pointer-events-none absolute -top-9 left-12 font-display font-bold transition-opacity duration-200 ${
+                !sleepy || typing || !ready ? "opacity-0" : "opacity-100"
+              }`}
+            >
+              <span className="pin-zzz absolute left-0 top-3 text-base" style={{ animationDelay: "0s" }}>z</span>
+              <span className="pin-zzz absolute left-4 top-0 text-xl" style={{ animationDelay: "0.9s" }}>z</span>
+              <span className="pin-zzz absolute left-9 -top-3 text-2xl" style={{ animationDelay: "1.8s" }}>Z</span>
+            </div>
+
+            <div className="pin-open-avatar relative h-[104px] w-[104px]">
+              {/* progress ring */}
+              <svg
+                aria-hidden
+                viewBox="0 0 118 118"
+                className="pointer-events-none absolute -inset-[7px] h-[118px] w-[118px] -rotate-90"
+              >
+                <circle cx="59" cy="59" r={RING_R} fill="none" stroke="rgba(148,163,184,0.22)" strokeWidth="3" />
+                <circle
+                  cx="59"
+                  cy="59"
+                  r={RING_R}
+                  fill="none"
+                  stroke={ringColor}
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  strokeDasharray={RING_C}
+                  strokeDashoffset={RING_C * (1 - ringFraction)}
+                  style={{ transition: "stroke-dashoffset 0.25s ease-out, stroke 0.2s" }}
+                />
+              </svg>
+
+              <div
+                className="pin-blob flex h-[104px] w-[104px] items-center justify-center bg-white shadow-[0_18px_40px_-14px_rgba(8,14,32,0.45)]"
+                style={{ borderRadius: "58% 42% 54% 46% / 50% 56% 44% 50%" }}
+              >
+                <div
+                  className={`pa-soft flex items-center justify-center overflow-hidden ${
+                    showPhoto ? "h-[92px] w-[92px]" : "h-[84px] w-[84px]"
+                  }`}
+                  style={{ borderRadius: "46% 54% 50% 50% / 54% 46% 54% 46%" }}
+                >
+                  {showPhoto ? (
+                    <img
+                      src={avatarUrl}
+                      alt={displayName ? `${displayName}'s photo` : "Profile photo"}
+                      className="h-full w-full object-cover"
+                      onError={() => setAvatarFailed(true)}
+                    />
+                  ) : initial ? (
+                    <span className="pa-text font-display text-4xl font-bold">{initial}</span>
+                  ) : (
+                    <BrandLogo className="h-9 w-auto object-contain" />
+                  )}
+                </div>
+              </div>
+
+              {ringStatus === "success" && (
+                <span className="pin-pop absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-white shadow-md ring-2 ring-white">
+                  <Check className="h-4 w-4" strokeWidth={3} />
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="pin-open-rise min-w-0 flex-1 pt-5" style={{ animationDelay: "0.42s" }}>
+            <h1 className="font-display text-[26px] font-bold leading-[1.1] tracking-tight text-slate-900 [overflow-wrap:anywhere]">
+              {title}
+            </h1>
+            <p className="mt-2 text-sm leading-snug text-slate-500">{subtitle}</p>
+            {ready && mode === "enter" && lastUnlock > 0 && (
+              <p className="mt-1.5 text-xs text-slate-400">Last unlock here: {formatLast(lastUnlock)}</p>
+            )}
+          </div>
+        </div>
+
+        {/* PIN boxes */}
+        <div className="pin-open-rise mt-7 px-6" style={{ animationDelay: "0.5s" }}>
+          {mode === "create" && (
+            <div className="mb-4 flex justify-center gap-1.5" aria-label={`Step ${confirming ? 2 : 1} of 2`}>
+              <span className="pa-bg h-1 w-8 rounded-full" />
+              <span
+                className={`h-1 w-8 rounded-full transition-colors duration-200 ${
+                  confirming ? "pa-bg" : "bg-slate-200"
+                }`}
+              />
+            </div>
+          )}
+          <div key={confirming ? "confirm" : "pin"} className={mode === "create" ? "pin-step" : ""}>
+            <PinBoxes value={boxValue} label={boxLabel} status={boxStatus} active={ready && !locked} />
+          </div>
+          <div className="min-h-[20px]">
+            <InlineError msg={boxError} />
+          </div>
+        </div>
+
+        {/* Keypad */}
+        <div className="mt-6 min-h-[292px]">
+          {ready && (
+            <NumericKeypad
+              onDigit={onDigit}
+              onBackspace={onBackspace}
+              onClear={onClear}
+              onSubmit={() => handleSubmit()}
+              onBio={() => void onBio()}
+              bioReady={bioReady}
+              canSubmit={canSubmit}
+              busy={busy && !buttonDone}
+              done={buttonDone}
+              mode={mode === "create" ? "create" : "enter"}
+              disabled={locked}
+            />
+          )}
+        </div>
+
+        {/* Same 3 columns as the keypad: Log out under the 0, Forgot PIN under the delete key */}
+        <div
+          className="pin-open-fade mt-3 grid grid-cols-3 items-end px-6 text-sm text-slate-500"
+          style={{ animationDelay: "1.05s" }}
+        >
+          <p className="col-start-2 min-w-0 text-center leading-snug [overflow-wrap:anywhere]">
+            <span className="block">{displayName ? `Not ${displayName}?` : "Not you?"}</span>
+            <button
+              type="button"
+              onClick={() => void handleCancel()}
+              className="pa-text font-semibold underline-offset-4 hover:underline focus-visible:underline"
+            >
+              Log out
+            </button>
+          </p>
+          {mode === "enter" && (
+            <button
+              type="button"
+              onClick={() => void openForgot()}
+              className="pa-text col-start-3 justify-self-center whitespace-nowrap font-semibold underline-offset-4 hover:underline focus-visible:underline"
+            >
+              Forgot PIN?
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ── Offer biometric unlock after a successful PIN ───────────────────── */}
+      {offer && (
+        <BottomSheet onClose={skipBio}>
+          <div className="pa-soft pa-text mb-4 flex h-14 w-14 items-center justify-center rounded-2xl">
+            <Fingerprint className="h-8 w-8" strokeWidth={1.5} />
+          </div>
+          <h2 className="font-display text-xl font-bold text-slate-900">Unlock faster</h2>
+          <p className="mt-1.5 text-sm text-slate-500">
+            Use Face ID or your fingerprint instead of typing your PIN. Your PIN still works any time.
+          </p>
+          <div className="mt-5 space-y-2">
+            <button
+              type="button"
+              disabled={offerBusy}
+              onClick={() => void enableBio()}
+              className="pa-bg flex h-12 w-full items-center justify-center gap-2 rounded-2xl font-semibold text-white transition active:brightness-90 disabled:opacity-70"
+            >
+              {offerBusy && <Loader2 className="h-4 w-4 animate-spin" />} Turn on
+            </button>
+            <button
+              type="button"
+              disabled={offerBusy}
+              onClick={skipBio}
+              className="h-12 w-full rounded-2xl bg-transparent font-semibold text-slate-500 transition active:bg-slate-100"
+            >
+              Not now
+            </button>
+          </div>
+        </BottomSheet>
+      )}
+
+      {/* ── Forgot PIN: shared popup (code goes to the account email) ───────── */}
+      {user && forgot && (
+        <ForgotPinModal
+          open
+          kind="login"
+          onClose={() => setForgot(null)}
+          userId={user.id}
+          email={forgot.email}
+          firstName={forgot.name}
+          onDone={() => void onForgotDone()}
+        />
+      )}
     </div>
   );
 };
 
-export default Login;
+export default Pin;
