@@ -4,8 +4,15 @@ const w = window as any;
 const BASE = import.meta.env.VITE_CHATWOOT_BASE_URL as string | undefined;
 const TOKEN = import.meta.env.VITE_CHATWOOT_WEBSITE_TOKEN as string | undefined;
 
-// The dashboard hides the widget with html.chat-hidden. Remove it so the chat can show.
-const reveal = () => document.documentElement.classList.remove("chat-hidden");
+const root = () => document.documentElement;
+
+// html.chat-hidden hides the bubble AND the window.
+// html.chat-no-bubble hides only the bubble (see index.html), so the window can
+// open from the page's own chat icon without the bubble ever being drawn.
+const reveal = () => {
+  root().classList.add("chat-no-bubble");
+  root().classList.remove("chat-hidden");
+};
 
 // Hides the bubble (and the window, unless closeWindow is false)
 export const hideLiveChat = (closeWindow = true) => {
@@ -16,7 +23,8 @@ export const hideLiveChat = (closeWindow = true) => {
   } catch {
     /* SDK not ready */
   }
-  document.documentElement.classList.add("chat-hidden");
+  root().classList.add("chat-hidden");
+  root().classList.remove("chat-no-bubble");
 };
 
 // Keeps the Chatwoot bubble hidden on a page. The chat only appears when the
@@ -34,7 +42,8 @@ export const useHiddenLiveChat = () => {
   }, []);
 };
 
-// After the visitor closes the chat window, put the bubble away again
+// After the visitor closes the chat window, hide everything again. The bubble
+// is already CSS-hidden (chat-no-bubble), so the poll delay can't show a flicker.
 const hideWhenClosed = (cw: any) => {
   let wasOpen = false;
   const id = window.setInterval(() => {
@@ -46,7 +55,7 @@ const hideWhenClosed = (cw: any) => {
       window.clearInterval(id);
       hideLiveChat(false);
     }
-  }, 400);
+  }, 150);
   window.setTimeout(() => window.clearInterval(id), 30 * 60 * 1000);
 };
 
@@ -79,7 +88,7 @@ const waitForChatwoot = (ms: number) =>
 // Opens the Chatwoot window. Resolves false if it can't be reached.
 export const openLiveChat = async (): Promise<boolean> => {
   try {
-    reveal();
+    // Nothing is revealed until the widget is ready to open
     if (!w.$chatwoot) loadSdk();
     const cw = await waitForChatwoot(6000);
     if (!cw) return false;
@@ -99,8 +108,9 @@ export const openLiveChat = async (): Promise<boolean> => {
       });
     }
 
+    // Show the window only. Never call toggleBubbleVisibility("show") here:
+    // that is what made the bubble flash before the window opened.
     reveal();
-    cw.toggleBubbleVisibility?.("show");
     cw.toggle?.("open");
     hideWhenClosed(cw);
     return true;
