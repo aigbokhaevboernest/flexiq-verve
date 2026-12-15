@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, ArrowLeft, ArrowLeftRight, ArrowUpRight, Plus, Send } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
 import { useAuth } from "@/hooks/useAuth";
 import { useAccount } from "@/hooks/useAccount";
 import { Button } from "@/components/ui/button";
@@ -258,7 +259,7 @@ const CurrencyWalletDetail = () => {
   };
 
   // Form -> transaction PIN -> CodeGate. Nothing is written until the code is verified.
-  const onWithdrawFormSubmit = (e: React.FormEvent) => {
+  const onWithdrawFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next: Record<string, string> = {};
     const amt = Number(amount);
@@ -278,6 +279,16 @@ const CurrencyWalletDetail = () => {
     setErrors(next);
     setFormError("");
     if (Object.keys(next).length) return;
+
+    // Daily sending limit (admin-set per tier): tell the customer now, before PIN / code
+    const dailyLim = await fetchDailyLimit(amt, currency);
+    if (dailyLim && !dailyLim.ok) {
+      // Show it inside the withdraw form too, since the form stays open
+      const t = dailyLimitToast(dailyLim);
+      setFormError(t.description);
+      toast.error(t.title, { description: t.description });
+      return;
+    }
 
     // Details for the PIN label: "You're sending {amount} to {recipient}."
     const clean = Object.fromEntries(
