@@ -12,6 +12,7 @@ import { formatMoney, currencySymbol } from "@/hooks/useAccount";
 import { useTotalBalance, planDeduction } from "@/hooks/useTotalBalance";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
 import { useQueryClient } from "@tanstack/react-query";
 import { CodeGate } from "@/components/CodeGate";
 import { TransactionPinDialog } from "@/components/TransactionPinDialog";
@@ -194,6 +195,10 @@ const LocalTransfer = () => {
     // Single shared frozen toast (fires once, Snowflake icon)
     if (account?.frozen) return showFrozenToast();
     if (amt > availableBalance) return toast({ title: "Insufficient funds", variant: "destructive" });
+
+    // Daily sending limit (admin-set per tier): tell the customer now, before PIN / code
+    const dailyLim = await fetchDailyLimit(amt, currency);
+    if (dailyLim && !dailyLim.ok) return toast(dailyLimitToast(dailyLim));
 
     setSubmitting(true);
 
