@@ -64,6 +64,13 @@ const CurrencyWalletDetail = () => {
 
   // Withdraw (non-primary only): form dialog -> transaction PIN -> CodeGate
   const [withdrawOpen, setWithdrawOpen] = useState(false); // form dialog
+  // Daily sending limit left, shown in this wallet's currency (it is set in the account currency)
+  const { data: walletLimit } = useQuery({
+    queryKey: ["daily-limit-wallet", user?.id, currency],
+    enabled: withdrawOpen && !!user && !!currency,
+    staleTime: 15_000,
+    queryFn: () => fetchDailyLimit(0, currency),
+  });
   const [pinOpen, setPinOpen] = useState(false); // transaction PIN step
   const [pinInfo, setPinInfo] = useState({ amount: "", recipient: "" });
   const [gateOpen, setGateOpen] = useState(false);
@@ -912,6 +919,11 @@ Flexiq Verve Support Team`,
                     className={`h-12 w-full min-w-0 rounded-xl px-4 text-base ${errors.amount ? "border-red-500" : ""}`}
                   />
                   {errors.amount && <p role="alert" className="text-xs text-red-500">{errors.amount}</p>}
+                  {walletLimit && walletLimit.rate_known !== false && (
+                    <p className="text-xs text-muted-foreground">
+                      Daily limit left today: {formatMoney(walletLimit.remaining_in_requested ?? walletLimit.remaining, currency)}
+                    </p>
+                  )}
                 </div>
 
                 {/* Fields swap with a short fade/slide: old panel exits, then new one enters */}
