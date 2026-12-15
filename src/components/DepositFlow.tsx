@@ -42,6 +42,39 @@ type Props = {
   onSubmit: (data: DepositSubmit) => Promise<string | null>;
 };
 
+// Chatwoot helpers (dashboard pages normally hide the widget via html.chat-hidden)
+const showLiveChatBubble = () => {
+  document.documentElement.classList.remove("chat-hidden");
+  try {
+    const cw = (window as any).$chatwoot;
+    cw?.toggleBubbleVisibility?.("show");
+  } catch {
+    /* SDK not ready */
+  }
+};
+
+const hideLiveChatBubble = () => {
+  try {
+    const cw = (window as any).$chatwoot;
+    cw?.toggle?.("close");
+    cw?.toggleBubbleVisibility?.("hide");
+  } catch {
+    /* SDK not ready */
+  }
+  document.documentElement.classList.add("chat-hidden");
+};
+
+const openLiveChat = () => {
+  showLiveChatBubble();
+  try {
+    const cw = (window as any).$chatwoot;
+    // open the conversation window (not only the bubble)
+    cw?.toggle?.("open");
+  } catch {
+    /* SDK not ready */
+  }
+};
+
 // Ethereum diamond logo (inline SVG, no network request)
 const EthLogo = ({ className = "h-6 w-6" }: { className?: string }) => (
   <svg viewBox="0 0 256 417" className={className} aria-hidden="true">
@@ -125,6 +158,18 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
       active = false;
     };
   }, [user]);
+
+  // Show Live Chat bubble while on the crypto "Choose payment method" step; hide when leaving.
+  useEffect(() => {
+    if (step === "crypto_method") {
+      showLiveChatBubble();
+      return () => hideLiveChatBubble();
+    }
+    return;
+  }, [step]);
+
+  // Always hide chat when this flow unmounts
+  useEffect(() => () => hideLiveChatBubble(), []);
 
   if (isLoading)
     return (
@@ -311,13 +356,13 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
         </div>
       )}
 
-      {/* ---------- STEP 2: crypto payment method ---------- */}
+      {/* ---------- STEP 2: crypto payment method (Live Chat visible on this step) ---------- */}
       {step === "crypto_method" && (
         <div key="crypto_method" className="w-full min-w-0 animate-in fade-in slide-in-from-bottom-2 space-y-4 duration-300">
           <div>
             <p className="font-semibold">Choose payment method</p>
             <p className="text-sm text-muted-foreground">
-              Paying {amount}
+              Paying {amount} {currency}
             </p>
           </div>
           {ASSET_ORDER.map(assetCard)}
@@ -355,7 +400,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-xs text-muted-foreground">Amount</p>
-                <p className="font-semibold">{amount}</p>
+                <p className="font-semibold">{amount} {currency}</p>
               </div>
             </div>
 
@@ -402,13 +447,14 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
         </Card>
       )}
 
-      {/* ---------- Bank transfer modal: notice on top, then receipt + confirm ---------- */}
+      {/* ---------- Bank transfer: details unavailable — contact support / open Live Chat ---------- */}
       <Dialog
         open={step === "bank"}
         onOpenChange={(open) => {
           if (!open && !submitting) {
             setFile(null);
             setStep("choose");
+            hideLiveChatBubble();
           }
         }}
       >
@@ -419,24 +465,32 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
             </span>
             <DialogTitle className="mt-2">Pay by bank transfer</DialogTitle>
             <DialogDescription className="text-center">
-              Fund your {fundTarget} with {amount}. After sending, upload your receipt.
+              Account deposit details are currently unavailable. Please use the Live Chat on your dashboard or contact{" "}
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="font-medium text-foreground underline underline-offset-2">
+                {SUPPORT_EMAIL}
+              </a>{" "}
+              for assistance.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 text-center">
+            <button
+              type="button"
+              onClick={() => openLiveChat()}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium transition hover:bg-muted"
+            >
+              <MessageCircle className="h-4 w-4" /> Use the Live Chat on your dashboard
+            </button>
+            <p className="text-xs text-muted-foreground">or</p>
             <a
               href={`mailto:${SUPPORT_EMAIL}`}
               className="flex items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium hover:bg-muted"
             >
               <Mail className="h-4 w-4" /> {SUPPORT_EMAIL}
             </a>
-            <p className="text-xs text-muted-foreground">or</p>
-            <div className="flex items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium">
-              <MessageCircle className="h-4 w-4" /> Use the Live Chat on your dashboard
-            </div>
           </div>
 
-          {receiptPicker("Upload bank receipt")}
+          {receiptPicker("Upload bank receipt (if you already transferred)")}
 
           <Button
             type="button"
