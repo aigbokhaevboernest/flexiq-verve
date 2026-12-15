@@ -6,11 +6,12 @@ import { Link, useNavigate } from "react-router-dom";
 import { countries } from "@/lib/countries";
 import { currencies } from "@/lib/currencies";
 import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, MessageCircleMore } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { BrandLogo } from "@/components/BrandLogo";
 import { sendEmail } from "@/lib/sendEmail";
+import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
 
 // Public site key (safe in the browser). Set VITE_RECAPTCHA_SITE_KEY in .env / Vercel.
 const RECAPTCHA_SITE_KEY = (import.meta.env.VITE_RECAPTCHA_SITE_KEY as string | undefined) ?? "";
@@ -89,6 +90,7 @@ const formatDob = (value: string) => {
 };
 
 const Signup = () => {
+  useHiddenLiveChat();
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
   const [agreed, setAgreed] = useState(false);
@@ -164,6 +166,15 @@ const Signup = () => {
   const resetCaptcha = () => {
     if (widgetIdRef.current !== null) window.grecaptcha?.reset(widgetIdRef.current);
     setRecaptchaToken(null);
+  };
+
+  // Chat bubble: opens the Chatwoot live chat (same as the Support page)
+  const handleChat = async () => {
+    if (await openLiveChat()) return;
+    toast({
+      title: "Live chat isn't available right now",
+      description: "Please try again in a moment, or email support@flexiqverve.com.",
+    });
   };
 
   // Returns an error message for one field, or "" if it's fine.
@@ -425,6 +436,16 @@ Flexiq Verve Support Team`,
         className="fixed inset-0"
         style={{ background: "linear-gradient(180deg, rgba(8,14,32,0.72) 0%, rgba(8,14,32,0.62) 50%, rgba(8,14,32,0.82) 100%)" }}
       />
+
+      {/* Live chat bubble */}
+      <button
+        type="button"
+        onClick={() => void handleChat()}
+        aria-label="Open live chat"
+        className="fixed right-4 top-[max(1rem,env(safe-area-inset-top))] z-20 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition active:scale-95"
+      >
+        <MessageCircleMore className="h-5 w-5" />
+      </button>
 
       <div className="relative z-10 mx-auto w-full max-w-2xl animate-fade-in">
         <Link to="/" className="mb-6 flex items-center justify-center">
