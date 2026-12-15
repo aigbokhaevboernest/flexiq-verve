@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useProfile } from "@/hooks/useAccount";
+import { useProfile, useVerification } from "@/hooks/useAccount";
+import { useTier } from "@/hooks/useTier";
 import { useQueryClient } from "@tanstack/react-query";
 import { countries } from "@/lib/countries";
 import { currencies } from "@/lib/currencies";
@@ -27,9 +28,10 @@ import {
 } from "./settingsHelpers";
 import { ChangePinModal, ForgotPinModal, Modal } from "@/components/PinModals";
 import {
-  ProfileHeader, SecurityGauge, TextSizeSlider, TierPanel, TIERS, computeTier, type GaugeItem,
+  ProfileHeader, SecurityGauge, TextSizeSlider, TierPanel, TIERS, type GaugeItem,
 } from "@/components/SettingsWidgets";
 import { readLoginActivity, recordLoginActivity } from "@/lib/loginActivity";
+import { TierRequestCard } from "@/components/TierRequestCard";
 
 type SView = View | "tier";
 const sb = supabase as any;
@@ -94,6 +96,8 @@ const Settings = () => {
   const { user } = useAuth();
   const { data: profile } = useProfile();
   const qc = useQueryClient();
+  const { data: verification } = useVerification();
+  const { data: tierData } = useTier();
   const p = profile as any;
 
   const [view, setViewState] = useState<SView>("home");
@@ -155,7 +159,16 @@ const Settings = () => {
   const accountCurrency = String(p?.currency || "NGN").toUpperCase();
   const [lang, setLang] = usePref("lang", "en");
   const [currency, setCurrency] = usePref("currency", accountCurrency);
-  useEffect(() => { try { if (localStorage.getItem("pref:currency") === null && accountCurrency) setCurrency(accountCurrency); } catch { /* ignore */ } }, [accountCurrency]);
+  useEffect(() => { try { if (localStorage.getItem("pref:currency") === null && accountCurrency) setCurrency(p?.display_currency || accountCurrency); } catch { /* ignore */ } }, [accountCurrency, p?.display_currency]);
+  // Language copied from the profile onto a new device (local choice wins if one exists)
+  const hydrated = useRef(false);
+  useEffect(() => {
+    if (!p || hydrated.current) return;
+    hydrated.current = true;
+    try {
+      if (p.language && localStorage.getItem("pref:lang") === null) { setLang(p.language); applyLanguage(p.language); }
+    } catch { /* ignore */ }
+  }, [p]);
 
   // ── derived ──
   const userEmail = p?.email || user?.email || "";
@@ -163,7 +176,8 @@ const Settings = () => {
   const fullName = `${form.first_name} ${form.last_name}`.trim() || "Your account";
   const avatarUrl = p?.avatar_url || null;
   const initials = useMemo(() => ((form.first_name[0] || "") + (form.last_name[0] || "") || (userEmail[0] || "U")).toUpperCase(), [form, userEmail]);
-  const approved = String(p?.application_status || "").trim().toLowerCase() === "approved";
+  // Badge only when ID.me / KYC verification is approved
+  const approved = String((verification as any)?.status || "").trim().toLowerCase() === "approved";
   const emailVerified = !!((user as any)?.email_confirmed_at || (user as any)?.confirmed_at);
   const langLabel = LANGS.find((l) => l.code === lang)?.label || lang;
   const modeLabel = theme.mode === "system" ? "System" : theme.mode === "dark" ? "Dark" : "Light";
@@ -174,7 +188,7 @@ const Settings = () => {
     setHasPin(!!data?.pin);
   }, [user]);
   useEffect(() => { void refreshPin(); }, [refreshPin]);
-  useEffect(() => { if (user) recordLoginActivity(user.id); }, [user]);
+  useEffect(() => { if (user) recordLoginActivity(user.id, user.email || ""); }, [user]);
 
   const flags = {
     infoOk: !!(form.first_name && form.last_name && form.phone && form.country),
@@ -182,7 +196,7 @@ const Settings = () => {
     kycInfoOk: !!(extra.dob && extra.address),
     approved,
   };
-  const tierLevel = computeTier(flags);
+  const tierLevel = Math.min(3, Math.max(1, Number(tierData ?? p?.tier) || 1)); // set by an admin in the database
   const tierName = TIERS[tierLevel - 1].name;
 
   const gaugeItems: GaugeItem[] = [
@@ -280,6 +294,7 @@ const Settings = () => {
       <Group title="PIN">
         <Row icon={Smartphone} title="Change PIN" hint="Enter your current PIN, then a new one" onClick={() => setPinModal("change")} />
         <Row icon={KeyRound} title="Forgot PIN" hint="Get a 6-digit code by email" onClick={() => setPinModal("forgot")} />
+        <Row icon={Lock} title="Transaction PIN" hint="Asked before you send money, take loans or withdraw" right={<Toggle checked label="Transaction PIN" locked />} />
       </Group>
       <Group title="Password">
         <Row icon={Lock} title="Change password" onClick={() => go("password")} />
@@ -296,16 +311,17 @@ const Settings = () => {
 
   const renderTier = () => (
     <>
-      <SubHeader title="Account tier" subtitle="Complete steps to unlock higher limits." onBack={() => back()} />
-      <TierPanel flags={flags} currency={accountCurrency} />
+      <SubHeader title="Account tier" subtitle="Your tier is set by our team." onBack={() => back()} />
+      <TierPanel level={tierLevel} flags={flags} currency={accountCurrency} />
+      {user && <TierRequestCard userId={user.id} tier={tierLevel} email={userEmail} name={fullName} adminEmail={ADMIN_EMAIL} />}
     </>
   );
 
   const renderProfile = () => (
     <>
       <SubHeader title="Personal info" onBack={() => back()} />
-      <ProfileHeader name={fullName} email={userEmail} avatarUrl={avatarUrl} initials={initials} verified={approved} tierLabel={`Tier ${tierLevel} · ${tierName}`} />
-      <form onSubmit={saveProfile} className="space-y-4 rounded-3xl border border-border/60 bg-card p-5 shadow-card">
+      <ProfileHeader name={fullName} handle={p?.username ? `@${p.username}` : userEmail} avatarUrl={avatarUrl} initials={initials} verified={approved} tier={tierLevel} />
+      <form onSubmit={saveProfile} className="space-y-4 overflow-hidden rounded-3xl border border-border/60 bg-card p-5 shadow-card">
         <div className="space-y-2"><Label>Email</Label><Input value={userEmail} disabled readOnly /></div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2"><Label>First name</Label><Input value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} /></div>
@@ -323,7 +339,7 @@ const Settings = () => {
           </div>
         )}
         {colOf.dob && (
-          <div className="space-y-2"><Label>Date of birth</Label><Input type="date" value={extra.dob || ""} onChange={(e) => setExtra({ ...extra, dob: e.target.value })} className="[color-scheme:light] dark:[color-scheme:dark]" /></div>
+          <div className="space-y-2"><Label>Date of birth</Label><Input type="date" value={extra.dob || ""} onChange={(e) => setExtra({ ...extra, dob: e.target.value })} style={{ WebkitAppearance: "none", appearance: "none", minWidth: 0, maxWidth: "100%" }} className="block w-full min-w-0 max-w-full text-left [color-scheme:light] dark:[color-scheme:dark] [&::-webkit-date-and-time-value]:text-left [&::-webkit-datetime-edit]:p-0 [&::-webkit-date-and-time-value]:min-h-[1.5em]" /></div>
         )}
         {colOf.address && (
           <div className="space-y-2"><Label>Address</Label><Input value={extra.address || ""} onChange={(e) => setExtra({ ...extra, address: e.target.value })} /></div>
@@ -472,6 +488,7 @@ const Settings = () => {
           <select className={SELECT_CLS} value={lang} onChange={(e) => {
             const code = e.target.value;
             setLang(code);
+            if (user) void sb.from("profiles").update({ language: code }).eq("id", user.id);
             const applied = applyLanguage(code);
             toast({ title: "Language updated", description: LANGS.find((l) => l.code === code)?.label });
             if (!applied) window.setTimeout(() => window.location.reload(), 350); // translate widget not on this page
@@ -488,7 +505,7 @@ const Settings = () => {
           <select className={SELECT_CLS} value={currency} onChange={async (e) => {
             const code = e.target.value;
             setCurrency(code);
-            if (user) { try { await sb.from("profiles").update({ currency: code }).eq("id", user.id); qc.invalidateQueries({ queryKey: ["profile"] }); } catch { /* ignore */ } }
+            if (user) { try { await sb.from("profiles").update({ display_currency: code }).eq("id", user.id); qc.invalidateQueries({ queryKey: ["profile"] }); } catch { /* ignore */ } }
             toast({ title: "Currency updated", description: code });
           }}>
             <optgroup label="Popular">{allCurrencies.top.map((c: any) => <option className={OPT} key={c.code} value={c.code}>{c.code} — {c.name} ({c.symbol})</option>)}</optgroup>
