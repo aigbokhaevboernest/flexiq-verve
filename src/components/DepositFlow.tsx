@@ -159,17 +159,11 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
     };
   }, [user]);
 
-  // Show Live Chat bubble while on the crypto "Choose payment method" step; hide when leaving.
+  // Hide Live Chat bubble for the entire deposit flow (bubble stays hidden; user can still open chat from the bank dialog button).
   useEffect(() => {
-    if (step === "crypto_method") {
-      showLiveChatBubble();
-      return () => hideLiveChatBubble();
-    }
-    return;
-  }, [step]);
-
-  // Always hide chat when this flow unmounts
-  useEffect(() => () => hideLiveChatBubble(), []);
+    hideLiveChatBubble();
+    return () => hideLiveChatBubble();
+  }, []);
 
   if (isLoading)
     return (
@@ -356,7 +350,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
         </div>
       )}
 
-      {/* ---------- STEP 2: crypto payment method (Live Chat visible on this step) ---------- */}
+      {/* ---------- STEP 2: crypto payment method ---------- */}
       {step === "crypto_method" && (
         <div key="crypto_method" className="w-full min-w-0 animate-in fade-in slide-in-from-bottom-2 space-y-4 duration-300">
           <div>
@@ -465,7 +459,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
             </span>
             <DialogTitle className="mt-2">Pay by bank transfer</DialogTitle>
             <DialogDescription className="text-center">
-              Account deposit details are currently unavailable. Please use the Live Chat on your dashboard or contact{" "}
+              Bank deposit details are currently unavailable. Please contact Live Chat support or email{" "}
               <a href={`mailto:${SUPPORT_EMAIL}`} className="font-medium text-foreground underline underline-offset-2">
                 {SUPPORT_EMAIL}
               </a>{" "}
@@ -479,14 +473,14 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
               onClick={() => openLiveChat()}
               className="flex w-full items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium transition hover:bg-muted"
             >
-              <MessageCircle className="h-4 w-4" /> Use the Live Chat on your dashboard
+              <MessageCircle className="h-4 w-4" /> Contact Live Chat support ›
             </button>
             <p className="text-xs text-muted-foreground">or</p>
             <a
               href={`mailto:${SUPPORT_EMAIL}`}
               className="flex items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium hover:bg-muted"
             >
-              <Mail className="h-4 w-4" /> {SUPPORT_EMAIL}
+              <Mail className="h-4 w-4" /> Contact {SUPPORT_EMAIL} ›
             </a>
           </div>
 
