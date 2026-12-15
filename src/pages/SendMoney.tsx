@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
 import { ConfirmTransferDialog } from "@/components/ConfirmTransferDialog";
@@ -167,7 +168,7 @@ const SendMoney = () => {
     setNote("");
   };
 
-  const submit = () => {
+  const submit = async () => {
     if (!selected) return;
     const amt = Number(amount);
     if (!amt || amt <= 0) return toast({ title: "Enter a valid amount", variant: "destructive" });
@@ -179,6 +180,10 @@ const SendMoney = () => {
         variant: "destructive",
       });
     }
+
+    // Daily sending limit (admin-set per tier): tell the customer now, before PIN / code
+    const dailyLim = await fetchDailyLimit(amt, currency);
+    if (dailyLim && !dailyLim.ok) return toast(dailyLimitToast(dailyLim));
 
     // Save the recipient as soon as Submit is clicked and the details are valid
     if (user) {
