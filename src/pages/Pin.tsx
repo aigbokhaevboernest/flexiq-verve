@@ -8,7 +8,7 @@ import { sendEmail } from "@/lib/sendEmail";
 import { ForgotPinModal } from "@/components/PinModals";
 import { loadTheme, isValidHex } from "@/lib/theme";
 import { recordLoginActivity } from "@/lib/loginActivity";
-import { openLiveChat } from "@/lib/liveChat";
+import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
 import {
   Loader2,
   CheckCircle2,
@@ -28,6 +28,8 @@ const SUPPORT_EMAIL = "support@flexiqverve.com";
 const ORDERED = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 // Size of the white sheet (0.85 = the compact look)
 const SHEET_ZOOM = 0.85;
+// This page always uses the brand blue (same as login/signup), never the dashboard theme colour
+const BRAND_ACCENT = { hex: "rgb(36, 121, 219)", rgb: "36, 121, 219" };
 
 type BoxStatus = "idle" | "error" | "success";
 
@@ -488,6 +490,7 @@ const RING_R = 56;
 const RING_C = 2 * Math.PI * RING_R;
 
 const Pin = () => {
+  useHiddenLiveChat();
   const navigate = useNavigate();
   const { user, loading } = useAuth();
   // Start from the cached answer when we already know the user, so the right form paints on the first frame
@@ -537,8 +540,9 @@ const Pin = () => {
   // Forgot PIN uses the shared popup (email code → new PIN → confirm)
   const [forgot, setForgot] = useState<{ email: string; name: string } | null>(null);
 
-  // Colours follow the app theme live (no refresh needed when the theme or the device mode changes)
-  const { accent, dark } = useLiveTheme();
+  // Light/dark follows the app theme live; the accent colour is fixed to the brand blue
+  const { dark } = useLiveTheme();
+  const accent = BRAND_ACCENT;
   const submittingRef = useRef(false);
   const greeting = useMemo(greetingForNow, []);
   const mood = useMemo(moodForNow, []);
