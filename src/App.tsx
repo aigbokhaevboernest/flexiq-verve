@@ -58,6 +58,7 @@ import LiveChat from "@/components/LiveChat";
 import InstallPrompt from "@/components/InstallPrompt";
 import GuestOnly from "@/components/GuestOnly";
 import ScrollToTop from "@/components/ScrollToTop";
+import { PublicBrandTheme } from "@/components/PublicBrandTheme";
 
 const queryClient = new QueryClient();
 
@@ -120,6 +121,7 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <ScrollToTop />
+        <PublicBrandTheme />
         <AuthProvider>
           <AppSplash />
           <AuthEntrySplash />
