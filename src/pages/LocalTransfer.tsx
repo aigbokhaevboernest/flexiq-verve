@@ -1,5 +1,6 @@
 import { useFrozenGuard } from "@/hooks/useFrozenGuard";
 import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,7 @@ import { SavedBeneficiaries } from "@/components/SavedBeneficiaries";
 import { saveBeneficiary } from "@/lib/beneficiaries";
 import { useNavigate } from "react-router-dom";
 import { sendEmail } from "@/lib/sendEmail";
+import { showFrozenToast } from "@/lib/frozenToast";
 
 type Dest = "internal" | "external";
 type LookupState = "idle" | "loading" | "found" | "none";
@@ -83,7 +85,7 @@ const LocalTransfer = () => {
   const [pendingTxId, setPendingTxId] = useState<string | null>(null);
   // Refs mirror the gate state so the verify / close callbacks never read a stale value
   const pendingTxRef = useRef<string | null>(null);
-  const gateSucceeded = useRef(false);
+  const verifiedRef = useRef(false);
   // Everything worked out at submit time (receiver, rate, name), used once the PIN is verified
   const prepRef = useRef<{ found: any; fx: FxQuote | null; receiverName: string; amt: number } | null>(null);
   // Confirmed Flexiq Verve receiver (null = manual entry / not found)
@@ -189,7 +191,8 @@ const LocalTransfer = () => {
     if (!user || !account) return;
     const amt = Number(amount);
     if (!amt || amt <= 0) return toast({ title: "Enter amount", variant: "destructive" });
-    if (account?.frozen) return toast({ title: "Account frozen", variant: "destructive" });
+    // Single shared frozen toast (fires once, Snowflake icon)
+    if (account?.frozen) return showFrozenToast();
     if (amt > availableBalance) return toast({ title: "Insufficient funds", variant: "destructive" });
 
     setSubmitting(true);
@@ -303,7 +306,7 @@ const LocalTransfer = () => {
     setSubmitting(false);
 
     if (error || !tx) return toast({ title: "Failed", description: error?.message, variant: "destructive" });
-    gateSucceeded.current = false;
+    verifiedRef.current = false;
     pendingTxRef.current = tx.id;
     setPendingTxId(tx.id);
     setGateOpen(true);
@@ -319,24 +322,23 @@ const LocalTransfer = () => {
     qc.invalidateQueries({ queryKey: ["notifications"] });
   };
 
-  const clearPending = () => {
-    pendingTxRef.current = null;
-    setPendingTxId(null);
-  };
-
   const onVerified = async () => {
     const txId = pendingTxRef.current ?? pendingTxId;
     if (!user || !account || !txId) return;
     // Mark verified FIRST so closing the gate can never cancel a successful verify
-    gateSucceeded.current = true;
+    verifiedRef.current = true;
+    pendingTxRef.current = null;
+    setPendingTxId(null);
     const amt = Number(amount);
     const fx = fxRef.current;
+
+    // Verified → status must be "pending" (undo any cancel that raced in as the gate closed)
+    await (supabase as any).from("transactions").update({ status: "pending" }).eq("id", txId);
 
     const plan = planDeduction(account, amt);
     if (!plan.ok) {
       await (supabase as any).from("transactions").update({ status: "failed" }).eq("id", txId);
       refreshAll();
-      clearPending();
       return toast({ title: "Insufficient funds", variant: "destructive" });
     }
 
@@ -344,7 +346,6 @@ const LocalTransfer = () => {
     if (debitErr) {
       await (supabase as any).from("transactions").update({ status: "failed" }).eq("id", txId);
       refreshAll();
-      clearPending();
       return toast({
         title: "Transfer failed",
         description: "We couldn't debit your account. Nothing was sent.",
@@ -434,7 +435,6 @@ ${footer}`,
     const summaryAccount = accNumber;
     setAmount(""); setRecipient(""); setAccNumber(""); setRouting(""); setEmail(""); setDesc("");
     resetLookup();
-    clearPending();
     fxRef.current = null;
     prepRef.current = null;
 
@@ -467,19 +467,23 @@ ${footer}`,
     });
   };
 
-  // Gate closed: cancel ONLY if a transfer is pending AND the gate did not succeed
+  // Gate closed: cancel ONLY if the user abandoned it (never after a successful verify)
   const handleGateOpenChange = (open: boolean) => {
-    if (!open && pendingTxRef.current && !gateSucceeded.current) {
+    if (!open && pendingTxRef.current && !verifiedRef.current) {
       const id = pendingTxRef.current;
       // Small delay so a successful verify (which may close the gate first) can flag itself
       setTimeout(() => {
-        if (gateSucceeded.current || pendingTxRef.current !== id) return;
+        if (verifiedRef.current || pendingTxRef.current !== id) return;
         (supabase as any)
           .from("transactions")
           .update({ status: "cancelled" })
           .eq("id", id)
-          .then(() => refreshAll());
-        clearPending();
+          .then(() => {
+            qc.invalidateQueries({ queryKey: ["transactions"] });
+            qc.invalidateQueries({ queryKey: ["recent-tx"] });
+          });
+        pendingTxRef.current = null;
+        setPendingTxId(null);
       }, 400);
     }
     setGateOpen(open);
@@ -522,10 +526,7 @@ ${footer}`,
                 style={{ transform: isInternal ? "translateX(100%)" : "translateX(0)" }}
               >
                 <span
-                  className={`absolute inset-0 bg-slate-600 transition-opacity duration-300 dark:bg-slate-500 ${isInternal ? "opacity-0" : "opacity-100"}`}
-                />
-                <span
-                  className={`absolute inset-0 bg-gradient-primary transition-opacity duration-300 ${isInternal ? "opacity-100" : "opacity-0"}`}
+                  className={`absolute inset-0 bg-slate-600 transition-opacity duration-300 dark:bg-slate-500`}
                 />
               </span>
               <button
@@ -533,151 +534,145 @@ ${footer}`,
                 role="tab"
                 aria-selected={!isInternal}
                 onClick={() => switchDest("external")}
-                className={`relative z-10 whitespace-nowrap rounded-full px-4 py-2.5 transition-colors duration-300 ${!isInternal ? "text-white" : "text-muted-foreground"}`}
+                className={`relative z-10 rounded-full py-2.5 transition-colors ${
+                  !isInternal ? "text-white" : "text-muted-foreground"
+                }`}
               >
-                External account
+                Local bank
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={isInternal}
                 onClick={() => switchDest("internal")}
-                className={`relative z-10 whitespace-nowrap rounded-full px-4 py-2.5 transition-colors duration-300 ${isInternal ? "text-primary-foreground" : "text-muted-foreground"}`}
+                className={`relative z-10 rounded-full py-2.5 transition-colors ${
+                  isInternal ? "text-white" : "text-muted-foreground"
+                }`}
               >
-                Flexiq Verve account
+                Flexiq Verve
               </button>
             </div>
 
-            {/* Amount directly under the toggle */}
             <div className="rounded-2xl border border-border bg-muted/40 p-5">
               <p className="text-xs uppercase tracking-wider text-muted-foreground">Amount</p>
               <div className="mt-2 flex items-center gap-2">
                 <span className="font-display text-2xl font-bold text-muted-foreground">{sym}</span>
                 <Input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00"
-                  className="h-14 border-0 bg-transparent p-0 font-display text-3xl font-bold shadow-none focus-visible:ring-0" required />
+                  className="h-14 border-0 bg-transparent p-0 font-display text-3xl md:text-3xl font-bold shadow-none focus-visible:ring-0 keep-font" required />
               </div>
               <p className="mt-1 text-xs text-muted-foreground">Available: {formatMoney(availableBalance, currency)}</p>
 
-              {/* Different-currency Flexiq account: show what they will receive */}
-              {isCrossCurrency && receiverCurrency && (
-                <div className="mt-3 border-t border-border/60 pt-3 text-sm">
-                  {fxState === "loading" && (
-                    <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Getting exchange rate…
-                    </p>
-                  )}
+              {isCrossCurrency && (
+                <div className="mt-3 rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-xs">
+                  {fxState === "loading" && <p className="text-muted-foreground">Getting exchange rate…</p>}
+                  {fxState === "error" && <p className="text-amber-600">Could not load rate. Try again later.</p>}
                   {fxState === "ok" && fxRate && (
-                    <>
-                      <p className="font-semibold">
-                        Recipient will receive{" "}
-                        {convertedPreview !== null
-                          ? formatMoney(convertedPreview, receiverCurrency)
-                          : `${receiverCurrency} amount`}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        1 {currency} = {fxRate.toFixed(4)} {receiverCurrency}. Their account holds {receiverCurrency}.
-                      </p>
-                    </>
-                  )}
-                  {fxState === "error" && (
-                    <p className="text-xs text-amber-600">
-                      Exchange rate unavailable right now. Please try again in a moment.
+                    <p className="text-muted-foreground">
+                      1 {currency} = {fxRate.toFixed(4)} {receiverCurrency}
+                      {convertedPreview != null && (
+                        <span className="ml-2 font-semibold text-foreground">
+                          → {formatMoney(convertedPreview, receiverCurrency!)}
+                        </span>
+                      )}
                     </p>
                   )}
                 </div>
               )}
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2 sm:col-span-2">
-                <Label>Account number / IBAN</Label>
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <Input
-                      value={accNumber}
-                      inputMode={isInternal ? "numeric" : "text"}
-                      onChange={(e) => {
-                        if (receiver) {
-                          // Number changed after confirming: clear the filled details
-                          setRecipient("");
-                          setEmail("");
-                        }
-                        setAccNumber(e.target.value);
-                      }}
-                      required
-                    />
-                    {isInternal && receiver && (
-                      <span className="absolute right-3 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-emerald-500 text-white">
-                        <Check className="h-3 w-3" strokeWidth={3} />
-                      </span>
+            {/* Smooth tab transition: panel fades/slides out, then the next one in */}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={dest}
+                className="grid gap-4 sm:grid-cols-2"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+              >
+                <div className="space-y-2 sm:col-span-2">
+                  <Label>Account number / IBAN</Label>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Input
+                        value={accNumber}
+                        onChange={(e) => setAccNumber(e.target.value)}
+                        placeholder={isInternal ? "10-digit Flexiq number" : "Account number"}
+                        required
+                      />
+                      {isInternal && receiver && (
+                        <span className="absolute right-3 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-emerald-500 text-white">
+                          <Check className="h-3 w-3" strokeWidth={3} />
+                        </span>
+                      )}
+                    </div>
+                    {isInternal && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="gap-1 rounded-xl"
+                        disabled={lookupState === "loading" || accNumber.trim().length < 4}
+                        onClick={() => lookupAccount(accNumber)}
+                      >
+                        {lookupState === "loading" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                        Find
+                      </Button>
                     )}
                   </div>
-                  {isInternal && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="gap-1 rounded-xl"
-                      disabled={lookupState === "loading" || accNumber.trim().length < 4}
-                      onClick={() => lookupAccount(accNumber)}
-                    >
-                      {lookupState === "loading" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-                      Find
-                    </Button>
+
+                  {isInternal && lookupState === "loading" && (
+                    <p className="text-xs text-muted-foreground">Looking up account…</p>
+                  )}
+
+                  {/* Confirmation before anything is auto-filled */}
+                  {isInternal && lookupState === "found" && candidate && (
+                    <div className="rounded-2xl border border-border bg-muted/40 p-4">
+                      <p className="text-xs text-muted-foreground">Account found. Is this the right person?</p>
+                      <p className="mt-1 font-semibold">
+                        {`${candidate.first_name || ""} ${candidate.last_name || ""}`.trim()}
+                      </p>
+                      <p className="text-xs text-muted-foreground">{candidate.email}</p>
+                      <div className="mt-3 flex gap-2">
+                        <Button type="button" size="sm" className="rounded-xl bg-gradient-primary" onClick={confirmCandidate}>
+                          Yes, use this account
+                        </Button>
+                        <Button type="button" size="sm" variant="ghost" className="rounded-xl" onClick={() => { setCandidate(null); setLookupState("idle"); }}>
+                          Dismiss
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {isInternal && lookupState === "none" && (
+                    <p className="text-xs text-amber-600">
+                      No Flexiq Verve account found. You can enter the details manually; it will be sent for review.
+                    </p>
+                  )}
+                  {isInternal && receiver && (
+                    <p className="text-xs font-medium text-emerald-600">
+                      Verified: {`${receiver.first_name || ""} ${receiver.last_name || ""}`.trim()}
+                    </p>
                   )}
                 </div>
 
-                {isInternal && lookupState === "loading" && (
-                  <p className="text-xs text-muted-foreground">Looking up account…</p>
-                )}
+                <div className="space-y-2 sm:col-span-2">
+                  <Label>{isInternal ? "Account name" : "Recipient name"}</Label>
+                  <Input value={recipient} onChange={(e) => setRecipient(e.target.value)} required />
+                </div>
 
-                {/* Confirmation before anything is auto-filled */}
-                {isInternal && lookupState === "found" && candidate && (
-                  <div className="rounded-2xl border border-border bg-muted/40 p-4">
-                    <p className="text-xs text-muted-foreground">Account found. Is this the right person?</p>
-                    <p className="mt-1 font-semibold">
-                      {`${candidate.first_name || ""} ${candidate.last_name || ""}`.trim()}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{candidate.email}</p>
-                    <div className="mt-3 flex gap-2">
-                      <Button type="button" size="sm" className="rounded-xl bg-gradient-primary" onClick={confirmCandidate}>
-                        Yes, use this account
-                      </Button>
-                      <Button type="button" size="sm" variant="ghost" className="rounded-xl" onClick={() => { setCandidate(null); setLookupState("idle"); }}>
-                        Dismiss
-                      </Button>
-                    </div>
+                {isInternal ? (
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label>Recipient email</Label>
+                    <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                  </div>
+                ) : (
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label>Routing number</Label>
+                    <Input value={routing} onChange={(e) => setRouting(e.target.value)} required />
                   </div>
                 )}
-
-                {isInternal && lookupState === "none" && (
-                  <p className="text-xs text-amber-600">
-                    No Flexiq Verve account found. You can enter the details manually; it will be sent for review.
-                  </p>
-                )}
-                {isInternal && receiver && (
-                  <p className="text-xs font-medium text-emerald-600">
-                    Verified: {`${receiver.first_name || ""} ${receiver.last_name || ""}`.trim()}
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-2 sm:col-span-2">
-                <Label>{isInternal ? "Account name" : "Recipient name"}</Label>
-                <Input value={recipient} onChange={(e) => setRecipient(e.target.value)} required />
-              </div>
-
-              {isInternal ? (
-                <div className="space-y-2 sm:col-span-2">
-                  <Label>Recipient email</Label>
-                  <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-                </div>
-              ) : (
-                <div className="space-y-2 sm:col-span-2">
-                  <Label>Routing number</Label>
-                  <Input value={routing} onChange={(e) => setRouting(e.target.value)} required />
-                </div>
-              )}
-            </div>
+              </motion.div>
+            </AnimatePresence>
 
             <div className="space-y-2">
               <Label>Description</Label>
