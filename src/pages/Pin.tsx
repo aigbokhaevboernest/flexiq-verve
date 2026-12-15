@@ -28,9 +28,6 @@ const SUPPORT_EMAIL = "support@flexiqverve.com";
 const ORDERED = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 // Size of the white sheet (0.85 = the compact look)
 const SHEET_ZOOM = 0.85;
-// This page always uses the brand blue (same as login/signup), never the dashboard theme colour
-const BRAND_ACCENT = { hex: "rgb(36, 121, 219)", rgb: "36, 121, 219" };
-
 type BoxStatus = "idle" | "error" | "success";
 
 // ─── Small helpers ────────────────────────────────────────────────────────────
@@ -117,7 +114,7 @@ const themeAccent = () => {
       /* ignore */
     }
   }
-  const [r, g, b] = rgb || [99, 102, 241];
+  const [r, g, b] = rgb || [74, 171, 240]; // official brand blue (#4AABF0) if no theme is readable
   return { hex: `rgb(${r}, ${g}, ${b})`, rgb: `${r}, ${g}, ${b}` };
 };
 const themeIsDark = () => {
@@ -540,9 +537,8 @@ const Pin = () => {
   // Forgot PIN uses the shared popup (email code → new PIN → confirm)
   const [forgot, setForgot] = useState<{ email: string; name: string } | null>(null);
 
-  // Light/dark follows the app theme live; the accent colour is fixed to the brand blue
-  const { dark } = useLiveTheme();
-  const accent = BRAND_ACCENT;
+  // Light/dark AND the accent colour follow the dashboard theme live
+  const { dark, accent } = useLiveTheme();
   const submittingRef = useRef(false);
   const greeting = useMemo(greetingForNow, []);
   const mood = useMemo(moodForNow, []);
