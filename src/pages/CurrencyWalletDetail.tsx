@@ -20,6 +20,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { CodeGate } from "@/components/CodeGate";
+import { TransactionPinDialog } from "@/components/TransactionPinDialog";
 import { sendEmail } from "@/lib/sendEmail";
 import { getBalanceBreakdown, planDeduction } from "@/hooks/useTotalBalance";
 import { Flag, PrimaryBadge, currencyName, formatMoney } from "@/lib/walletCurrencies";
@@ -60,8 +61,10 @@ const CurrencyWalletDetail = () => {
   // Send chooser (primary only)
   const [sendOpen, setSendOpen] = useState(false);
 
-  // Withdraw (non-primary only)
+  // Withdraw (non-primary only): form dialog -> transaction PIN -> CodeGate
   const [withdrawOpen, setWithdrawOpen] = useState(false); // form dialog
+  const [pinOpen, setPinOpen] = useState(false); // transaction PIN step
+  const [pinInfo, setPinInfo] = useState({ amount: "", recipient: "" });
   const [gateOpen, setGateOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [wType, setWType] = useState<WithdrawType>("domestic");
@@ -254,7 +257,7 @@ const CurrencyWalletDetail = () => {
     setFormError("");
   };
 
-  // Form -> CodeGate. Nothing is written until the code is verified.
+  // Form -> transaction PIN -> CodeGate. Nothing is written until the code is verified.
   const onWithdrawFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const next: Record<string, string> = {};
@@ -275,8 +278,17 @@ const CurrencyWalletDetail = () => {
     setErrors(next);
     setFormError("");
     if (Object.keys(next).length) return;
+
+    // Details for the PIN label: "You're sending {amount} to {recipient}."
+    const clean = Object.fromEntries(
+      Object.entries(fields)
+        .map(([k, v]) => [k, v.trim()])
+        .filter(([, v]) => v),
+    ) as Record<string, string>;
+    setPinInfo({ amount: formatMoney(amt, currency), recipient: recipientFromFields(clean).name });
+
     setWithdrawOpen(false);
-    setGateOpen(true);
+    setPinOpen(true);
   };
 
   const onWithdrawVerified = async () => {
@@ -829,7 +841,7 @@ Flexiq Verve Support Team`,
 
       {!isPrimary && (
         <>
-          {/* Withdraw form -> CodeGate -> debit */}
+          {/* Withdraw form -> transaction PIN -> CodeGate -> debit */}
           <Dialog open={withdrawOpen} onOpenChange={setWithdrawOpen}>
             <DialogContent className="max-h-[90vh] overflow-y-auto font-sans duration-300 sm:max-w-md">
               <DialogHeader>
@@ -946,6 +958,15 @@ Flexiq Verve Support Team`,
               </form>
             </DialogContent>
           </Dialog>
+
+          {/* Transaction PIN: login PIN by default, or the separate one set in Settings */}
+          <TransactionPinDialog
+            open={pinOpen}
+            onOpenChange={setPinOpen}
+            onVerified={() => setGateOpen(true)}
+            amount={pinInfo.amount}
+            recipient={pinInfo.recipient}
+          />
 
           <CodeGate open={gateOpen} onOpenChange={setGateOpen} onVerified={onWithdrawVerified} />
         </>
