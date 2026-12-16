@@ -6,6 +6,7 @@ import { toast } from "@/hooks/use-toast";
 import { BrandLogo } from "@/components/BrandLogo";
 import { sendEmail } from "@/lib/sendEmail";
 import { ForgotPinModal } from "@/components/PinModals";
+import { PinSuccess, PIN_SUCCESS_MS } from "@/components/PinSuccess";
 import { loadTheme, isValidHex } from "@/lib/theme";
 import { recordLoginActivity } from "@/lib/loginActivity";
 import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
@@ -755,7 +756,7 @@ const Pin = () => {
     setPinStatus("success");
     markUnlocked();
     const { data } = await (supabase as any).from("profiles").select("application_status").eq("id", user!.id).maybeSingle();
-    window.setTimeout(() => goTo(destinationFor(data?.application_status), true), 450);
+    window.setTimeout(() => goTo(destinationFor(data?.application_status), true), PIN_SUCCESS_MS);
   };
 
   // Slide the sheet away, then go
@@ -965,7 +966,7 @@ const Pin = () => {
     // Approval status came back with the saved PIN, so no second request can fail here
     // First PIN follows the approval status; a reset goes straight to the dashboard
     const dest = isReset ? "/dashboard" : destinationFor(saved.application_status);
-    window.setTimeout(() => goTo(dest, true), 450);
+    window.setTimeout(() => goTo(dest, true), PIN_SUCCESS_MS);
   };
 
   const doEnter = async (pinValue: string) => {
@@ -1016,7 +1017,7 @@ const Pin = () => {
     markUnlocked();
     const dest = destinationFor(data.application_status);
     // Brief green confirmation before moving on
-    window.setTimeout(() => goTo(dest, true), 450);
+    window.setTimeout(() => goTo(dest, true), PIN_SUCCESS_MS);
   };
 
   const onBio = async () => {
@@ -1054,7 +1055,7 @@ const Pin = () => {
     setPinStatus("success");
     markUnlocked();
     const dest = destinationFor(data.application_status);
-    window.setTimeout(() => goTo(dest, false), 450);
+    window.setTimeout(() => goTo(dest, false), PIN_SUCCESS_MS);
   };
 
   const handleSubmit = (e?: React.FormEvent) => {
@@ -1154,6 +1155,17 @@ const Pin = () => {
       ? (pin.length + confirmPin.length) / (PIN_LENGTH * 2)
       : pin.length / PIN_LENGTH;
   const ringColor = ringStatus === "error" ? "#ef4444" : ringStatus === "success" ? "#10b981" : "var(--pa)";
+
+  // Full-screen success moment; steps aside when the "unlock faster" prompt takes over
+  const [celebrate, setCelebrate] = useState(false);
+  useEffect(() => {
+    if ((pinStatus === "success" || confirmStatus === "success") && !offer) setCelebrate(true);
+  }, [pinStatus, confirmStatus]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (offer) setCelebrate(false);
+  }, [offer]);
+  const successTitle = mode === "create" ? "PIN set" : displayName ? `Welcome back, ${displayName}` : "Welcome back";
+  const successSub = mode === "create" ? "Your account is secured." : "Unlocking your account…";
 
   const title = !ready
     ? "\u00A0"
@@ -1485,6 +1497,8 @@ const Pin = () => {
           )}
         </div>
       </div>
+
+      <PinSuccess open={celebrate} title={successTitle} subtitle={successSub} />
 
       {/* ── Offer biometric unlock after a successful PIN ───────────────────── */}
       {offer && (
