@@ -66,10 +66,12 @@ const CurrencyWalletDetail = () => {
   const [withdrawOpen, setWithdrawOpen] = useState(false); // form dialog
   // Daily sending limit left, shown in this wallet's currency (it is set in the account currency)
   const { data: walletLimit } = useQuery({
-    queryKey: ["daily-limit-wallet", user?.id, currency],
+    queryKey: ["daily-limit-wallet", user?.id],
     enabled: withdrawOpen && !!user && !!currency,
     staleTime: 15_000,
-    queryFn: () => fetchDailyLimit(0, currency),
+    // No currency passed: the limit comes back in the primary account currency, where it is set.
+    // It is converted to this wallet's currency below, with the same rates as the Convert screen.
+    queryFn: () => fetchDailyLimit(0),
   });
   const [pinOpen, setPinOpen] = useState(false); // transaction PIN step
   const [pinInfo, setPinInfo] = useState({ amount: "", recipient: "" });
@@ -196,6 +198,22 @@ const CurrencyWalletDetail = () => {
     return f > 0 && t > 0 ? t / f : null;
   }, [usdRates, cFrom, cTo]);
 
+  // The daily limit is set on the primary account (primary currency). To use it on a wallet page it is
+  // converted INTO the wallet's currency first, with the same rates the Convert screen uses.
+  // Returns "wallet units per 1 unit of the limit currency", or null when there is no rate (never 1).
+  const limitToWalletRate = (limCur: string): number | null => {
+    if (!currency || !limCur) return null;
+    if (currency === limCur) return 1;
+    const f = usdRates[limCur];
+    const t = usdRates[currency];
+    return f > 0 && t > 0 ? t / f : null;
+  };
+  const limitCur = String(walletLimit?.currency || primaryCurrency || "").toUpperCase();
+  const walletPerLimit = limitToWalletRate(limitCur);
+  const limitInWallet: number | null = walletLimit && walletPerLimit ? round2(walletLimit.limit * walletPerLimit) : null;
+  const limitLeftInWallet: number | null =
+    walletLimit && walletPerLimit ? Math.max(0, round2(walletLimit.remaining * walletPerLimit)) : null;
+
   // Render nothing while redirecting a frozen account
   if (frozen) return null;
 
@@ -288,13 +306,29 @@ const CurrencyWalletDetail = () => {
     if (Object.keys(next).length) return;
 
     // Daily sending limit (admin-set per tier): tell the customer now, before PIN / code
-    const dailyLim = await fetchDailyLimit(amt, currency);
-    if (dailyLim && !dailyLim.ok) {
-      // Show it inside the withdraw form too, since the form stays open
-      const t = dailyLimitToast(dailyLim);
-      setFormError(t.description);
-      toast.error(t.title, { description: t.description });
-      return;
+    // The daily limit belongs to the primary account (primary currency). Take what is left from the
+    // server, convert it INTO this wallet's currency, then compare the wallet amount with it.
+    const lim = await fetchDailyLimit(0);
+    if (lim) {
+      const limCur = String(lim.currency || primaryCurrency).toUpperCase();
+      const per = limitToWalletRate(limCur);
+      if (!per) {
+        const msg = `We can't check your daily limit right now because there is no exchange rate for ${limCur} → ${currency}. Try again shortly.`;
+        setFormError(msg);
+        toast.error("Couldn't check your daily limit", { description: msg });
+        return;
+      }
+      const limitInWallet = round2(lim.limit * per);
+      const leftInWallet = Math.max(0, round2(lim.remaining * per));
+      if (amt > leftInWallet + 0.000001) {
+        const description =
+          limCur === currency
+            ? `Your daily limit is ${formatMoney(limitInWallet, currency)}. You can withdraw up to ${formatMoney(leftInWallet, currency)} more today.`
+            : `Your daily limit is ${formatMoney(limitInWallet, currency)} (${formatMoney(lim.limit, limCur)}). You can withdraw up to ${formatMoney(leftInWallet, currency)} more today.`;
+        setFormError(description);
+        toast.error("Daily sending limit reached", { description });
+        return;
+      }
     }
 
     // Details for the PIN label: "You're sending {amount} to {recipient}."
@@ -919,9 +953,10 @@ Flexiq Verve Support Team`,
                     className={`h-12 w-full min-w-0 rounded-xl px-4 text-base ${errors.amount ? "border-red-500" : ""}`}
                   />
                   {errors.amount && <p role="alert" className="text-xs text-red-500">{errors.amount}</p>}
-                  {walletLimit && walletLimit.rate_known !== false && (
+                  {walletLimit && limitInWallet !== null && limitLeftInWallet !== null && (
                     <p className="text-xs text-muted-foreground">
-                      Daily limit left today: {formatMoney(walletLimit.remaining_in_requested ?? walletLimit.remaining, currency)}
+                      Daily limit: {formatMoney(limitInWallet, currency)} · Left today: {formatMoney(limitLeftInWallet, currency)}
+                      {currency !== limitCur && ` (from ${formatMoney(walletLimit.limit, walletLimit.currency)} primary limit)`}
                     </p>
                   )}
                 </div>
