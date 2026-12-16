@@ -27,33 +27,25 @@ const COUNT = items.length;
 const SPRING = "cubic-bezier(0.34, 1.4, 0.64, 1)";
 const TRACK_H = 56;
 
+// One grey bar for BOTH light and dark mode, so it never blends into the page
+// (white page -> darker grey bar, dark page -> lighter grey bar). White icons on top.
+const GREY = {
+  fg: "255,255,255",
+  active: "#ffffff",
+  pill: "255,255,255",
+  pillA: 0.24,
+  rimBase: 0.28,
+  bar: "#6b7280",
+  barShadow:
+    "0 10px 28px rgba(0,0,0,0.38), 0 2px 6px rgba(0,0,0,0.25), 0 0 0 1px rgba(255,255,255,0.16)",
+  rimGradient: "none",
+  sheen: "none",
+  base: 0.86,
+};
+
 const THEMES = {
-  dark: {
-    fg: "255,255,255",
-    active: "#0A84FF",
-    pill: "255,255,255",
-    pillA: 0.16,
-    rimBase: 0.3,
-    bar: "#1c1c22",
-    barShadow:
-      "0 10px 28px rgba(0,0,0,0.5), 0 2px 6px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,255,255,0.1)",
-    rimGradient: "none",
-    sheen: "none",
-    base: 0.82,
-  },
-  light: {
-    fg: "10,10,14",
-    active: "#007AFF",
-    pill: "60,60,67",
-    pillA: 0.11,
-    rimBase: 0.12,
-    bar: "#ffffff",
-    barShadow:
-      "0 10px 28px rgba(20,20,40,0.18), 0 2px 6px rgba(20,20,40,0.1), 0 0 0 1px rgba(20,20,40,0.08)",
-    rimGradient: "none",
-    sheen: "none",
-    base: 0.86,
-  },
+  dark: GREY,
+  light: GREY,
 };
 
 type Props = { hidden?: boolean };
