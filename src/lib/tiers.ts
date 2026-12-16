@@ -26,9 +26,9 @@ export const TIERS: Tier[] = [
   },
   {
     level: 2,
-    name: "Verified",
+    name: "Plus",
     metal: "Silver",
-    tagline: "Higher limits for verified accounts",
+    tagline: "Higher limits for everyday use",
     daily: 500_000,
     wallet: 2_000_000,
     perks: ["Multiple wallets", "Loan eligibility", "Priority support"],
@@ -54,7 +54,7 @@ export const tierMeta = (n: unknown): Tier =>
 export const formatLimit = (n: number | null | undefined, fmt: (v: number) => string) =>
   n === null || n === undefined ? "Unlimited" : fmt(n);
 
-// True when `amount` would push `current` over `limit`. A null limit never blocks.
+// True when `total` would push past `limit`. A null limit never blocks.
 // Example: if (exceedsLimit(balance + amount, tier.wallet)) { ...block... }
 export const exceedsLimit = (total: number, limit: number | null | undefined) =>
   limit !== null && limit !== undefined && total > limit;
