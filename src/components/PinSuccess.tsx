@@ -1,36 +1,24 @@
-import { useEffect } from "react";
+import { Lock, Unlock } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 
-// Full-screen success moment: a ring draws itself, fills green, the tick draws, a soft ripple
-// fades out, then the title and subtitle rise in. About 1.1 seconds end to end.
-// Colors default to the PIN page surface (it remaps them in dark mode); pass classes to reuse elsewhere.
-export const PIN_SUCCESS_MS = 1150;
+// Simple sign-in success screen, shown after the digit sheet slides away:
+// one ring draws around a padlock, the padlock opens, then a title and a short line fade in.
+// It sits on the PIN page surface (white, remapped for dark mode by the PIN page), with no tick marks.
+export const PIN_SUCCESS_MS = 1400;
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-const GREEN = "#10b981";
 
 export const PinSuccess = ({
   open,
   title,
   subtitle,
-  surfaceClass = "bg-white",
-  titleClass = "text-slate-900",
-  subtitleClass = "text-slate-500",
 }: {
   open: boolean;
   title: string;
   subtitle?: string;
-  surfaceClass?: string;
-  titleClass?: string;
-  subtitleClass?: string;
 }) => {
   const reduce = useReducedMotion();
   const d = (s: number) => (reduce ? 0 : s);
-
-  useEffect(() => {
-    if (!open) return;
-    try { navigator.vibrate?.([10, 50, 16]); } catch { /* ignore */ }
-  }, [open]);
 
   return (
     <AnimatePresence>
@@ -38,71 +26,57 @@ export const PinSuccess = ({
         <motion.div
           role="status"
           aria-live="polite"
-          className={`fixed inset-0 z-[60] flex flex-col items-center justify-center px-8 text-center ${surfaceClass}`}
+          className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-white px-8 text-center"
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1, transition: { duration: d(0.22), delay: d(0.06) } }}
-          exit={{ opacity: 0, transition: { duration: d(0.25) } }}
+          animate={{ opacity: 1, transition: { duration: d(0.3), delay: d(0.2), ease: "easeOut" } }}
+          exit={{ opacity: 0, transition: { duration: d(0.2) } }}
         >
-          <div className="relative flex h-44 w-44 items-center justify-center">
-            {/* soft glow behind the badge */}
-            <motion.span
-              aria-hidden
-              className="absolute inset-0 rounded-full"
-              style={{ backgroundColor: "rgba(16,185,129,0.14)" }}
-              initial={{ scale: 0.5, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ delay: d(0.1), duration: d(0.6), ease: EASE }}
-            />
-            {/* ripple that leaves as the tick lands */}
-            <motion.span
-              aria-hidden
-              className="absolute inset-6 rounded-full border-2"
-              style={{ borderColor: "rgba(16,185,129,0.55)" }}
-              initial={{ scale: 1, opacity: 0 }}
-              animate={{ scale: 1.7, opacity: [0, 0.9, 0] }}
-              transition={{ delay: d(0.5), duration: d(0.95), ease: "easeOut" }}
-            />
-
-            <svg viewBox="0 0 120 120" className="relative h-28 w-28 overflow-visible" aria-hidden>
-              <g transform="rotate(-90 60 60)">
+          <div className="relative flex h-24 w-24 items-center justify-center">
+            <svg viewBox="0 0 96 96" className="absolute inset-0 h-full w-full" aria-hidden>
+              <circle cx="48" cy="48" r="44" fill="none" stroke="rgba(148,163,184,0.25)" strokeWidth="3" />
+              <g transform="rotate(-90 48 48)">
                 <motion.circle
-                  cx="60" cy="60" r="54" fill="none" stroke={GREEN} strokeWidth="4" strokeLinecap="round"
+                  cx="48" cy="48" r="44" fill="none" stroke="#10b981" strokeWidth="3.5" strokeLinecap="round"
                   initial={{ pathLength: 0 }}
                   animate={{ pathLength: 1 }}
-                  transition={{ delay: d(0.12), duration: d(0.5), ease: EASE }}
+                  transition={{ delay: d(0.3), duration: d(0.6), ease: EASE }}
                 />
               </g>
-              <motion.circle
-                cx="60" cy="60" r="45" fill={GREEN}
-                style={{ originX: 0.5, originY: 0.5 }}
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ delay: d(0.38), type: "spring", stiffness: 260, damping: 18 }}
-              />
-              <motion.path
-                d="M41 61 L54 74 L80 46"
-                fill="none" stroke="#ffffff" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round"
-                initial={{ pathLength: 0, opacity: 0 }}
-                animate={{ pathLength: 1, opacity: 1 }}
-                transition={{ delay: d(0.55), duration: d(0.32), ease: "easeOut" }}
-              />
             </svg>
+
+            {/* closed padlock, then open padlock */}
+            <motion.span
+              className="absolute text-slate-400"
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: [0, 1, 1, 0], scale: [0.9, 1, 1, 0.8] }}
+              transition={{ delay: d(0.3), duration: d(0.75), times: [0, 0.25, 0.75, 1] }}
+            >
+              <Lock className="h-9 w-9" strokeWidth={1.75} />
+            </motion.span>
+            <motion.span
+              className="absolute text-emerald-500"
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: d(0.95), type: "spring", stiffness: 300, damping: 20 }}
+            >
+              <Unlock className="h-9 w-9" strokeWidth={1.75} />
+            </motion.span>
           </div>
 
           <motion.h2
-            className={`mt-6 font-display text-[26px] font-bold leading-tight tracking-tight ${titleClass}`}
-            initial={{ opacity: 0, y: 12 }}
+            className="mt-7 font-display text-2xl font-bold tracking-tight text-slate-900"
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: d(0.72), duration: d(0.4), ease: EASE }}
+            transition={{ delay: d(0.85), duration: d(0.4), ease: EASE }}
           >
             {title}
           </motion.h2>
           {subtitle && (
             <motion.p
-              className={`mt-2 text-sm ${subtitleClass}`}
-              initial={{ opacity: 0, y: 10 }}
+              className="mt-1.5 text-sm text-slate-500"
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: d(0.82), duration: d(0.4), ease: EASE }}
+              transition={{ delay: d(0.95), duration: d(0.4), ease: EASE }}
             >
               {subtitle}
             </motion.p>
