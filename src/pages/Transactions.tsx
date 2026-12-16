@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -12,6 +11,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { formatMoney, useAccount, useProfile } from "@/hooks/useAccount";
 import { getBalanceBreakdown } from "@/hooks/useTotalBalance";
 import { sumTransactions, txDirection } from "@/lib/txStats";
+import { TX_STATUS, txStatusKey } from "@/lib/txStatus";
+import { TransactionDetailsDialog } from "@/components/TransactionDetailsDialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -21,13 +22,13 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const Transactions = () => {
  const { user } = useAuth();
- const navigate = useNavigate();
  const { data: profile } = useProfile();
  const { data: account } = useAccount();
  const [q, setQ] = useState("");
  const [type, setType] = useState("all");
  const [status, setStatus] = useState("all");
  const [range, setRange] = useState("0");
+ const [selected, setSelected] = useState<any | null>(null);
 
  const { data: txs = [], isLoading: txsLoading } = useQuery({
    queryKey: ["transactions", user?.id],
@@ -50,7 +51,7 @@ const Transactions = () => {
      const name = (t.description || t.recipient_name || t.reference || "").toLowerCase();
      if (q && !name.includes(q.toLowerCase()) && !t.reference?.toLowerCase().includes(q.toLowerCase())) return false;
      if (type !== "all" && t.type !== type) return false;
-     if (status !== "all" && t.status !== status) return false;
+     if (status !== "all" && txStatusKey(t) !== status) return false;
      if (cutoff && new Date(t.created_at).getTime() < cutoff) return false;
      return true;
    });
@@ -59,50 +60,6 @@ const Transactions = () => {
  // Always count from ALL transactions regardless of filter
  const { inSum: totalIn, outSum: totalOut } = sumTransactions(txs as any[]);
  const currency = txs[0]?.currency || "USD";
-
- // Open the existing receipt page (same one used after a transfer) for this transaction
- const openReceipt = (t: any) => {
-   const amt = Math.abs(Number(t.amount));
-   const key =
-     t.status === "awaiting_code" ? "processing" : t.status === "rejected" ? "failed" : t.status;
-   const completed = key === "completed";
-   const failed = key === "failed" || key === "cancelled";
-   const cur = t.currency || currency;
-   const ref = t.reference || String(t.id).slice(0, 12).toUpperCase();
-   const typeLabel =
-     t.type === "transfer_in" ? "Credit" : t.type === "transfer_out" ? "Debit" : String(t.type || "").replace(/_/g, " ");
-
-   const details = [
-     { label: "Date", value: new Date(t.created_at).toLocaleString() },
-     { label: "Reference", value: ref },
-     { label: "Type", value: typeLabel },
-     t.recipient_name ? { label: "Recipient", value: t.recipient_name } : null,
-     t.recipient_bank ? { label: "Bank", value: t.recipient_bank } : null,
-     t.recipient_account ? { label: "Account", value: t.recipient_account } : null,
-     t.description ? { label: "Description", value: t.description } : null,
-     { label: "Amount", value: formatMoney(amt, cur) },
-     t.converted_amount && t.converted_currency
-       ? { label: "Received", value: formatMoney(Number(t.converted_amount), t.converted_currency) }
-       : null,
-     { label: "Status", value: cap(String(key).replace(/_/g, " ")) },
-   ].filter(Boolean);
-
-   navigate("/dashboard/success", {
-     state: {
-       title: completed ? "Transaction Completed" : failed ? "Transaction Unsuccessful" : "Transaction Pending",
-       message: completed
-         ? "This transaction was completed."
-         : failed
-         ? "This transaction did not go through."
-         : "Pending system verification.",
-       success: completed,
-       pending: !completed && !failed,
-       receipt: true,
-       returnTo: "/dashboard/transactions",
-       details,
-     },
-   });
- };
 
  const exportCsv = () => {
    const rows = [
@@ -230,16 +187,8 @@ const Transactions = () => {
  const typeLabel = (t: any) =>
    t.type === "transfer_in" ? "Credit" : t.type === "transfer_out" ? "Debit" : String(t.type || "").replace(/_/g, " ");
  const titleOf = (t: any) => t.description || t.recipient_name || typeLabel(t);
- const statusOf = (t: any) =>
-   t.status === "awaiting_code" ? "processing" : t.status === "rejected" ? "failed" : String(t.status || "");
- const statusClassOf = (key: string) =>
-   key === "completed"
-     ? "border-success/30 bg-success/10 text-success"
-     : key === "pending"
-     ? "border-warning/30 bg-warning/10 text-warning"
-     : key === "processing"
-     ? "border-blue-500/30 bg-blue-500/10 text-blue-600"
-     : "border-destructive/30 bg-destructive/10 text-destructive";
+ const statusOf = (t: any) => txStatusKey(t);
+ const statusClassOf = (key: keyof typeof TX_STATUS) => TX_STATUS[key].badge;
  const dateOf = (t: any) =>
    new Date(t.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
@@ -376,6 +325,7 @@ const Transactions = () => {
              <SelectItem value="pending">Pending</SelectItem>
              <SelectItem value="processing">Processing</SelectItem>
              <SelectItem value="failed">Failed</SelectItem>
+             <SelectItem value="cancelled">Cancelled</SelectItem>
            </SelectContent>
          </Select>
          <Select value={range} onValueChange={setRange}>
@@ -424,7 +374,7 @@ const Transactions = () => {
                      {dateOf(t)} · {t.reference}
                    </p>
                    <Badge variant="outline" className={`mt-2 capitalize ${statusClassOf(key)}`}>
-                     {key.replace(/_/g, " ")}
+                     {TX_STATUS[key].label}
                    </Badge>
                  </div>
                  <div className="flex shrink-0 flex-col items-end gap-1">
@@ -439,7 +389,7 @@ const Transactions = () => {
                      size="icon"
                      className="h-8 w-8"
                      aria-label="View receipt"
-                     onClick={() => openReceipt(t)}
+                     onClick={() => setSelected(t)}
                    >
                      <Eye className="h-4 w-4" />
                    </Button>
@@ -485,7 +435,7 @@ const Transactions = () => {
                          <p className="mt-0.5 break-words text-xs text-muted-foreground">{t.reference}</p>
                          <p className="mt-1 text-xs text-muted-foreground">{dateOf(t)}</p>
                          <Badge variant="outline" className={`mt-2 capitalize ${statusClassOf(key)}`}>
-                           {key.replace(/_/g, " ")}
+                           {TX_STATUS[key].label}
                          </Badge>
                        </div>
                      </div>
@@ -508,7 +458,7 @@ const Transactions = () => {
                        size="icon"
                        className="h-8 w-8"
                        aria-label="View receipt"
-                       onClick={() => openReceipt(t)}
+                       onClick={() => setSelected(t)}
                      >
                        <Eye className="h-4 w-4" />
                      </Button>
@@ -527,6 +477,13 @@ const Transactions = () => {
          </table>
        </div>
      </Card>
+
+     <TransactionDetailsDialog
+       tx={selected}
+       open={!!selected}
+       onOpenChange={(o) => !o && setSelected(null)}
+       fallbackCurrency={currency}
+     />
    </div>
  );
 };
