@@ -1,4 +1,5 @@
 import { sumTransactions, txDirection } from "@/lib/txStats";
+import { TX_STATUS, txStatusKey } from "@/lib/txStatus";
 import { FlowStatsCard } from "@/components/dashboard/FlowStatsCard";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -687,12 +688,7 @@ const DashboardHome = () => {
           )}
           {(txs || []).map((t: any) => {
             const positive = txDirection(t) === "in";
-            const displayStatus =
-              t.status === "awaiting_code"
-                ? "pending"
-                : t.status === "rejected"
-                ? "processing"
-                : t.status;
+            const displayStatus = txStatusKey(t);
             return (
               <div key={t.id} className="flex items-center gap-4 py-4">
                 <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${positive ? "bg-success/15 text-success" : "bg-muted text-foreground/70"}`}>
@@ -723,7 +719,7 @@ const DashboardHome = () => {
                         "#94a3b8",
                     }}
                   >
-                    {displayStatus.replace(/_/g, " ")}
+                    {TX_STATUS[displayStatus].label}
                   </p>
                 </div>
               </div>
