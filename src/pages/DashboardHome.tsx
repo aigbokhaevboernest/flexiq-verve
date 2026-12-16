@@ -209,34 +209,6 @@ const DashboardHome = () => {
     },
   });
 
-  // Freeze / unfreeze the card on top. Same rule as the Cards page: show the change
-  // instantly, confirm with the database, roll back and show the real error if the row wasn't updated.
-  const [freezing, setFreezing] = useState(false);
-  const toggleFreeze = async (card: any, nextFrozen: boolean) => {
-    if (!user || !card?.id || freezing) return;
-    const key = ["cards", user.id];
-    const prev = queryClient.getQueryData<any[]>(key);
-    setFreezing(true);
-    queryClient.setQueryData<any[]>(key, (old) =>
-      (old || []).map((c) => (c.id === card.id ? { ...c, frozen: nextFrozen } : c))
-    );
-    const { data, error } = await (supabase as any)
-      .from("cards")
-      .update({ frozen: nextFrozen })
-      .eq("id", card.id)
-      .select("id");
-    setFreezing(false);
-    if (error || !data || data.length === 0) {
-      queryClient.setQueryData(key, prev);
-      toast.error("Couldn't update card", {
-        description: error?.message || "The change wasn't saved. Please try again or contact support.",
-      });
-      return;
-    }
-    toast.success(nextFrozen ? "Card frozen" : "Card unfrozen");
-    queryClient.invalidateQueries({ queryKey: key });
-  };
-
   const { data: stats, isLoading: statsLoading } = useQuery({
     queryKey: ["stats", user?.id],
     enabled: !!user,
@@ -590,6 +562,15 @@ const DashboardHome = () => {
 
             const nextCard = () => setCardIndex((i) => (i + 1) % total);
 
+            // Label drawn on the card itself (same wording as the Cards page)
+            const cardOverlay = (c: any): string | null => {
+              if (isFrozen) return "Account frozen";
+              if (c?.status === "blocked") return "Card blocked";
+              if (c?.status === "deleted") return "Card removed";
+              if (c?.frozen === true || (!!c?.status && c.status !== "active")) return "Card frozen";
+              return null;
+            };
+
             return (
               <>
                 {/* The card is drawn at its normal 340px design width and scaled down, so the
@@ -616,6 +597,7 @@ const DashboardHome = () => {
                         card={fallbackCard}
                         holderFallback={firstName}
                         inactive={isFrozen}
+                        overlayLabel={isFrozen ? "Account frozen" : null}
                         loading={loading}
                       />
                     </div>
@@ -648,6 +630,7 @@ const DashboardHome = () => {
                               index={idx}
                               holderFallback={firstName}
                               inactive={isInactive(c)}
+                              overlayLabel={isTop ? cardOverlay(c) : null}
                             />
                           </motion.div>
                         );
@@ -687,33 +670,6 @@ const DashboardHome = () => {
                   </>
                 )}
 
-                {top && (() => {
-                  const blocked = top.status === "blocked" || top.status === "deleted";
-                  const cardFrozen = top.frozen === true || (!!top.status && top.status !== "active" && !blocked);
-                  const locked = isFrozen || blocked;
-                  const label = isFrozen
-                    ? "Account frozen"
-                    : blocked
-                    ? top.status === "blocked" ? "Card blocked" : "Card removed"
-                    : cardFrozen
-                    ? "Unfreeze card"
-                    : "Freeze card";
-                  return (
-                    <button
-                      type="button"
-                      disabled={locked || freezing}
-                      onClick={() => void toggleFreeze(top, !cardFrozen)}
-                      className={`mx-auto mt-3 inline-flex h-9 items-center gap-2 rounded-full px-4 text-xs font-semibold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${
-                        cardFrozen || locked
-                          ? "bg-[#ff8503]/15 text-[#ff8503]"
-                          : "bg-primary/10 text-primary hover:bg-primary/15"
-                      }`}
-                    >
-                      <Snowflake className={`h-3.5 w-3.5 ${freezing ? "animate-spin" : ""}`} />
-                      {label}
-                    </button>
-                  );
-                })()}
               </>
             );
           })()}
