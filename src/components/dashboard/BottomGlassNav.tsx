@@ -27,26 +27,61 @@ const COUNT = items.length;
 const SPRING = "cubic-bezier(0.34, 1.4, 0.64, 1)";
 const TRACK_H = 56;
 
-// One grey bar for BOTH light and dark mode, so it never blends into the page
-// (white page -> darker grey bar, dark page -> lighter grey bar). White icons, theme-coloured active tab.
-const GREY = {
-  fg: "255,255,255",
-  // Active tab follows the app theme colour (live, no refresh), on a light pill so it stays readable
-  active: BRAND_COLOR,
-  pill: "255,255,255",
-  pillA: 0.92,
-  rimBase: 0.28,
-  bar: "#6b7280",
+// Real glass: a translucent, blurred bar that shows the page through it.
+// Light mode  -> frosted white glass, slate icons, brand-tinted active pill.
+// Dark mode   -> smoked glass, white icons, brand-tinted active pill.
+// The active pill is translucent too, so the icon + label underneath always stay visible.
+type NavTheme = {
+  fg: string;
+  active: string;
+  pillColor: (a: number) => string;
+  pillA: number;
+  rim: string;
+  rimBase: number;
+  bar: string;
+  barShadow: string;
+  rimGradient: string;
+  sheen: string;
+  base: number;
+};
+
+const LIGHT: NavTheme = {
+  fg: "30,41,59",
+  // Follows the app theme colour live; only 12% darker so pale themes stay readable on light glass
+  active: "color-mix(in srgb, hsl(var(--primary)) 88%, #0b1220)",
+  pillColor: (a) => `hsl(var(--primary) / ${a})`,
+  pillA: 0.2,
+  rim: "255,255,255",
+  rimBase: 0.7,
+  bar: "rgba(255,255,255,0.6)",
   barShadow:
-    "0 10px 28px rgba(0,0,0,0.38), 0 2px 6px rgba(0,0,0,0.25), 0 0 0 1px rgba(255,255,255,0.16)",
-  rimGradient: "none",
-  sheen: "none",
-  base: 0.86,
+    "0 14px 34px -8px rgba(15,23,42,0.30), 0 2px 8px rgba(15,23,42,0.10), inset 0 1px 0 rgba(255,255,255,0.85), 0 0 0 1px rgba(15,23,42,0.07)",
+  rimGradient:
+    "linear-gradient(180deg, rgba(255,255,255,0.95), rgba(255,255,255,0.12) 45%, rgba(255,255,255,0.08) 60%, rgba(255,255,255,0.55))",
+  sheen: "linear-gradient(180deg, rgba(255,255,255,0.5), rgba(255,255,255,0) 55%)",
+  base: 0.74,
+};
+
+const DARK: NavTheme = {
+  fg: "255,255,255",
+  // Follows the app theme colour live
+  active: "hsl(var(--primary))",
+  pillColor: (a) => `hsl(var(--primary) / ${a})`,
+  pillA: 0.22,
+  rim: "255,255,255",
+  rimBase: 0.35,
+  bar: "rgba(22,27,44,0.58)",
+  barShadow:
+    "0 14px 34px -8px rgba(0,0,0,0.6), 0 2px 8px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.18), 0 0 0 1px rgba(255,255,255,0.10)",
+  rimGradient:
+    "linear-gradient(180deg, rgba(255,255,255,0.45), rgba(255,255,255,0.05) 45%, rgba(255,255,255,0.03) 60%, rgba(255,255,255,0.22))",
+  sheen: "linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0) 55%)",
+  base: 0.8,
 };
 
 const THEMES = {
-  dark: GREY,
-  light: GREY,
+  dark: DARK,
+  light: LIGHT,
 };
 
 type Props = { hidden?: boolean };
@@ -180,7 +215,7 @@ export const BottomGlassNav = ({ hidden = false }: Props) => {
     lens.style.opacity =
       activeRef.current >= 0 || s.dragging || s.p > 0.02 ? "1" : "0";
 
-    lens.style.background = `rgba(${th.pill},${th.pillA * (1 - Math.min(1, L * 1.25))})`;
+    lens.style.background = th.pillColor(th.pillA * (1 - Math.min(1, L * 1.25)));
 
     clone.style.width = `${W}px`;
     clone.style.transform = `translate3d(${-left}px,${-top}px,0)`;
@@ -193,9 +228,9 @@ export const BottomGlassNav = ({ hidden = false }: Props) => {
         ? `drop-shadow(${(1.6 * f).toFixed(2)}px 0 0 rgba(255,40,90,${(0.5 * f).toFixed(2)})) drop-shadow(${(-1.6 * f).toFixed(2)}px 0 0 rgba(0,190,255,${(0.5 * f).toFixed(2)}))`
         : "none";
     rim.style.boxShadow = [
-      `inset 0 0 0 1px rgba(255,255,255,${th.rimBase * (1 - L) + (0.55 + 0.3 * f) * L})`,
-      `inset 0 2px 1.5px rgba(255,255,255,${0.7 * L})`,
-      `inset 0 -2px 2px rgba(255,255,255,${0.45 * L})`,
+      `inset 0 0 0 1px rgba(${th.rim},${th.rimBase * (1 - L) + (0.55 + 0.3 * f) * L})`,
+      `inset 0 2px 1.5px rgba(${th.rim},${0.7 * L})`,
+      `inset 0 -2px 2px rgba(${th.rim},${0.45 * L})`,
       `inset 4px 0 5px -1px rgba(0,200,255,${0.5 * f})`,
       `inset -4px 0 5px -1px rgba(255,60,200,${0.5 * f})`,
       `inset 0 -4px 5px -2px rgba(255,220,80,${0.35 * f})`,
@@ -386,6 +421,8 @@ export const BottomGlassNav = ({ hidden = false }: Props) => {
             style={{
               background: theme.bar,
               boxShadow: theme.barShadow,
+              backdropFilter: "blur(24px) saturate(180%)",
+              WebkitBackdropFilter: "blur(24px) saturate(180%)",
               isolation: "isolate",
             }}
           >
