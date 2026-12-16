@@ -354,7 +354,7 @@ const Index = () => {
       </section>
 
             {/* ── CORE FEATURES ── */}
-      <section id="features" className="bg-white pb-20 pt-4 sm:pb-28 sm:pt-12">
+      <section id="features" className="surface-light bg-white pb-20 pt-4 sm:pb-28 sm:pt-12">
         <div className="container">
           <motion.div {...fade()} className="mx-auto max-w-2xl text-center text-foreground">
             <p className="text-sm font-semibold uppercase tracking-widest text-[hsl(var(--mediumblue))]">Core banking</p>
@@ -395,7 +395,7 @@ const Index = () => {
               {quickFeatures.map((q, i) => {
                 const Icon = q.icon;
                 return (
-                  <motion.div key={q.label} {...fade(i * 0.05)} className="flex items-center gap-4 rounded-2xl bg-white p-4 shadow-sm">
+                  <motion.div key={q.label} {...fade(i * 0.05)} className="surface-light flex items-center gap-4 rounded-2xl bg-white p-4 shadow-sm">
                     <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[hsl(var(--mediumblue))]/15 text-[hsl(var(--mediumblue))]">
                       <Icon className="h-5 w-5" />
                     </div>
@@ -417,7 +417,7 @@ const Index = () => {
           </motion.div>
           <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {stats.map((s, i) => (
-              <motion.div key={s.label} {...fade(i * 0.08)} className="rounded-3xl border border-white/10 bg-white p-8 text-center shadow-card">
+              <motion.div key={s.label} {...fade(i * 0.08)} className="surface-light rounded-3xl border border-white/10 bg-white p-8 text-center shadow-card">
                 <p className="font-display text-4xl font-bold text-gradient">{s.value}</p>
                 <p className="mt-2 text-sm text-muted-foreground">{s.label}</p>
               </motion.div>
@@ -447,7 +447,7 @@ const Index = () => {
             </motion.div>
             <motion.div {...fade(0.15)} className="relative">
               <div className="rounded-3xl bg-gradient-primary p-1 shadow-elev">
-                <div className="rounded-[calc(theme(borderRadius.3xl)-4px)] bg-white p-8">
+                <div className="surface-light rounded-[calc(theme(borderRadius.3xl)-4px)] bg-white p-8">
                   <div className="flex items-center gap-3">
                     <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                       <CreditCard className="h-6 w-6" />
