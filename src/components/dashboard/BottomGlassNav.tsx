@@ -28,12 +28,13 @@ const SPRING = "cubic-bezier(0.34, 1.4, 0.64, 1)";
 const TRACK_H = 56;
 
 // One grey bar for BOTH light and dark mode, so it never blends into the page
-// (white page -> darker grey bar, dark page -> lighter grey bar). White icons on top.
+// (white page -> darker grey bar, dark page -> lighter grey bar). White icons, theme-coloured active tab.
 const GREY = {
   fg: "255,255,255",
-  active: "#ffffff",
+  // Active tab follows the app theme colour (live, no refresh), on a light pill so it stays readable
+  active: BRAND_COLOR,
   pill: "255,255,255",
-  pillA: 0.24,
+  pillA: 0.92,
   rimBase: 0.28,
   bar: "#6b7280",
   barShadow:
