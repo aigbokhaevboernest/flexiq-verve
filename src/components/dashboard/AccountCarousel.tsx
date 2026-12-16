@@ -74,8 +74,8 @@ const PLACEHOLDER_META: Record<
   },
 };
 
-// Same solid blue as the primary balance card (cardTheme.surface in DashboardHome), not the dashboard theme colour
-const PRIMARY_DOT_COLOR = "#3d76ca";
+// Same colour as the primary balance card (cardTheme.surface in DashboardHome): follows the theme colour
+const PRIMARY_DOT_COLOR = "hsl(var(--card-surface))";
 
 const calcOverdraft = (balance: number) => Math.min(balance * 0.15, 5000);
 const SAVINGS_APR = 0.0275;
