@@ -5,7 +5,8 @@ import { BRAND_PRIMARY, DEFAULT_THEME, applyTheme, loadTheme } from "@/lib/theme
 
 // Public marketing pages always show the Flexiq brand colours, never the colour a
 // customer picked for their dashboard. Light/dark mode and text size still follow
-// the saved preference. Login, signup, PIN and the dashboard keep following the theme.
+// the saved preference. Signup, PIN and the dashboard keep following the theme.
+// Sign-in and password reset are public too (anyone can open them signed out), so they are listed.
 const PUBLIC_PATHS = [
   "/",
   "/faq",
@@ -21,6 +22,9 @@ const PUBLIC_PATHS = [
   "/contact",
   "/security",
   "/compliance",
+  "/login",
+  "/forgot-password",
+  "/reset-password",
 ];
 
 export const PublicBrandTheme = () => {
