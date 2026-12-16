@@ -11,6 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { formatMoney, useAccount, useProfile } from "@/hooks/useAccount";
 import { getBalanceBreakdown } from "@/hooks/useTotalBalance";
+import { sumTransactions, txDirection } from "@/lib/txStats";
 import { Skeleton } from "@/components/ui/skeleton";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -56,8 +57,7 @@ const Transactions = () => {
  }, [txs, q, type, status, range]);
 
  // Always count from ALL transactions regardless of filter
- const totalIn = txs.filter((t: any) => Number(t.amount) > 0).reduce((s: number, t: any) => s + Number(t.amount), 0);
- const totalOut = txs.filter((t: any) => Number(t.amount) < 0).reduce((s: number, t: any) => s + Math.abs(Number(t.amount)), 0);
+ const { inSum: totalIn, outSum: totalOut } = sumTransactions(txs as any[]);
  const currency = txs[0]?.currency || "USD";
 
  // Open the existing receipt page (same one used after a transfer) for this transaction
@@ -198,7 +198,7 @@ const Transactions = () => {
        (t.type || "").replace(/_/g, " "),
        (t.description || t.recipient_name || "").substring(0, 40),
        t.status,
-       `${Number(t.amount) >= 0 ? "+" : "-"}${formatMoney(Math.abs(Number(t.amount)), t.currency || currency)}`,
+       `${txDirection(t) === "in" ? "+" : "-"}${formatMoney(Math.abs(Number(t.amount)), t.currency || currency)}`,
      ]),
      styles: { fontSize: 8, cellPadding: 2.5 },
      headStyles: { fillColor: [15, 23, 42], textColor: 255 },
@@ -413,7 +413,7 @@ const Transactions = () => {
            ))}
          {!txsLoading &&
            filtered.map((t: any) => {
-             const positive = Number(t.amount) > 0;
+             const positive = txDirection(t) === "in";
              const key = statusOf(t);
              return (
                <li key={t.id} className="flex items-start gap-3 py-4">
@@ -473,7 +473,7 @@ const Transactions = () => {
            </thead>
            <tbody className="divide-y divide-border/60">
              {filtered.map((t: any) => {
-               const positive = Number(t.amount) > 0;
+               const positive = txDirection(t) === "in";
                const key = statusOf(t);
                return (
                  <tr key={t.id} className="align-top">
