@@ -58,20 +58,20 @@ const quickActions: Array<{
 ];
 
 /**
- * Primary card theme: one solid blue with white text in both light and dark
- * mode (mid blue stays visible on dark pages). Solid colors only — no
+ * Primary card theme: the app theme colour (see applyTheme) with white text in both light and
+ * dark mode. Solid colors only — no
  * gradients, blur or stacked translucent layers.
  */
 const cardTheme = {
-  surface: "bg-[#3d76ca] text-white border border-white/10",
+  surface: "bg-[hsl(var(--card-surface))] text-white border border-white/10",
   muted: "text-white/70",
   eyeBtn: "border border-white/30 hover:bg-white/15",
   tile: "bg-white/15 hover:bg-white/20",
   iconChip: "bg-white/20 text-white",
   skeleton: "bg-white/25",
-  // Darker shade of the same blue behind "View currency wallet"
+  // Darker shade of the theme colour behind "View currency wallet"
   footer:
-    "bg-[#2f62b3] border-t border-white/15 hover:bg-[#2a58a3]",
+    "bg-[hsl(var(--card-surface-dark))] border-t border-white/15 hover:bg-[hsl(var(--card-surface-darker))]",
 };
 
 /** Mask account number — show only last 4 digits: •••• •••• 7890 */
