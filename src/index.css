@@ -233,38 +233,34 @@
   --sidebar-accent-foreground: 206 85% 62%;
 
   /* Solid instead of gradient */
-  --gradient-hero: linear-gradient(hsl(206 85% 62%), hsl(206 85% 62%));
-  --gradient-primary: linear-gradient(hsl(206 85% 62%), hsl(206 85% 62%));
+  --gradient-hero: linear-gradient(hsl(var(--primary)), hsl(var(--primary)));
+  --gradient-primary: linear-gradient(hsl(var(--primary)), hsl(var(--primary)));
 
-  --shadow-glow: 0 0 60px hsl(206 85% 62% / 0.3);
+  --shadow-glow: 0 0 60px hsl(var(--primary) / 0.3);
 }
 
 .dark {
-  --primary: 206 85% 62%;
-  --ring: 206 85% 62%;
-  --sidebar-primary: 206 85% 62%;
-  --sidebar-accent-foreground: 206 85% 62%;
 }
 
 /* Hardcoded purple classes (signup/login header etc.) -> same solid blue */
 [class*="bg-purple-"], [class*="bg-violet-"],
 [class*="bg-indigo-"], [class*="bg-fuchsia-"] {
-  background-color: hsl(206 85% 62%) !important;
+  background-color: hsl(var(--primary)) !important;
   background-image: none !important;
 }
 [class*="text-purple-"], [class*="text-violet-"],
 [class*="text-indigo-"], [class*="text-fuchsia-"] {
-  color: hsl(206 85% 62%) !important;
+  color: hsl(var(--primary)) !important;
 }
 [class*="border-purple-"], [class*="border-violet-"],
 [class*="border-indigo-"], [class*="border-fuchsia-"] {
-  border-color: hsl(206 85% 62%) !important;
+  border-color: hsl(var(--primary)) !important;
 }
 [class*="from-purple-"], [class*="from-violet-"], [class*="from-indigo-"], [class*="from-fuchsia-"],
 [class*="via-purple-"], [class*="via-violet-"], [class*="via-indigo-"], [class*="via-fuchsia-"],
 [class*="to-purple-"], [class*="to-violet-"], [class*="to-indigo-"], [class*="to-fuchsia-"] {
-  --tw-gradient-from: hsl(206 85% 62%) !important;
-  --tw-gradient-via: hsl(206 85% 62%) !important;
-  --tw-gradient-to: hsl(206 85% 62%) !important;
-  --tw-gradient-stops: hsl(206 85% 62%), hsl(206 85% 62%) !important;
+  --tw-gradient-from: hsl(var(--primary)) !important;
+  --tw-gradient-via: hsl(var(--primary)) !important;
+  --tw-gradient-to: hsl(var(--primary)) !important;
+  --tw-gradient-stops: hsl(var(--primary)), hsl(var(--primary)) !important;
 }
