@@ -3,7 +3,7 @@
 // It never blocks or breaks a transfer: any error is ignored.
 import { supabase } from "@/integrations/supabase/client";
 
-export type BeneficiaryKind = "local" | "digital" | "fx" | "wire";
+export type BeneficiaryKind = "local" | "digital" | "fx" | "wire" | "flexiq";
 
 export interface BeneficiaryInput {
   name: string;
