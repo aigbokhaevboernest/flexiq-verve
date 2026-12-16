@@ -44,7 +44,7 @@ export const MarketingPage = ({ eyebrow, title, intro, sections, cta }: Props) =
     <section className="bg-blue-gradient py-16 sm:py-20">
       <div className="container grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {sections.map((s) => (
-          <div key={s.title} className="rounded-2xl border border-white/10 bg-white p-6 shadow-card transition-smooth hover:-translate-y-1 hover:shadow-elev">
+          <div key={s.title} className="surface-light rounded-2xl border border-white/10 bg-white p-6 shadow-card transition-smooth hover:-translate-y-1 hover:shadow-elev">
             <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-[hsl(var(--mediumblue))]/15 text-[hsl(var(--mediumblue))]">
               <s.icon className="h-5 w-5" />
             </div>
