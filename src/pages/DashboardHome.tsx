@@ -46,7 +46,8 @@ const quickActions: Array<{
 }> = [
   { icon: Send, label: "Send", to: "/dashboard/send", action: "send" },
   { icon: Wallet, label: "Add money", to: "/dashboard/receive", allowWhenFrozen: true },
-  { icon: FileText, label: "Bills", to: "/dashboard/bills", disabled: true },
+  { icon: FileText, label: "Bills", to: "/dashboard/bills", disabled: false
+},
   { icon: Banknote, label: "Loans", to: "/dashboard/loans" },
 ];
 
