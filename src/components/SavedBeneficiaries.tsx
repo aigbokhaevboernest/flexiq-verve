@@ -58,7 +58,6 @@ export const SavedBeneficiaries = ({
   const pick = (b: any) => {
     onSelect(b);
     toast.success("Beneficiary selected", { description: b.name });
-    // Let the form re-render with the filled values, then bring the button into view
     setTimeout(() => {
       document
         .getElementById(scrollTargetId)
@@ -94,7 +93,6 @@ export const SavedBeneficiaries = ({
           <p className="text-xs text-muted-foreground">No saved beneficiaries yet.</p>
         ) : (
           visible.map((b: any) => {
-            // second line under the account number: platform (digital) or bank name
             const extra = [b.platform, b.bank_name].filter(Boolean).join(" · ");
             return (
               <button
@@ -109,7 +107,7 @@ export const SavedBeneficiaries = ({
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{b.name}</p>
                   <p className="break-all font-mono text-xs text-muted-foreground">{b.account_number}</p>
-                  {b.iban && b.iban !== b.account_number && (
+                  {kind !== "flexiq" && b.iban && b.iban !== b.account_number && (
                     <p className="break-all font-mono text-xs text-muted-foreground">IBAN {b.iban}</p>
                   )}
                   {extra && <p className="text-[11px] text-muted-foreground">{extra}</p>}
