@@ -49,6 +49,7 @@ import Success from "./pages/Success.tsx";
 import WireTransfer from "./pages/WireTransfer.tsx";
 import CurrencyWallets from "./pages/CurrencyWallets.tsx";
 import CurrencyWalletDetail from "./pages/CurrencyWalletDetail.tsx";
+import Convert from "./pages/Convert.tsx";
 import WalletDeposit from "./pages/WalletDeposit.tsx";
 import LockedSavings from "./components/dashboard/LockedSavings.tsx";
 import { SplashScreen } from "./components/SplashScreen";
@@ -160,6 +161,7 @@ const App = () => (
                   <Route path="send/fx" element={<FxTransfer />} />
                   <Route path="receive" element={<ReceiveMoney />} />
                   <Route path="wallets" element={<CurrencyWallets />} />
+                  <Route path="convert" element={<Convert />} />
                   <Route path="wallets/:currency" element={<CurrencyWalletDetail />} />
                   <Route path="wallets/:currency/deposit" element={<WalletDeposit />} />
                   <Route path="locks" element={<LockedSavings />} />
