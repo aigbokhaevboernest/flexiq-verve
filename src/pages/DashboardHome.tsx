@@ -48,7 +48,7 @@ const quickActions: Array<{
   { icon: Wallet, label: "Add money", to: "/dashboard/receive", allowWhenFrozen: true },
   { icon: FileText, label: "Bills", to: "/dashboard/bills", disabled: true
 },
-  { icon: Banknote, label: "Loans", to: "/dashboard/loans" },
+  { icon: ArrowLeftRight, label: "Convert", to: "/dashboard/convert" },
 ];
 
 /**
@@ -536,10 +536,9 @@ const DashboardHome = () => {
         </div>
 
         {/* Your card: swipeable stack, same behaviour as the Cards page */}
-        <Card className="flex flex-col overflow-hidden rounded-3xl border-border/60 px-6 pb-4 pt-6 shadow-card">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold">Your card</p>
-            <Button variant="ghost" size="sm" className="h-8 text-xs" asChild>
+        <Card className="relative flex flex-col overflow-hidden rounded-3xl border-border/60 px-4 pb-3 pt-4 shadow-card">
+          <div className="absolute right-2 top-2 z-20">
+            <Button variant="ghost" size="sm" className="h-7 rounded-full bg-background/70 px-2 text-[11px] backdrop-blur" asChild>
               <Link to="/dashboard/cards">
                 Manage
                 <ChevronRight className="ml-0.5 h-3.5 w-3.5" />
@@ -556,27 +555,13 @@ const DashboardHome = () => {
             };
             const isInactive = (c: any) =>
               isFrozen || !!c?.frozen || (!!c?.status && c.status !== "active");
-            const topInactive = top ? isInactive(top) : isFrozen;
-            const hasCard = !!top || !!fallbackCard.card_number;
 
-            const statusLabel = isFrozen
-              ? "Account frozen"
-              : top?.status === "blocked"
-              ? "Card blocked"
-              : top?.status === "deleted"
-              ? "Card removed"
-              : top?.frozen || (top?.status && top.status !== "active")
-              ? "Card frozen"
-              : hasCard
-              ? "Active"
-              : "Not issued";
-            const statusColor = topInactive ? "#ff8503" : hasCard ? "#10b981" : "#94a3b8";
             const nextCard = () => setCardIndex((i) => (i + 1) % total);
 
             return (
               <>
                 <div
-                  className="relative mx-auto mt-3 w-full max-w-[400px]"
+                  className="relative mx-auto mt-5 w-full max-w-[300px]"
                   style={{
                     aspectRatio: "1.586 / 1",
                     marginBottom: `${Math.min(Math.max(total - 1, 0), 2) * 14}px`,
@@ -657,25 +642,6 @@ const DashboardHome = () => {
                     </p>
                   </>
                 )}
-
-                {/* Status row */}
-                <div className="mt-3 flex items-center justify-between rounded-xl bg-muted/50 px-3.5 py-2 text-xs">
-                  <span className="text-muted-foreground">Status</span>
-                  <span
-                    className="inline-flex items-center gap-1.5 font-semibold"
-                    style={{ color: statusColor }}
-                  >
-                    {topInactive ? (
-                      <Snowflake className="h-3.5 w-3.5" />
-                    ) : (
-                      <span
-                        className="h-1.5 w-1.5 rounded-full"
-                        style={{ backgroundColor: statusColor }}
-                      />
-                    )}
-                    {loading ? "—" : statusLabel}
-                  </span>
-                </div>
               </>
             );
           })()}
