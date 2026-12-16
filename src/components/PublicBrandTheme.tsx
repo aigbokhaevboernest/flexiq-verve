@@ -21,10 +21,11 @@ const PUBLIC_PATHS = [
   "/press",
   "/contact",
   "/security",
-  "/compliance",
+ "/compliance",
   "/login",
   "/forgot-password",
   "/reset-password",
+  "/signup",
 ];
 
 export const PublicBrandTheme = () => {
