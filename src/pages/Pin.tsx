@@ -1165,10 +1165,8 @@ const Pin = () => {
   }, [pinStatus, confirmStatus]);
   const welcome =
     mode === "create"
-      ? { label: displayName ? `All set, ${displayName}` : "All set", title: "PIN set", caption: "Your account is secured" }
-      : displayName
-      ? { label: "Welcome back", title: displayName, caption: "Unlocking your account" }
-      : { label: undefined, title: "Welcome back", caption: "Unlocking your account" };
+      ? { title: "PIN created", subtitle: "Securing your account" }
+      : { title: "PIN confirmed", subtitle: "Signing you in" };
 
   const title = !ready
     ? "\u00A0"
@@ -1498,7 +1496,7 @@ const Pin = () => {
         </div>
       </div>
 
-      <PinSuccess open={celebrate} label={welcome.label} title={welcome.title} caption={welcome.caption} />
+      <PinSuccess open={celebrate} title={welcome.title} subtitle={welcome.subtitle} />
 
       {/* ── Offer biometric unlock after a successful PIN ───────────────────── */}
       {offer && (
