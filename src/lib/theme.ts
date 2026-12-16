@@ -169,6 +169,8 @@ export function applyTheme(prefs: ThemePrefs) {
   root.style.setProperty("--primary-glow", hslString(glow));
   root.style.setProperty("--ring", hslString(primary));
   root.style.setProperty("--sidebar-primary", hslString(primary));
+  root.style.setProperty("--sidebar-accent-foreground", hslString(primary));
+  root.style.setProperty("--sidebar-ring", hslString(primary));
 
   // Secondary: keep a soft surface tint + readable foreground
   const softSecondary = {
