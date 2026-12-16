@@ -85,7 +85,8 @@ const Pending = () => {
           />
         </Link>
 
-        <div className="rounded-2xl border border-white/10 bg-white p-8 text-center shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] sm:p-10">
+        {/* Fixed dark-on-white colors so the card stays readable in dark mode */}
+        <div className="rounded-2xl border border-white/10 bg-white p-8 text-center text-slate-900 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] sm:p-10">
           <div
             className={`mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full ${
               rejected ? "bg-red-100" : "bg-amber-100"
@@ -100,10 +101,10 @@ const Pending = () => {
 
           {rejected ? (
             <>
-              <h1 className="font-display text-2xl font-bold text-foreground">
+              <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900">
                 Application needs attention
               </h1>
-              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-3 text-sm leading-relaxed text-slate-600">
                 We reviewed your account application and need to clarify some
                 information you provided. Please contact our support team
                 referencing your account details so we can complete your review.
@@ -111,15 +112,15 @@ const Pending = () => {
             </>
           ) : (
             <>
-              <h1 className="font-display text-2xl font-bold text-foreground">
+              <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900">
                 Your account is under review
               </h1>
-              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-3 text-sm leading-relaxed text-slate-600">
                 Thanks for signing up with Flexiq Verve. Your account is under
                 review. This usually takes less than 24 hours. You'll be able
                 to sign in as soon as it's approved.
               </p>
-              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-3 text-sm leading-relaxed text-slate-600">
                 An email confirmation will be sent to you once approved.
               </p>
             </>
@@ -127,7 +128,7 @@ const Pending = () => {
 
           <a
             href="mailto:support@flexiqverve.com"
-            className="mt-4 inline-block text-sm font-medium text-primary hover:underline"
+            className="mt-4 inline-block text-sm font-semibold text-blue-600 hover:text-blue-700 hover:underline"
           >
             support@flexiqverve.com
           </a>
@@ -137,7 +138,7 @@ const Pending = () => {
               onClick={() => checkStatus(true)}
               disabled={checking}
               size="lg"
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-base font-semibold text-primary-foreground hover:bg-primary/90"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-base font-semibold text-white hover:bg-blue-700 disabled:opacity-80"
             >
               <RefreshCw className={`h-4 w-4 ${checking ? "animate-spin" : ""}`} />
               {checking ? "Checking…" : "Check status"}
@@ -147,7 +148,7 @@ const Pending = () => {
               onClick={handleSignOut}
               variant="outline"
               size="lg"
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border-slate-300 bg-white font-semibold text-slate-900 hover:bg-slate-50 hover:text-slate-900"
             >
               <LogOut className="h-4 w-4" />
               Go back
