@@ -179,7 +179,9 @@ export const computeTier = (f: TierFlags) => {
   return l3 ? 3 : l2 ? 2 : 1;
 };
 
-const money = (n: number, currency: string) => {
+// A null limit means UNLIMITED, so it must never be formatted as a number (it would show 0).
+const money = (n: number | null | undefined, currency: string) => {
+  if (n === null || n === undefined) return "Unlimited";
   try {
     return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 0 }).format(n);
   } catch {
