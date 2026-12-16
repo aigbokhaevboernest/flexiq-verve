@@ -34,6 +34,10 @@ import { SendChooserModal } from "@/components/dashboard/SendChooserModal";
 import FitAmount from "@/components/FitAmount";
 import CardFace, { cardThemes } from "@/components/cards/CardFace";
 
+// Dashboard card is shown small: drawn at 340px wide, scaled to ~72%
+const CARD_W = 340;
+const CARD_SCALE = 0.72;
+
 const quickActions: Array<{
   icon: any;
   label: string;
@@ -204,6 +208,34 @@ const DashboardHome = () => {
       return data || [];
     },
   });
+
+  // Freeze / unfreeze the card on top. Same rule as the Cards page: show the change
+  // instantly, confirm with the database, roll back and show the real error if the row wasn't updated.
+  const [freezing, setFreezing] = useState(false);
+  const toggleFreeze = async (card: any, nextFrozen: boolean) => {
+    if (!user || !card?.id || freezing) return;
+    const key = ["cards", user.id];
+    const prev = queryClient.getQueryData<any[]>(key);
+    setFreezing(true);
+    queryClient.setQueryData<any[]>(key, (old) =>
+      (old || []).map((c) => (c.id === card.id ? { ...c, frozen: nextFrozen } : c))
+    );
+    const { data, error } = await (supabase as any)
+      .from("cards")
+      .update({ frozen: nextFrozen })
+      .eq("id", card.id)
+      .select("id");
+    setFreezing(false);
+    if (error || !data || data.length === 0) {
+      queryClient.setQueryData(key, prev);
+      toast.error("Couldn't update card", {
+        description: error?.message || "The change wasn't saved. Please try again or contact support.",
+      });
+      return;
+    }
+    toast.success(nextFrozen ? "Card frozen" : "Card unfrozen");
+    queryClient.invalidateQueries({ queryKey: key });
+  };
 
   const { data: stats, isLoading: statsLoading } = useQuery({
     queryKey: ["stats", user?.id],
@@ -560,13 +592,24 @@ const DashboardHome = () => {
 
             return (
               <>
+                {/* The card is drawn at its normal 340px design width and scaled down, so the
+                    text, chip and pill keep their proportions at any size. */}
                 <div
-                  className="relative mx-auto mt-5 w-full max-w-[300px]"
+                  className="relative mx-auto mt-5"
                   style={{
-                    aspectRatio: "1.586 / 1",
-                    marginBottom: `${Math.min(Math.max(total - 1, 0), 2) * 14}px`,
+                    width: CARD_W * CARD_SCALE,
+                    height: CARD_W * CARD_SCALE / 1.586,
+                    marginBottom: `${Math.min(Math.max(total - 1, 0), 2) * 10}px`,
                   }}
                 >
+                  <div
+                    className="absolute left-0 top-0 origin-top-left"
+                    style={{
+                      width: CARD_W,
+                      height: CARD_W / 1.586,
+                      transform: `scale(${CARD_SCALE})`,
+                    }}
+                  >
                   {total === 0 ? (
                     <div className="absolute inset-0 rounded-2xl shadow-2xl">
                       <CardFace
@@ -611,6 +654,7 @@ const DashboardHome = () => {
                       })}
                     </AnimatePresence>
                   )}
+                  </div>
                 </div>
 
                 {total > 1 && (
@@ -642,38 +686,91 @@ const DashboardHome = () => {
                     </p>
                   </>
                 )}
+
+                {top && (() => {
+                  const blocked = top.status === "blocked" || top.status === "deleted";
+                  const cardFrozen = top.frozen === true || (!!top.status && top.status !== "active" && !blocked);
+                  const locked = isFrozen || blocked;
+                  const label = isFrozen
+                    ? "Account frozen"
+                    : blocked
+                    ? top.status === "blocked" ? "Card blocked" : "Card removed"
+                    : cardFrozen
+                    ? "Unfreeze card"
+                    : "Freeze card";
+                  return (
+                    <button
+                      type="button"
+                      disabled={locked || freezing}
+                      onClick={() => void toggleFreeze(top, !cardFrozen)}
+                      className={`mx-auto mt-3 inline-flex h-9 items-center gap-2 rounded-full px-4 text-xs font-semibold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${
+                        cardFrozen || locked
+                          ? "bg-[#ff8503]/15 text-[#ff8503]"
+                          : "bg-primary/10 text-primary hover:bg-primary/15"
+                      }`}
+                    >
+                      <Snowflake className={`h-3.5 w-3.5 ${freezing ? "animate-spin" : ""}`} />
+                      {label}
+                    </button>
+                  );
+                })()}
               </>
             );
           })()}
         </Card>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[
-          { label: "Credit", value: stats?.inSum, icon: ArrowDownLeft, positive: true },
-          { label: "Debit", value: stats?.outSum, icon: ArrowUpRight, positive: false },
-          { label: "Net", value: stats?.net, icon: TrendingUp, positive: (stats?.net ?? 0) >= 0 },
-        ].map((s) => {
-          const Icon = s.icon;
-          return (
-            <Card key={s.label} className="rounded-2xl border-border/60 px-4 py-3 shadow-card">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium text-muted-foreground">{s.label}</p>
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                  <Icon className="h-3.5 w-3.5" />
-                </span>
-              </div>
-              {statsLoading || s.value == null ? (
-                <Skeleton className="mt-1.5 h-6 w-24" />
-              ) : (
-                <p className={`mt-1 font-display text-lg font-bold tabular-nums ${s.positive ? "text-success" : "text-foreground"}`}>
-                  {formatMoney(Math.abs(s.value), currency || "USD")}
-                </p>
-              )}
-            </Card>
-          );
-        })}
-      </div>
+      {/* Credit / Debit / Net in one card */}
+      {(() => {
+        const cur = currency || "USD";
+        const inSum = Number(stats?.inSum ?? 0);
+        const outSum = Math.abs(Number(stats?.outSum ?? 0));
+        const net = Number(stats?.net ?? 0);
+        const total = inSum + outSum;
+        const inPct = total > 0 ? Math.round((inSum / total) * 100) : 50;
+        const cols = [
+          { label: "Credit", value: inSum, icon: ArrowDownLeft, tone: "text-success", chip: "bg-success/15 text-success" },
+          { label: "Debit", value: outSum, icon: ArrowUpRight, tone: "text-foreground", chip: "bg-rose-500/15 text-rose-500" },
+          { label: "Net", value: Math.abs(net), icon: TrendingUp, tone: net >= 0 ? "text-success" : "text-rose-500", chip: "bg-primary/10 text-primary", sign: net < 0 ? "−" : "" },
+        ];
+        return (
+          <Card className="overflow-hidden rounded-3xl border-border/60 px-2 pb-4 pt-4 shadow-card">
+            <div className="grid grid-cols-3 divide-x divide-border/60">
+              {cols.map((c) => {
+                const Icon = c.icon;
+                return (
+                  <div key={c.label} className="min-w-0 px-3">
+                    <div className="flex items-center gap-1.5">
+                      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${c.chip}`}>
+                        <Icon className="h-3.5 w-3.5" />
+                      </span>
+                      <p className="text-xs font-medium text-muted-foreground">{c.label}</p>
+                    </div>
+                    {statsLoading || stats == null ? (
+                      <Skeleton className="mt-2 h-5 w-full max-w-[90px]" />
+                    ) : (
+                      <p
+                        title={formatMoney(c.value, cur)}
+                        className={`mt-2 truncate font-display text-[15px] font-bold tabular-nums ${c.tone}`}
+                      >
+                        {(c as any).sign}
+                        {formatMoney(c.value, cur)}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {/* money in vs money out */}
+            <div className="mx-3 mt-4 h-1.5 overflow-hidden rounded-full bg-rose-500/25">
+              <div
+                className="h-full rounded-full bg-success transition-all duration-700"
+                style={{ width: statsLoading || stats == null ? "0%" : `${inPct}%` }}
+              />
+            </div>
+          </Card>
+        );
+      })()}
 
       <Card className="rounded-3xl border-border/60 p-6 shadow-card">
         <div className="flex items-center justify-between">
