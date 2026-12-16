@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowDownLeft, ArrowUpRight, Download, Eye, FileText, Filter, Search } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Download, Eye, FileText, Search, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -223,14 +223,52 @@ const Transactions = () => {
    doc.save(`flexiq-statement-${new Date().toISOString().slice(0, 10)}.pdf`);
  };
 
+ const net = totalIn - totalOut;
+ const flowTotal = totalIn + totalOut;
+ const inPct = flowTotal ? Math.round((totalIn / flowTotal) * 100) : 0;
+
+ const typeLabel = (t: any) =>
+   t.type === "transfer_in" ? "Credit" : t.type === "transfer_out" ? "Debit" : String(t.type || "").replace(/_/g, " ");
+ const titleOf = (t: any) => t.description || t.recipient_name || typeLabel(t);
+ const statusOf = (t: any) =>
+   t.status === "awaiting_code" ? "processing" : t.status === "rejected" ? "failed" : String(t.status || "");
+ const statusClassOf = (key: string) =>
+   key === "completed"
+     ? "border-success/30 bg-success/10 text-success"
+     : key === "pending"
+     ? "border-warning/30 bg-warning/10 text-warning"
+     : key === "processing"
+     ? "border-blue-500/30 bg-blue-500/10 text-blue-600"
+     : "border-destructive/30 bg-destructive/10 text-destructive";
+ const dateOf = (t: any) =>
+   new Date(t.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+
+ const filtersActive = !!q || type !== "all" || status !== "all" || range !== "0";
+ const clearFilters = () => {
+   setQ("");
+   setType("all");
+   setStatus("all");
+   setRange("0");
+ };
+
+ const TxIcon = ({ positive }: { positive: boolean }) => (
+   <div
+     className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
+       positive ? "bg-success/15 text-success" : "bg-muted text-foreground/70"
+     }`}
+   >
+     {positive ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
+   </div>
+ );
+
  return (
-   <div className="space-y-6">
+   <div className="min-w-0 space-y-5 sm:space-y-6">
      <div className="flex flex-wrap items-end justify-between gap-4">
        <div>
          <h1 className="font-display text-2xl font-bold sm:text-3xl">Transactions</h1>
          <p className="mt-1 text-sm text-muted-foreground">All your money movements in one place.</p>
        </div>
-       <div className="flex flex-wrap gap-2">
+       <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
          <Button variant="outline" className="gap-2" onClick={exportCsv}>
            <Download className="h-4 w-4" /> CSV
          </Button>
@@ -240,43 +278,76 @@ const Transactions = () => {
        </div>
      </div>
 
-     {/* Stats: Credit = green with +, Debit = red with −, Net = signed, neutral (black) */}
-     <div className="grid gap-4 sm:grid-cols-3">
-       <Card className="rounded-2xl border-border/60 p-5 shadow-card">
-         <p className="text-xs uppercase tracking-wider text-muted-foreground">Credit</p>
+     {/* Stats: one card. Net on top with an in/out ratio bar, Credit + Debit underneath. */}
+     <Card className="overflow-hidden rounded-3xl border-border/60 p-0 shadow-card">
+       <div className="p-5 sm:p-6">
+         <div className="flex items-center justify-between gap-3">
+           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Net flow</p>
+           {!txsLoading && (
+             <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+               {txs.length} transaction{txs.length === 1 ? "" : "s"}
+             </span>
+           )}
+         </div>
          {txsLoading ? (
-           <Skeleton className="mt-2 h-7 w-28" />
+           <Skeleton className="mt-3 h-9 w-40" />
          ) : (
-           <p className="mt-2 font-display text-2xl font-bold text-success">
-             +{formatMoney(totalIn, currency)}
+           <p className="mt-2 break-words font-display text-3xl font-bold tracking-tight sm:text-4xl">
+             {net >= 0 ? "+" : "−"}
+             {formatMoney(Math.abs(net), currency)}
            </p>
          )}
-       </Card>
-       <Card className="rounded-2xl border-border/60 p-5 shadow-card">
-         <p className="text-xs uppercase tracking-wider text-muted-foreground">Debit</p>
-         {txsLoading ? (
-           <Skeleton className="mt-2 h-7 w-28" />
-         ) : (
-           <p className="mt-2 font-display text-2xl font-bold text-destructive">
-             −{formatMoney(totalOut, currency)}
-           </p>
-         )}
-       </Card>
-       <Card className="rounded-2xl border-border/60 p-5 shadow-card">
-         <p className="text-xs uppercase tracking-wider text-muted-foreground">Net</p>
-         {txsLoading ? (
-           <Skeleton className="mt-2 h-7 w-28" />
-         ) : (
-           <p className="mt-2 font-display text-2xl font-bold text-foreground">
-             {totalIn - totalOut >= 0 ? "+" : "−"}{formatMoney(Math.abs(totalIn - totalOut), currency)}
-           </p>
-         )}
-       </Card>
-     </div>
+         <div
+           className="mt-4 h-2 overflow-hidden rounded-full bg-destructive/20"
+           role="img"
+           aria-label={`${inPct}% of movement is money in`}
+         >
+           <div className="h-full rounded-full bg-success transition-all duration-500" style={{ width: `${inPct}%` }} />
+         </div>
+         <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">
+           <span>{inPct}% in</span>
+           <span>{flowTotal ? 100 - inPct : 0}% out</span>
+         </div>
+       </div>
 
-     <Card className="rounded-3xl border-border/60 p-6 shadow-card">
-       <div className="flex flex-wrap items-center gap-3">
-         <div className="relative flex-1 min-w-[200px]">
+       <div className="grid grid-cols-2 divide-x divide-border/60 border-t border-border/60">
+         <div className="min-w-0 p-4 sm:p-5">
+           <div className="flex items-center gap-2">
+             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-success/15 text-success">
+               <ArrowDownLeft className="h-3.5 w-3.5" />
+             </span>
+             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Credit</p>
+           </div>
+           {txsLoading ? (
+             <Skeleton className="mt-2 h-6 w-24" />
+           ) : (
+             <p className="mt-2 break-words font-display text-lg font-bold text-success sm:text-xl">
+               +{formatMoney(totalIn, currency)}
+             </p>
+           )}
+         </div>
+         <div className="min-w-0 p-4 sm:p-5">
+           <div className="flex items-center gap-2">
+             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-destructive/15 text-destructive">
+               <ArrowUpRight className="h-3.5 w-3.5" />
+             </span>
+             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Debit</p>
+           </div>
+           {txsLoading ? (
+             <Skeleton className="mt-2 h-6 w-24" />
+           ) : (
+             <p className="mt-2 break-words font-display text-lg font-bold text-destructive sm:text-xl">
+               −{formatMoney(totalOut, currency)}
+             </p>
+           )}
+         </div>
+       </div>
+     </Card>
+
+     <Card className="overflow-hidden rounded-3xl border-border/60 p-4 shadow-card sm:p-6">
+       {/* Filters: 2-col grid on phones, one row on desktop. Nothing has a fixed width on mobile. */}
+       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:flex lg:flex-wrap lg:items-center">
+         <div className="relative col-span-2 min-w-0 lg:min-w-[220px] lg:flex-1">
            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
            <Input
              value={q}
@@ -286,7 +357,7 @@ const Transactions = () => {
            />
          </div>
          <Select value={type} onValueChange={setType}>
-           <SelectTrigger className="w-[160px]"><SelectValue placeholder="Type" /></SelectTrigger>
+           <SelectTrigger className="w-full lg:w-[150px]"><SelectValue placeholder="Type" /></SelectTrigger>
            <SelectContent>
              <SelectItem value="all">All types</SelectItem>
              <SelectItem value="deposit">Funding</SelectItem>
@@ -298,7 +369,7 @@ const Transactions = () => {
            </SelectContent>
          </Select>
          <Select value={status} onValueChange={setStatus}>
-           <SelectTrigger className="w-[150px]"><SelectValue placeholder="Status" /></SelectTrigger>
+           <SelectTrigger className="w-full lg:w-[150px]"><SelectValue placeholder="Status" /></SelectTrigger>
            <SelectContent>
              <SelectItem value="all">All status</SelectItem>
              <SelectItem value="completed">Completed</SelectItem>
@@ -308,7 +379,7 @@ const Transactions = () => {
            </SelectContent>
          </Select>
          <Select value={range} onValueChange={setRange}>
-           <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
+           <SelectTrigger className="w-full lg:w-[150px]"><SelectValue /></SelectTrigger>
            <SelectContent>
              <SelectItem value="7">Last 7 days</SelectItem>
              <SelectItem value="30">Last 30 days</SelectItem>
@@ -316,13 +387,74 @@ const Transactions = () => {
              <SelectItem value="0">All time</SelectItem>
            </SelectContent>
          </Select>
-         <Button variant="outline" size="icon" className="shrink-0">
-           <Filter className="h-4 w-4" />
-         </Button>
+         {filtersActive && (
+           <Button variant="ghost" className="gap-1.5 text-muted-foreground" onClick={clearFilters}>
+             <X className="h-4 w-4" /> Clear
+           </Button>
+         )}
        </div>
 
-       <div className="mt-6 overflow-x-auto">
-         <table className="w-full min-w-[560px] text-sm table-fixed">
+       <p className="mt-4 text-xs text-muted-foreground">
+         Showing {filtered.length} of {txs.length}
+       </p>
+
+       {/* Phones + small tablets: card rows, no horizontal scrolling */}
+       <ul className="mt-2 divide-y divide-border/60 md:hidden">
+         {txsLoading &&
+           [0, 1, 2].map((n) => (
+             <li key={n} className="flex items-center gap-3 py-4">
+               <Skeleton className="h-10 w-10 rounded-2xl" />
+               <div className="flex-1 space-y-2">
+                 <Skeleton className="h-4 w-2/3" />
+                 <Skeleton className="h-3 w-1/2" />
+               </div>
+               <Skeleton className="h-5 w-16" />
+             </li>
+           ))}
+         {!txsLoading &&
+           filtered.map((t: any) => {
+             const positive = Number(t.amount) > 0;
+             const key = statusOf(t);
+             return (
+               <li key={t.id} className="flex items-start gap-3 py-4">
+                 <TxIcon positive={positive} />
+                 <div className="min-w-0 flex-1">
+                   <p className="truncate text-sm font-semibold leading-snug">{titleOf(t)}</p>
+                   <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                     {dateOf(t)} · {t.reference}
+                   </p>
+                   <Badge variant="outline" className={`mt-2 capitalize ${statusClassOf(key)}`}>
+                     {key.replace(/_/g, " ")}
+                   </Badge>
+                 </div>
+                 <div className="flex shrink-0 flex-col items-end gap-1">
+                   <p className={`font-display text-sm font-bold ${positive ? "text-success" : ""}`}>
+                     {positive ? "+" : "−"}
+                     {formatMoney(Math.abs(Number(t.amount)), t.currency)}
+                   </p>
+                   <p className="text-[11px] capitalize text-muted-foreground">{typeLabel(t)}</p>
+                   <Button
+                     type="button"
+                     variant="ghost"
+                     size="icon"
+                     className="h-8 w-8"
+                     aria-label="View receipt"
+                     onClick={() => openReceipt(t)}
+                   >
+                     <Eye className="h-4 w-4" />
+                   </Button>
+                 </div>
+               </li>
+             );
+           })}
+         {!txsLoading && filtered.length === 0 && (
+           <li className="py-10 text-center text-sm text-muted-foreground">No transactions match your filters.</li>
+         )}
+       </ul>
+
+       {/* Desktop table */}
+       <div className="mt-2 hidden md:block">
+         <table className="w-full table-fixed text-sm">
            <colgroup>
              <col className="w-[48%]" />
              <col className="w-[15%]" />
@@ -332,7 +464,7 @@ const Transactions = () => {
            <thead>
              <tr className="text-left text-xs uppercase tracking-wider text-muted-foreground">
                <th className="pb-3 font-medium">Transaction</th>
-               <th className="pb-3 font-medium text-right">Type</th>
+               <th className="pb-3 text-right font-medium">Type</th>
                <th className="pb-3 text-right font-medium">Amount</th>
                <th className="pb-3 text-right font-medium">
                  <span className="sr-only">Receipt</span>
@@ -342,73 +474,27 @@ const Transactions = () => {
            <tbody className="divide-y divide-border/60">
              {filtered.map((t: any) => {
                const positive = Number(t.amount) > 0;
-               const statusKey =
-                 t.status === "awaiting_code"
-                   ? "processing"
-                   : t.status === "rejected"
-                   ? "failed"
-                   : t.status;
-               const statusClass =
-                 statusKey === "completed"
-                   ? "border-success/30 bg-success/10 text-success"
-                   : statusKey === "pending"
-                   ? "border-warning/30 bg-warning/10 text-warning"
-                   : statusKey === "processing"
-                   ? "border-blue-500/30 bg-blue-500/10 text-blue-600"
-                   : "border-destructive/30 bg-destructive/10 text-destructive";
+               const key = statusOf(t);
                return (
                  <tr key={t.id} className="align-top">
                    <td className="py-4 pr-3">
                      <div className="flex items-start gap-3">
-                       <div
-                         className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                           positive ? "bg-success/15 text-success" : "bg-muted text-foreground/70"
-                         }`}
-                       >
-                         {positive ? (
-                           <ArrowDownLeft className="h-4 w-4" />
-                         ) : (
-                           <ArrowUpRight className="h-4 w-4" />
-                         )}
-                       </div>
+                       <TxIcon positive={positive} />
                        <div className="min-w-0 flex-1">
-                         <p className="font-medium break-words whitespace-normal leading-snug">
-                           {t.description ||
-                             t.recipient_name ||
-                             (t.type === "transfer_in"
-                               ? "Credit"
-                               : t.type === "transfer_out"
-                               ? "Debit"
-                               : t.type.replace(/_/g, " "))}
-                         </p>
-                         <p className="mt-0.5 text-xs text-muted-foreground break-words">
-                           {t.reference}
-                         </p>
-                         <p className="mt-1 text-xs text-muted-foreground">
-                           {new Date(t.created_at).toLocaleDateString(undefined, {
-                             month: "short",
-                             day: "numeric",
-                             year: "numeric",
-                           })}
-                         </p>
-                         <Badge
-                           variant="outline"
-                           className={`mt-2 capitalize ${statusClass}`}
-                         >
-                           {statusKey.replace(/_/g, " ")}
+                         <p className="break-words font-medium leading-snug">{titleOf(t)}</p>
+                         <p className="mt-0.5 break-words text-xs text-muted-foreground">{t.reference}</p>
+                         <p className="mt-1 text-xs text-muted-foreground">{dateOf(t)}</p>
+                         <Badge variant="outline" className={`mt-2 capitalize ${statusClassOf(key)}`}>
+                           {key.replace(/_/g, " ")}
                          </Badge>
                        </div>
                      </div>
                    </td>
-                   <td className="py-4 text-right capitalize text-muted-foreground whitespace-nowrap">
-                     {t.type === "transfer_in"
-                       ? "Credit"
-                       : t.type === "transfer_out"
-                       ? "Debit"
-                       : t.type.replace(/_/g, " ")}
+                   <td className="whitespace-nowrap py-4 text-right capitalize text-muted-foreground">
+                     {typeLabel(t)}
                    </td>
                    <td
-                     className={`py-4 text-right font-display font-bold whitespace-nowrap ${
+                     className={`whitespace-nowrap py-4 text-right font-display font-bold ${
                        positive ? "text-success" : ""
                      }`}
                    >
@@ -432,10 +518,7 @@ const Transactions = () => {
              })}
              {filtered.length === 0 && (
                <tr>
-                 <td
-                   colSpan={4}
-                   className="py-10 text-center text-sm text-muted-foreground"
-                 >
+                 <td colSpan={4} className="py-10 text-center text-sm text-muted-foreground">
                    No transactions match your filters.
                  </td>
                </tr>
