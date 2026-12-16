@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useAccount, formatMoney, currencySymbol } from "@/hooks/useAccount";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
 import { useQueryClient } from "@tanstack/react-query";
 import { CodeGate } from "@/components/CodeGate";
 
@@ -42,6 +43,9 @@ const Bills = () => {
     if (!amt || amt <= 0) return toast({ title: "Enter amount", variant: "destructive" });
     if ((account as any).frozen) return toast({ title: "Account frozen", variant: "destructive" });
     if (amt > Number((account as any).balance)) return toast({ title: "Insufficient funds", variant: "destructive" });
+    // Daily sending limit (admin-set per tier): tell the customer now, before PIN / code
+    const dailyLim = await fetchDailyLimit(amt, currency);
+    if (dailyLim && !dailyLim.ok) return toast(dailyLimitToast(dailyLim));
 
     const { data: tx, error } = await (supabase as any).from("transactions").insert({
       user_id: user.id,
