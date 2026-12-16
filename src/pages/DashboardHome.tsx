@@ -1,4 +1,4 @@
-import { sumTransactions } from "@/lib/txStats";
+import { sumTransactions, txDirection } from "@/lib/txStats";
 import { FlowStatsCard } from "@/components/dashboard/FlowStatsCard";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -686,7 +686,7 @@ const DashboardHome = () => {
             />
           )}
           {(txs || []).map((t: any) => {
-            const positive = Number(t.amount) > 0;
+            const positive = txDirection(t) === "in";
             const displayStatus =
               t.status === "awaiting_code"
                 ? "pending"
@@ -717,7 +717,7 @@ const DashboardHome = () => {
                     style={{
                       color:
                         displayStatus === "pending" ? "#f59e0b" :
-                        displayStatus === "processing" ? "#f59e0b" :
+                        displayStatus === "processing" ? "#3b82f6" :
                         displayStatus === "failed" ? "#ef4444" :
                         displayStatus === "completed" ? "#10b981" :
                         "#94a3b8",
