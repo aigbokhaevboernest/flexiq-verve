@@ -64,15 +64,6 @@ const CurrencyWalletDetail = () => {
 
   // Withdraw (non-primary only): form dialog -> transaction PIN -> CodeGate
   const [withdrawOpen, setWithdrawOpen] = useState(false); // form dialog
-  // Daily sending limit left, shown in this wallet's currency (it is set in the account currency)
-  const { data: walletLimit } = useQuery({
-    queryKey: ["daily-limit-wallet", user?.id],
-    enabled: withdrawOpen && !!user && !!currency,
-    staleTime: 15_000,
-    // No currency passed: the limit comes back in the primary account currency, where it is set.
-    // It is converted to this wallet's currency below, with the same rates as the Convert screen.
-    queryFn: () => fetchDailyLimit(0),
-  });
   const [pinOpen, setPinOpen] = useState(false); // transaction PIN step
   const [pinInfo, setPinInfo] = useState({ amount: "", recipient: "" });
   const [gateOpen, setGateOpen] = useState(false);
@@ -208,11 +199,6 @@ const CurrencyWalletDetail = () => {
     const t = usdRates[currency];
     return f > 0 && t > 0 ? t / f : null;
   };
-  const limitCur = String(walletLimit?.currency || primaryCurrency || "").toUpperCase();
-  const walletPerLimit = limitToWalletRate(limitCur);
-  const limitInWallet: number | null = walletLimit && walletPerLimit ? round2(walletLimit.limit * walletPerLimit) : null;
-  const limitLeftInWallet: number | null =
-    walletLimit && walletPerLimit ? Math.max(0, round2(walletLimit.remaining * walletPerLimit)) : null;
 
   // Render nothing while redirecting a frozen account
   if (frozen) return null;
@@ -953,12 +939,6 @@ Flexiq Verve Support Team`,
                     className={`h-12 w-full min-w-0 rounded-xl px-4 text-base ${errors.amount ? "border-red-500" : ""}`}
                   />
                   {errors.amount && <p role="alert" className="text-xs text-red-500">{errors.amount}</p>}
-                  {walletLimit && limitInWallet !== null && limitLeftInWallet !== null && (
-                    <p className="text-xs text-muted-foreground">
-                      Daily limit: {formatMoney(limitInWallet, currency)} · Left today: {formatMoney(limitLeftInWallet, currency)}
-                      {currency !== limitCur && ` (from ${formatMoney(walletLimit.limit, walletLimit.currency)} primary limit)`}
-                    </p>
-                  )}
                 </div>
 
                 {/* Fields swap with a short fade/slide: old panel exits, then new one enters */}
