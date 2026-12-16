@@ -63,7 +63,7 @@ const Pending = () => {
   const rejected = status === "rejected";
 
   return (
-    <div className="page-enter relative flex min-h-screen items-center justify-center bg-navy px-4 py-8">
+    <div className="force-light page-enter relative flex min-h-screen items-center justify-center bg-navy px-4 py-8">
       {/* Photo + dark overlay, same as the login and PIN pages */}
       <div
         className="fixed inset-0 bg-cover bg-center"
@@ -128,7 +128,7 @@ const Pending = () => {
 
           <a
             href="mailto:support@flexiqverve.com"
-            className="mt-4 inline-block text-sm font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+            className="mt-4 inline-block text-sm font-semibold text-[#3F77D4] hover:text-[#3669BD] hover:underline"
           >
             support@flexiqverve.com
           </a>
@@ -138,7 +138,7 @@ const Pending = () => {
               onClick={() => checkStatus(true)}
               disabled={checking}
               size="lg"
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-base font-semibold text-white hover:bg-blue-700 disabled:opacity-80"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#3F77D4] text-base font-semibold text-white hover:bg-[#3669BD] disabled:opacity-80"
             >
               <RefreshCw className={`h-4 w-4 ${checking ? "animate-spin" : ""}`} />
               {checking ? "Checking…" : "Check status"}
