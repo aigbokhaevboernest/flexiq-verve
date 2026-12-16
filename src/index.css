@@ -78,6 +78,11 @@
     --sidebar-ring: 206 85% 62%;
 
     /* Brand dark palette */
+    /* Primary balance card — overwritten live by applyTheme() from the chosen theme colour */
+    --card-surface: 214 58% 52%;
+    --card-surface-dark: 216 58% 44%;
+    --card-surface-darker: 216 59% 40%;
+
     --navy: 222 60% 8%;            /* #0a0f1e */
     --navy-2: 220 50% 11%;         /* #0d1526 */
     --mediumblue: 206 85% 62%;     /* ~#4AABF0 */
