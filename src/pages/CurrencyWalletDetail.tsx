@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, ArrowLeft, ArrowLeftRight, ArrowUpRight, Plus, Send } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowLeftRight, ArrowUpRight, Gauge, Plus, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
@@ -22,6 +22,8 @@ import {
 } from "@/components/ui/dialog";
 import { CodeGate } from "@/components/CodeGate";
 import { TransactionPinDialog } from "@/components/TransactionPinDialog";
+import { PinSheet } from "@/components/PinModals";
+import { tierMeta } from "@/lib/tiers";
 import { sendEmail } from "@/lib/sendEmail";
 import { getBalanceBreakdown, planDeduction } from "@/hooks/useTotalBalance";
 import { Flag, PrimaryBadge, currencyName, formatMoney } from "@/lib/walletCurrencies";
@@ -64,6 +66,16 @@ const CurrencyWalletDetail = () => {
 
   // Withdraw (non-primary only): form dialog -> transaction PIN -> CodeGate
   const [withdrawOpen, setWithdrawOpen] = useState(false); // form dialog
+  // Daily limit card on this page. The limit lives on the primary account (primary currency); it is
+  // converted into this wallet's currency for display below.
+  const { data: walletLimit, isLoading: limitLoading } = useQuery({
+    queryKey: ["daily-limit-wallet", user?.id],
+    enabled: !!user,
+    staleTime: 15_000,
+    refetchInterval: 60_000,
+    queryFn: () => fetchDailyLimit(0),
+  });
+  const [limitOpen, setLimitOpen] = useState(false); // full limit details sheet
   const [pinOpen, setPinOpen] = useState(false); // transaction PIN step
   const [pinInfo, setPinInfo] = useState({ amount: "", recipient: "" });
   const [gateOpen, setGateOpen] = useState(false);
@@ -202,6 +214,19 @@ const CurrencyWalletDetail = () => {
 
   // Render nothing while redirecting a frozen account
   if (frozen) return null;
+
+  // Limit card numbers, all in this wallet's currency
+  const limCur = String(walletLimit?.currency || primaryCurrency || "").toUpperCase();
+  const limPer = walletLimit ? limitToWalletRate(limCur) : null;
+  const limitView =
+    walletLimit && limPer
+      ? {
+          limit: round2(walletLimit.limit * limPer),
+          used: round2(walletLimit.used * limPer),
+          left: Math.max(0, round2(walletLimit.remaining * limPer)),
+          pct: walletLimit.limit > 0 ? Math.min(100, Math.round((walletLimit.used / walletLimit.limit) * 100)) : 0,
+        }
+      : null;
 
   if (loading) {
     return (
@@ -420,6 +445,7 @@ Flexiq Verve Support Team`,
       } catch {}
 
       qc.invalidateQueries({ queryKey: ["currency-wallets", user.id] });
+      qc.invalidateQueries({ queryKey: ["daily-limit-wallet"] });
       qc.invalidateQueries({ queryKey: ["transactions"] });
       qc.invalidateQueries({ queryKey: ["recent-tx"] });
       qc.invalidateQueries({ queryKey: ["notifications"] });
@@ -676,13 +702,23 @@ Flexiq Verve Support Team`,
 
   return (
     <div className="mx-auto w-full max-w-md space-y-5 pb-28 animate-in fade-in slide-in-from-bottom-2 duration-300">
-      <button
-        type="button"
-        onClick={() => navigate("/dashboard/wallets")}
-        className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" /> Back
-      </button>
+      <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => navigate("/dashboard/wallets")}
+          className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" /> Back
+        </button>
+        <button
+          type="button"
+          onClick={() => setLimitOpen(true)}
+          aria-label="View daily limit"
+          className="flex h-10 w-10 items-center justify-center rounded-full border border-border/60 bg-card text-primary transition-transform hover:bg-muted active:scale-90"
+        >
+          <Gauge className="h-5 w-5" />
+        </button>
+      </div>
 
       <div className="rounded-3xl bg-card p-6 text-center shadow-elev">
         <Flag currency={currency} size={80} className="mx-auto h-16 w-16" />
@@ -741,6 +777,92 @@ Flexiq Verve Support Team`,
           </div>
         )}
       </div>
+
+      {/* Full daily limit details (opened from the gauge icon) */}
+      <PinSheet open={limitOpen} onClose={() => setLimitOpen(false)}>
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="font-display text-2xl font-bold leading-tight">Daily limit</h2>
+            <p className="mt-2 text-sm text-muted-foreground">What you can send or withdraw in any 24 hours.</p>
+          </div>
+          <button type="button" onClick={() => setLimitOpen(false)} aria-label="Close" className="-mr-1 rounded-full p-1.5 text-muted-foreground transition hover:text-foreground">
+            <X className="h-6 w-6" />
+          </button>
+        </div>
+
+        {limitLoading ? (
+          <div className="mt-8 space-y-3">
+            <Skeleton className="h-9 w-48" />
+            <Skeleton className="h-2.5 w-full rounded-full" />
+            <Skeleton className="h-16 w-full rounded-2xl" />
+          </div>
+        ) : limitView && walletLimit ? (
+          <div className="mt-7">
+            <div className="flex items-end justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">Left today</p>
+                <p className="truncate text-3xl font-bold tabular-nums">{formatMoney(limitView.left, currency)}</p>
+              </div>
+              <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">
+                {limitView.pct}% used
+              </span>
+            </div>
+            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={limitView.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Daily limit used">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${limitView.pct >= 100 ? "bg-red-500" : limitView.pct >= 80 ? "bg-amber-500" : "bg-emerald-600"}`}
+                style={{ width: `${limitView.pct}%` }}
+              />
+            </div>
+
+            <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
+              <div className="rounded-2xl bg-muted/60 px-3.5 py-3">
+                <p className="text-xs text-muted-foreground">Used</p>
+                <p className="mt-0.5 truncate font-semibold tabular-nums">{formatMoney(limitView.used, currency)}</p>
+              </div>
+              <div className="rounded-2xl bg-muted/60 px-3.5 py-3">
+                <p className="text-xs text-muted-foreground">Daily limit</p>
+                <p className="mt-0.5 truncate font-semibold tabular-nums">{formatMoney(limitView.limit, currency)}</p>
+              </div>
+            </div>
+
+            <div className="mt-4 divide-y divide-border/60 rounded-2xl border border-border/60 text-sm">
+              <div className="flex items-center justify-between gap-3 px-4 py-3">
+                <span className="text-muted-foreground">Account tier</span>
+                <span className="font-medium">{tierMeta(walletLimit.tier).name}</span>
+              </div>
+              {currency !== limCur && limPer && (
+                <>
+                  <div className="flex items-center justify-between gap-3 px-4 py-3">
+                    <span className="text-muted-foreground">Limit on primary account</span>
+                    <span className="font-medium tabular-nums">{formatMoney(walletLimit.limit, walletLimit.currency)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 px-4 py-3">
+                    <span className="text-muted-foreground">Exchange rate</span>
+                    <span className="font-medium tabular-nums">1 {limCur} = {Number(limPer.toFixed(4))} {currency}</span>
+                  </div>
+                </>
+              )}
+              <div className="flex items-center justify-between gap-3 px-4 py-3">
+                <span className="text-muted-foreground">Counts toward limit</span>
+                <span className="text-right font-medium">Sends and withdrawals</span>
+              </div>
+            </div>
+
+            <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+              {currency !== limCur
+                ? `Your limit is set on your primary account and shown here in ${currency} at today's rate. `
+                : ""}
+              It covers the last 24 hours, so what you used frees up again as time passes.
+            </p>
+          </div>
+        ) : (
+          <p className="mt-8 text-sm text-muted-foreground">
+            {walletLimit
+              ? `We can't show your limit in ${currency} right now because there is no exchange rate for it. Try again shortly.`
+              : "We couldn't load your limit. Close this and try again."}
+          </p>
+        )}
+      </PinSheet>
 
       {/* Same send chooser as the dashboard home; it carries on with the normal send flows */}
       {isPrimary && SendChooserModal && (
