@@ -26,6 +26,7 @@ const PUBLIC_PATHS = [
   "/forgot-password",
   "/reset-password",
   "/signup",
+  "/pending",
 ];
 
 export const PublicBrandTheme = () => {
