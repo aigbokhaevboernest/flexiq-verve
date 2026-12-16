@@ -172,6 +172,18 @@ export function applyTheme(prefs: ThemePrefs) {
   root.style.setProperty("--sidebar-accent-foreground", hslString(primary));
   root.style.setProperty("--sidebar-ring", hslString(primary));
 
+  // Primary balance card: the theme colour, held dark enough for white text.
+  // The default brand blue keeps the card's original look (#3d76ca).
+  const isBrand = prefs.color.trim().toLowerCase() === BRAND_PRIMARY.toLowerCase();
+  const cardL = Math.min(primary.l, 48);
+  const cardS = Math.max(45, Math.min(primary.s, 78));
+  const cardSurface = isBrand ? "214 58% 52%" : hslString({ h: primary.h, s: cardS, l: cardL });
+  const cardDark = isBrand ? "216 58% 44%" : hslString({ h: primary.h, s: cardS, l: Math.max(cardL - 8, 18) });
+  const cardDarker = isBrand ? "216 59% 40%" : hslString({ h: primary.h, s: cardS, l: Math.max(cardL - 12, 14) });
+  root.style.setProperty("--card-surface", cardSurface);
+  root.style.setProperty("--card-surface-dark", cardDark);
+  root.style.setProperty("--card-surface-darker", cardDarker);
+
   // Secondary: keep a soft surface tint + readable foreground
   const softSecondary = {
     h: secondary.h,
