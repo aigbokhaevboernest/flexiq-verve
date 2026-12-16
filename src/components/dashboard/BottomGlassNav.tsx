@@ -34,14 +34,12 @@ const THEMES = {
     pill: "255,255,255",
     pillA: 0.16,
     rimBase: 0.3,
-    bar: "linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.03) 45%, rgba(255,255,255,0.06) 100%), rgba(30,30,36,0.16)",
+    bar: "#1c1c22",
     barShadow:
-      "0 12px 32px rgba(0,0,0,0.38), 0 2px 6px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -1px 0 rgba(255,255,255,0.08)",
-    rimGradient:
-      "linear-gradient(135deg, rgba(255,255,255,0.75) 0%, rgba(255,255,255,0.12) 28%, rgba(255,255,255,0.04) 55%, rgba(255,255,255,0.14) 78%, rgba(255,255,255,0.55) 100%)",
-    sheen:
-      "linear-gradient(115deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0) 32%, rgba(255,255,255,0) 70%, rgba(255,255,255,0.07) 100%)",
-    base: 0.75,
+      "0 10px 28px rgba(0,0,0,0.5), 0 2px 6px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,255,255,0.1)",
+    rimGradient: "none",
+    sheen: "none",
+    base: 0.82,
   },
   light: {
     fg: "10,10,14",
@@ -49,14 +47,12 @@ const THEMES = {
     pill: "60,60,67",
     pillA: 0.11,
     rimBase: 0.12,
-    bar: "linear-gradient(180deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.2) 100%), rgba(255,255,255,0.06)",
+    bar: "#ffffff",
     barShadow:
-      "0 12px 32px rgba(20,20,40,0.16), 0 2px 6px rgba(20,20,40,0.08), inset 0 1px 0 rgba(255,255,255,0.95), inset 0 -1px 0 rgba(255,255,255,0.45)",
-    rimGradient:
-      "linear-gradient(135deg, rgba(255,255,255,1) 0%, rgba(255,255,255,0.3) 28%, rgba(255,255,255,0.1) 55%, rgba(255,255,255,0.35) 78%, rgba(255,255,255,0.95) 100%)",
-    sheen:
-      "linear-gradient(115deg, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0) 32%, rgba(255,255,255,0) 70%, rgba(255,255,255,0.2) 100%)",
-    base: 0.82,
+      "0 10px 28px rgba(20,20,40,0.18), 0 2px 6px rgba(20,20,40,0.1), 0 0 0 1px rgba(20,20,40,0.08)",
+    rimGradient: "none",
+    sheen: "none",
+    base: 0.86,
   },
 };
 
@@ -396,8 +392,6 @@ export const BottomGlassNav = ({ hidden = false }: Props) => {
             className="absolute inset-0 rounded-full"
             style={{
               background: theme.bar,
-              backdropFilter: "blur(6px) saturate(1.6) brightness(1.06)",
-              WebkitBackdropFilter: "blur(6px) saturate(1.6) brightness(1.06)",
               boxShadow: theme.barShadow,
               isolation: "isolate",
             }}
