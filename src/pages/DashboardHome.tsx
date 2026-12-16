@@ -317,7 +317,7 @@ const DashboardHome = () => {
   const goToWallets = () => navigate("/dashboard/wallets");
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
         <p className="text-sm text-muted-foreground">
           {firstName ? (
@@ -444,13 +444,13 @@ const DashboardHome = () => {
                   <div className="grid grid-cols-4 gap-2 sm:gap-3">
                     {quickActions.map((a) => {
                       const Icon = a.icon;
-                      const cls = `group flex flex-col items-center gap-1.5 rounded-2xl p-2.5 text-center transition-smooth ${cardTheme.tile}`;
+                      const cls = "group flex flex-col items-center gap-2 text-center transition-smooth active:scale-95";
                       const inner = (
                         <>
                           <span
-                            className={`flex h-9 w-9 items-center justify-center rounded-xl ${cardTheme.iconChip}`}
+                            className={`flex h-12 w-12 items-center justify-center rounded-full transition-smooth group-hover:bg-white/30 ${cardTheme.iconChip}`}
                           >
-                            <Icon className="h-4 w-4" />
+                            <Icon className="h-5 w-5" />
                           </span>
                           <span className="whitespace-nowrap text-xs font-medium">{a.label}</span>
                         </>
@@ -536,10 +536,10 @@ const DashboardHome = () => {
         </div>
 
         {/* Your card: swipeable stack, same behaviour as the Cards page */}
-        <Card className="flex flex-col overflow-hidden rounded-3xl border-border/60 px-6 pb-4 pt-6 shadow-card">
+        <Card className="flex flex-col overflow-hidden rounded-3xl border-border/60 px-4 pb-3 pt-3 shadow-card">
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold">Your card</p>
-            <Button variant="ghost" size="sm" className="h-8 text-xs" asChild>
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" asChild>
               <Link to="/dashboard/cards">
                 Manage
                 <ChevronRight className="ml-0.5 h-3.5 w-3.5" />
@@ -548,7 +548,6 @@ const DashboardHome = () => {
           </div>
           {(() => {
             const total = cards.length;
-            const top = total > 0 ? cards[cardIndex % total] : null;
             const loading = cardLoading || profLoading;
             const fallbackCard = {
               card_number: (profile as any)?.card_number,
@@ -556,30 +555,27 @@ const DashboardHome = () => {
             };
             const isInactive = (c: any) =>
               isFrozen || !!c?.frozen || (!!c?.status && c.status !== "active");
-            const topInactive = top ? isInactive(top) : isFrozen;
-            const hasCard = !!top || !!fallbackCard.card_number;
 
-            const statusLabel = isFrozen
-              ? "Account frozen"
-              : top?.status === "blocked"
-              ? "Card blocked"
-              : top?.status === "deleted"
-              ? "Card removed"
-              : top?.frozen || (top?.status && top.status !== "active")
-              ? "Card frozen"
-              : hasCard
-              ? "Active"
-              : "Not issued";
-            const statusColor = topInactive ? "#ff8503" : hasCard ? "#10b981" : "#94a3b8";
+            // Same states as the Cards page: the card greys out and a pill says why
+            const labelFor = (c: any): string | null =>
+              isFrozen
+                ? "Account frozen"
+                : c?.status === "blocked"
+                ? "Card blocked"
+                : c?.status === "deleted"
+                ? "Card removed"
+                : c?.frozen || (c?.status && c.status !== "active")
+                ? "Card frozen"
+                : null;
             const nextCard = () => setCardIndex((i) => (i + 1) % total);
 
             return (
               <>
                 <div
-                  className="relative mx-auto mt-3 w-full max-w-[400px]"
+                  className="relative mx-auto mt-2 w-full max-w-[236px]"
                   style={{
                     aspectRatio: "1.586 / 1",
-                    marginBottom: `${Math.min(Math.max(total - 1, 0), 2) * 14}px`,
+                    marginBottom: `${Math.min(Math.max(total - 1, 0), 2) * 9}px`,
                   }}
                 >
                   {total === 0 ? (
@@ -588,6 +584,7 @@ const DashboardHome = () => {
                         card={fallbackCard}
                         holderFallback={firstName}
                         inactive={isFrozen}
+                        overlayLabel={labelFor(fallbackCard)}
                         loading={loading}
                       />
                     </div>
@@ -605,8 +602,8 @@ const DashboardHome = () => {
                             onDragEnd={(_, info) => {
                               if (Math.abs(info.offset.x) > 100) nextCard();
                             }}
-                            initial={{ scale: 1 - offset * 0.05, y: offset * 14, opacity: 1, x: 0, rotate: 0 }}
-                            animate={{ scale: 1 - offset * 0.05, y: offset * 14, opacity: 1 - offset * 0.2, x: 0, rotate: 0 }}
+                            initial={{ scale: 1 - offset * 0.05, y: offset * 9, opacity: 1, x: 0, rotate: 0 }}
+                            animate={{ scale: 1 - offset * 0.05, y: offset * 9, opacity: 1 - offset * 0.2, x: 0, rotate: 0 }}
                             exit={{ x: 400, opacity: 0, rotate: 12, transition: { duration: 0.55, ease: [0.4, 0, 0.2, 1] } }}
                             whileDrag={{ rotate: 6, cursor: "grabbing" }}
                             transition={{ duration: 0.55, ease: [0.4, 0, 0.2, 1] }}
@@ -620,6 +617,7 @@ const DashboardHome = () => {
                               index={idx}
                               holderFallback={firstName}
                               inactive={isInactive(c)}
+                              overlayLabel={isTop ? labelFor(c) : null}
                             />
                           </motion.div>
                         );
@@ -630,7 +628,7 @@ const DashboardHome = () => {
 
                 {total > 1 && (
                   <>
-                    <div className="mt-2 flex items-center justify-center gap-1.5">
+                    <div className="mt-1.5 flex items-center justify-center gap-1.5">
                       {cards.map((c: any, i: number) => {
                         const isActiveDot = i === cardIndex % total;
                         return (
@@ -652,62 +650,47 @@ const DashboardHome = () => {
                         );
                       })}
                     </div>
-                    <p className="mt-1 text-center text-[11px] text-muted-foreground">
+                    <p className="mt-0.5 text-center text-[10px] text-muted-foreground">
                       Swipe card or tap a dot · {(cardIndex % total) + 1} of {total}
                     </p>
                   </>
                 )}
-
-                {/* Status row */}
-                <div className="mt-3 flex items-center justify-between rounded-xl bg-muted/50 px-3.5 py-2 text-xs">
-                  <span className="text-muted-foreground">Status</span>
-                  <span
-                    className="inline-flex items-center gap-1.5 font-semibold"
-                    style={{ color: statusColor }}
-                  >
-                    {topInactive ? (
-                      <Snowflake className="h-3.5 w-3.5" />
-                    ) : (
-                      <span
-                        className="h-1.5 w-1.5 rounded-full"
-                        style={{ backgroundColor: statusColor }}
-                      />
-                    )}
-                    {loading ? "—" : statusLabel}
-                  </span>
-                </div>
               </>
             );
           })()}
         </Card>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[
-          { label: "Credit", value: stats?.inSum, icon: ArrowDownLeft, positive: true },
-          { label: "Debit", value: stats?.outSum, icon: ArrowUpRight, positive: false },
-          { label: "Net", value: stats?.net, icon: TrendingUp, positive: (stats?.net ?? 0) >= 0 },
-        ].map((s) => {
-          const Icon = s.icon;
-          return (
-            <Card key={s.label} className="rounded-2xl border-border/60 px-4 py-3 shadow-card">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium text-muted-foreground">{s.label}</p>
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                  <Icon className="h-3.5 w-3.5" />
-                </span>
-              </div>
-              {statsLoading || s.value == null ? (
-                <Skeleton className="mt-1.5 h-6 w-24" />
-              ) : (
-                <p className={`mt-1 font-display text-lg font-bold tabular-nums ${s.positive ? "text-success" : "text-foreground"}`}>
-                  {formatMoney(Math.abs(s.value), currency || "USD")}
+      {/* One card for Credit / Debit / Net. Same all-time totals as before. */}
+      <Card className="rounded-2xl border-border/60 px-4 py-3 shadow-card">
+        <p className="text-xs font-semibold text-muted-foreground">All time</p>
+        <div className="mt-1 grid divide-y divide-border/60 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          {[
+            { label: "Credit", value: stats?.inSum, icon: ArrowDownLeft, positive: true },
+            { label: "Debit", value: stats?.outSum, icon: ArrowUpRight, positive: false },
+            { label: "Net", value: stats?.net, icon: TrendingUp, positive: (stats?.net ?? 0) >= 0 },
+          ].map((s) => {
+            const Icon = s.icon;
+            return (
+              <div key={s.label} className="flex items-center justify-between gap-3 py-2.5 sm:block sm:px-4 sm:first:pl-0">
+                <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
+                  {s.label}
                 </p>
-              )}
-            </Card>
-          );
-        })}
-      </div>
+                {statsLoading || s.value == null ? (
+                  <Skeleton className="h-5 w-24 sm:mt-1.5" />
+                ) : (
+                  <p className={`font-display text-base font-bold tabular-nums sm:mt-1 ${s.positive ? "text-success" : "text-foreground"}`}>
+                    {formatMoney(Math.abs(s.value), currency || "USD")}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </Card>
 
       <Card className="rounded-3xl border-border/60 p-6 shadow-card">
         <div className="flex items-center justify-between">
