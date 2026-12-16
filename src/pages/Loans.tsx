@@ -178,24 +178,21 @@ Flexiq Verve Support Team`,
     const loan = loans.find((l: any) => l.id === pendingLoanId);
     if (!loan) return;
 
-    await (supabase as any)
-      .from("profiles")
-      .update({ balance: Number((account as any).balance) + Number(loan.amount) })
-      .eq("id", user.id);
-
-    await supabase.from("transactions").insert({
-      user_id: user.id,
-      type: "loan_disbursement",
-      status: "completed",
-      amount: Number(loan.amount),
-      currency: loan.currency,
-      description: `Loan disbursement (${loan.term_months} months @ ${loan.interest_rate}%)`,
-    });
-
-    await (supabase as any)
-      .from("loans")
-      .update({ status: "completed", disbursed_at: new Date().toISOString() })
-      .eq("id", loan.id);
+    // One atomic server step: credits the balance, records the transaction and marks the loan
+    // completed. It refuses a second release of the same loan.
+    const { error: relErr } = await (supabase as any).rpc("release_loan", { p_loan_id: loan.id });
+    if (relErr) {
+      const missing = /could not find the function|PGRST202/i.test(`${relErr.code ?? ""} ${relErr.message ?? ""}`);
+      toast({
+        title: "Couldn't release funds",
+        description: missing
+          ? "Loan release is temporarily unavailable. Please contact support."
+          : relErr.message || "Please try again or contact support.",
+        variant: "destructive",
+      });
+      qc.invalidateQueries({ queryKey: ["loans"] });
+      return;
+    }
 
     qc.invalidateQueries({ queryKey: ["profile"] });
     qc.invalidateQueries({ queryKey: ["loans"] });
