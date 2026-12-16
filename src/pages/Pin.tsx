@@ -12,7 +12,6 @@ import { recordLoginActivity } from "@/lib/loginActivity";
 import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
 import {
   Loader2,
-  CheckCircle2,
   Check,
   Delete,
   Lock,
@@ -452,7 +451,7 @@ const NumericKeypad = ({
         }
       >
         {done ? (
-          <CheckCircle2 className="h-7 w-7" />
+          <UnlockIcon className="h-6 w-6" strokeWidth={2.25} />
         ) : busy ? (
           <Loader2 className="h-6 w-6 animate-spin" />
         ) : mode === "create" ? (
@@ -765,7 +764,7 @@ const Pin = () => {
     window.setTimeout(() => {
       setBusy(false);
       navigate(path, { replace: true });
-    }, 380);
+    }, celebrateRef.current ? 60 : 380);
   };
 
   const askedAboutBio = () => {
@@ -1156,16 +1155,20 @@ const Pin = () => {
       : pin.length / PIN_LENGTH;
   const ringColor = ringStatus === "error" ? "#ef4444" : ringStatus === "success" ? "#10b981" : "var(--pa)";
 
-  // Full-screen success moment; steps aside when the "unlock faster" prompt takes over
+  // Success scene: the digit sheet slides away, then the welcome screen plays until we navigate
   const [celebrate, setCelebrate] = useState(false);
+  const celebrateRef = useRef(false);
   useEffect(() => {
-    if ((pinStatus === "success" || confirmStatus === "success") && !offer) setCelebrate(true);
-  }, [pinStatus, confirmStatus]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (offer) setCelebrate(false);
-  }, [offer]);
-  const successTitle = mode === "create" ? "PIN set" : displayName ? `Welcome back, ${displayName}` : "Welcome back";
-  const successSub = mode === "create" ? "Your account is secured." : "Unlocking your account…";
+    const on = pinStatus === "success" || confirmStatus === "success";
+    celebrateRef.current = on;
+    setCelebrate(on);
+  }, [pinStatus, confirmStatus]);
+  const welcome =
+    mode === "create"
+      ? { label: displayName ? `All set, ${displayName}` : "All set", title: "PIN set", caption: "Your account is secured" }
+      : displayName
+      ? { label: "Welcome back", title: displayName, caption: "Unlocking your account" }
+      : { label: undefined, title: "Welcome back", caption: "Unlocking your account" };
 
   const title = !ready
     ? "\u00A0"
@@ -1270,6 +1273,8 @@ const Pin = () => {
 
         .pin-open-hero { animation: pin-open-hero 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
         .pin-open-sheet { animation: pin-open-sheet 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.08s backwards; }
+        @keyframes pin-close-sheet { from { transform: translateY(0); } to { transform: translateY(105%); } }
+        .pin-close-sheet { animation: pin-close-sheet 0.72s cubic-bezier(0.32, 0.72, 0, 1) 0.1s both; }
         .pin-open-rise { animation: pin-open-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
         .pin-open-fade { animation: pin-open-fade 0.5s ease-out backwards; }
         .pin-open-avatar { animation: pin-open-avatar 0.6s cubic-bezier(0.34, 1.4, 0.64, 1) 0.3s backwards; }
@@ -1289,7 +1294,7 @@ const Pin = () => {
 
         @media (prefers-reduced-motion: reduce) {
           .pin-pop, .pin-shake, .pin-breathe, .pin-blob, .pin-zzz, .pin-step, .pin-ripple, .pin-sheet,
-          .pin-open-hero, .pin-open-sheet, .pin-open-rise, .pin-open-fade, .pin-open-avatar, .pin-keys > * { animation: none; }
+          .pin-open-hero, .pin-open-sheet, .pin-close-sheet, .pin-open-rise, .pin-open-fade, .pin-open-avatar, .pin-keys > * { animation: none; }
         }
       `}</style>
 
@@ -1337,9 +1342,9 @@ const Pin = () => {
       {/* ── White sheet with a flowing top edge ─────────────────────────────── */}
       <div
         style={{ zoom: SHEET_ZOOM }}
-        className={`pin-open-sheet relative bg-white pb-[max(1.25rem,env(safe-area-inset-bottom))] transition-all duration-300 ease-in ${
-          leaving ? "translate-y-8 opacity-0" : ""
-        }`}
+        className={`${celebrate ? "pin-close-sheet" : "pin-open-sheet"} relative bg-white pb-[max(1.25rem,env(safe-area-inset-bottom))] ${
+          celebrate ? "" : "transition-all duration-300 ease-in"
+        } ${leaving && !celebrate ? "translate-y-8 opacity-0" : ""}`}
       >
         <svg
           aria-hidden
@@ -1413,11 +1418,6 @@ const Pin = () => {
                 </div>
               </div>
 
-              {ringStatus === "success" && (
-                <span className="pin-pop absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-white shadow-md ring-2 ring-white">
-                  <Check className="h-4 w-4" strokeWidth={3} />
-                </span>
-              )}
             </div>
           </div>
 
@@ -1498,7 +1498,7 @@ const Pin = () => {
         </div>
       </div>
 
-      <PinSuccess open={celebrate} title={successTitle} subtitle={successSub} />
+      <PinSuccess open={celebrate} label={welcome.label} title={welcome.title} caption={welcome.caption} />
 
       {/* ── Offer biometric unlock after a successful PIN ───────────────────── */}
       {offer && (
