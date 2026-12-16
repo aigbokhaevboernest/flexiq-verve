@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, KeyRound, Loader2, MailCheck, X } from "lucide-react";
+import { ArrowLeft, Delete, KeyRound, Loader2, MailCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { sendEmail } from "@/lib/sendEmail";
@@ -48,7 +48,7 @@ export const Modal = ({
           aria-modal="true"
         >
           <motion.div
-            className="w-full max-w-md rounded-t-[28px] border border-border/60 bg-card p-6 pb-[calc(env(safe-area-inset-bottom)+3.5rem)] text-card-foreground shadow-2xl sm:rounded-[28px] sm:pb-6"
+            className="max-h-[94dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] border border-border/60 bg-card p-6 pb-[calc(env(safe-area-inset-bottom)+3.5rem)] text-card-foreground shadow-2xl sm:rounded-[28px] sm:pb-6"
             initial={{ y: 70, opacity: 0, scale: 0.98 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 50, opacity: 0 }}
@@ -64,7 +64,64 @@ export const Modal = ({
   );
 };
 
-// ─── OTP-style boxes backed by one hidden input ──────────────────────────────
+// ─── Custom keypad (replaces the phone keyboard) ─────────────────────────────
+const KEYPAD_ROWS = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]];
+
+const Key = ({
+  children,
+  label,
+  onPress,
+  disabled,
+  subtle = false,
+}: {
+  children: ReactNode;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  subtle?: boolean;
+}) => (
+  <button
+    type="button"
+    aria-label={label}
+    disabled={disabled}
+    onClick={() => {
+      try { navigator.vibrate?.(8); } catch { /* ignore */ }
+      onPress();
+    }}
+    className={`group relative flex h-16 w-full select-none items-center justify-center rounded-[22px] font-display text-[28px] font-semibold tabular-nums text-foreground transition-all duration-100 [-webkit-tap-highlight-color:transparent] active:scale-90 disabled:pointer-events-none disabled:opacity-40 ${
+      subtle
+        ? "bg-transparent active:bg-muted"
+        : "border border-border/60 bg-gradient-to-b from-background to-muted/60 shadow-[0_6px_14px_-8px_rgba(15,23,42,0.35),inset_0_1px_0_rgba(255,255,255,0.5)] active:border-primary/50 active:from-primary/15 active:to-primary/5 active:shadow-none"
+    }`}
+  >
+    {children}
+  </button>
+);
+
+export const PinKeypad = ({
+  onDigit,
+  onDelete,
+  disabled = false,
+  busy = false,
+}: {
+  onDigit: (d: string) => void;
+  onDelete: () => void;
+  disabled?: boolean;
+  busy?: boolean;
+}) => (
+  <div className="mx-auto mt-5 grid max-w-[19rem] grid-cols-3 gap-2.5" role="group" aria-label="Number keypad">
+    {KEYPAD_ROWS.flat().map((d) => (
+      <Key key={d} label={d} disabled={disabled} onPress={() => onDigit(d)}>{d}</Key>
+    ))}
+    <div aria-hidden />
+    <Key label="0" disabled={disabled} onPress={() => onDigit("0")}>0</Key>
+    <Key label="Delete" subtle disabled={disabled} onPress={onDelete}>
+      {busy ? <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /> : <Delete className="h-7 w-7 text-muted-foreground" strokeWidth={1.7} />}
+    </Key>
+  </div>
+);
+
+// ─── OTP-style boxes + on-screen keypad (no <input>, so no phone keyboard) ───
 export const OtpField = ({
   value,
   onChange,
@@ -82,47 +139,59 @@ export const OtpField = ({
   disabled?: boolean;
   label: string;
 }) => {
-  const ref = useRef<HTMLInputElement>(null);
+  // Always read the latest value inside the key handlers
+  const valueRef = useRef(value);
+  valueRef.current = value;
+
+  const press = (d: string) => {
+    if (disabled || valueRef.current.length >= length) return;
+    onChange(valueRef.current + d);
+  };
+  const back = () => {
+    if (disabled) return;
+    onChange(valueRef.current.slice(0, -1));
+  };
+
+  // Desktop: allow the physical keyboard too (no input element involved)
   useEffect(() => {
-    const t = window.setTimeout(() => ref.current?.focus(), 150);
-    return () => window.clearTimeout(t);
-  }, []);
+    const onKey = (e: KeyboardEvent) => {
+      if (/^\d$/.test(e.key)) press(e.key);
+      else if (e.key === "Backspace") back();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disabled, length]);
+
   return (
-    <div className="relative" onClick={() => ref.current?.focus()}>
-      <input
-        ref={ref}
-        value={value}
-        disabled={disabled}
-        inputMode="numeric"
-        pattern="[0-9]*"
-        autoComplete={secure ? "off" : "one-time-code"}
-        maxLength={length}
+    <div>
+      <div
+        role="group"
         aria-label={label}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, length))}
-        className="absolute inset-0 z-10 h-full w-full cursor-text opacity-0"
-      />
-      <div className={`flex justify-center gap-2.5 ${error ? "animate-[shake_0.4s]" : ""}`}>
+        className={`flex justify-center gap-2.5 ${error ? "animate-[shake_0.4s]" : ""}`}
+      >
         {Array.from({ length }).map((_, i) => {
           const filled = i < value.length;
           const active = i === value.length && !disabled;
           return (
             <span
               key={i}
-              className={`flex h-14 w-11 items-center justify-center rounded-2xl border-2 font-display text-xl font-semibold tabular-nums transition-colors ${
+              className={`flex h-14 w-11 items-center justify-center rounded-2xl border-2 font-display text-xl font-semibold tabular-nums transition-all duration-150 ${
                 error
                   ? "border-red-400 bg-red-500/10 text-red-500"
                   : active
-                  ? "border-primary bg-background"
+                  ? "border-primary bg-background shadow-[0_0_0_4px_hsl(var(--primary)/0.12)]"
                   : filled
                   ? "border-transparent bg-primary/10 text-foreground"
                   : "border-transparent bg-muted"
               }`}
             >
-              {filled ? (secure ? "•" : value[i]) : ""}
+              {filled ? (secure ? <span className="h-3 w-3 rounded-full bg-foreground" /> : value[i]) : ""}
             </span>
           );
         })}
       </div>
+      <PinKeypad onDigit={press} onDelete={back} disabled={disabled} />
     </div>
   );
 };
