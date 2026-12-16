@@ -236,6 +236,7 @@ Flexiq Verve Support Team`,
     navigate("/dashboard/success", {
       state: {
         pending: false,
+        success: true,
         title: "Loan disbursed",
         message: "Your loan has been released to your balance.",
         receipt: false,
