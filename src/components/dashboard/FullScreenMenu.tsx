@@ -144,6 +144,68 @@ const IconTile = ({ icon: Icon, grad, size = "md" }: { icon: LucideIcon; grad: s
   </span>
 );
 
+// Defined at module level on purpose: when these lived inside FullScreenMenu they were new
+// component types on every render, so React threw the rows away and rebuilt them (the flicker).
+const Chevron = ({ locked }: { locked?: boolean }) => (
+  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-primary">
+    {locked ? <Lock className="h-3.5 w-3.5 text-muted-foreground" /> : <ChevronRight className="h-4 w-4" strokeWidth={2.4} />}
+  </span>
+);
+
+const Row = ({
+  item,
+  nested = false,
+  active,
+  frozen,
+  onGo,
+}: {
+  item: Item;
+  nested?: boolean;
+  active: boolean;
+  frozen: boolean;
+  onGo: (item: Item) => void;
+}) => {
+  const locked = !!item.frozenBlocked && frozen;
+  const soon = !!item.unavailable;
+  const dim = locked || soon;
+  return (
+    <button
+      type="button"
+      onClick={() => onGo(item)}
+      className={`flex w-full items-center gap-3.5 px-4 text-left transition-colors active:bg-muted/70 ${
+        nested ? "py-2.5 pl-6" : "py-3"
+      } ${active ? "bg-primary/10" : "hover:bg-muted/40"} ${dim ? "opacity-55" : ""}`}
+    >
+      <span className={`relative ${dim ? "grayscale" : ""}`}>
+        {nested ? (
+          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-muted ${active ? "text-primary" : "text-muted-foreground"}`}>
+            <item.icon className="h-4 w-4" />
+          </span>
+        ) : (
+          <IconTile icon={item.icon} grad={item.grad} />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className={`truncate text-[15px] font-semibold ${active ? "text-primary" : "text-foreground"}`}>{item.label}</span>
+          {soon && (
+            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+              Coming soon
+            </span>
+          )}
+        </span>
+        {item.sub && !nested && <span className="block truncate text-xs text-muted-foreground">{item.sub}</span>}
+      </span>
+      {!!item.badge && item.badge > 0 && (
+        <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white">
+          {item.badge > 9 ? "9+" : item.badge}
+        </span>
+      )}
+      <Chevron locked={locked} />
+    </button>
+  );
+};
+
 export const FullScreenMenu = ({
   open,
   onClose,
@@ -320,55 +382,6 @@ export const FullScreenMenu = ({
     navigate("/login", { replace: true });
   };
 
-  const Chevron = ({ locked }: { locked?: boolean }) => (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-primary">
-      {locked ? <Lock className="h-3.5 w-3.5 text-muted-foreground" /> : <ChevronRight className="h-4 w-4" strokeWidth={2.4} />}
-    </span>
-  );
-
-  const Row = ({ item, nested = false }: { item: Item; nested?: boolean }) => {
-    const active = isActive(item.to);
-    const locked = !!item.frozenBlocked && frozen;
-    const soon = !!item.unavailable;
-    const dim = locked || soon;
-    return (
-      <button
-        type="button"
-        onClick={() => go(item)}
-        className={`flex w-full items-center gap-3.5 px-4 text-left transition-colors active:bg-muted/70 ${
-          nested ? "py-2.5 pl-6" : "py-3"
-        } ${active ? "bg-primary/10" : "hover:bg-muted/40"} ${dim ? "opacity-55" : ""}`}
-      >
-        <span className={`relative ${dim ? "grayscale" : ""}`}>
-          {nested ? (
-            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-muted ${active ? "text-primary" : "text-muted-foreground"}`}>
-              <item.icon className="h-4 w-4" />
-            </span>
-          ) : (
-            <IconTile icon={item.icon} grad={item.grad} />
-          )}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            <span className={`truncate text-[15px] font-semibold ${active ? "text-primary" : "text-foreground"}`}>{item.label}</span>
-            {soon && (
-              <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                Coming soon
-              </span>
-            )}
-          </span>
-          {item.sub && !nested && <span className="block truncate text-xs text-muted-foreground">{item.sub}</span>}
-        </span>
-        {!!item.badge && item.badge > 0 && (
-          <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white">
-            {item.badge > 9 ? "9+" : item.badge}
-          </span>
-        )}
-        <Chevron locked={locked} />
-      </button>
-    );
-  };
-
   const node = (
     <AnimatePresence>
       {open && (
@@ -377,7 +390,8 @@ export const FullScreenMenu = ({
           role="dialog"
           aria-modal="true"
           aria-label="Menu"
-          className="fixed inset-0 z-[80] flex flex-col bg-background font-sans text-foreground"
+          className="fixed inset-x-0 top-0 z-[80] flex h-[100dvh] flex-col bg-background font-sans text-foreground"
+          style={{ willChange: "transform, opacity" }}
           initial={{ opacity: 0, y: 28 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 28 }}
@@ -420,12 +434,12 @@ export const FullScreenMenu = ({
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+24px)]">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+96px)]">
             {/* profile card */}
             <button
               type="button"
               onClick={() => leave("/dashboard/profile")}
-              className="relative flex w-full items-center gap-3.5 overflow-hidden rounded-3xl bg-gradient-primary p-4 text-left text-primary-foreground shadow-lg transition active:scale-[0.99]"
+              className="relative flex w-full items-center gap-3.5 overflow-hidden rounded-3xl bg-gradient-primary p-4 text-left text-primary-foreground shadow-lg transition-transform active:scale-[0.99]"
             >
               <span className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10" />
               <span className="pointer-events-none absolute -bottom-12 right-10 h-28 w-28 rounded-full bg-white/10" />
@@ -465,7 +479,7 @@ export const FullScreenMenu = ({
                 ) : (
                   <div className="divide-y divide-border/60">
                     {results.map((i) => (
-                      <Row key={i.key} item={i} />
+                      <Row key={i.key} item={i} active={isActive(i.to)} frozen={frozen} onGo={go} />
                     ))}
                   </div>
                 )}
@@ -474,36 +488,27 @@ export const FullScreenMenu = ({
               <>
                 {/* quick tiles */}
                 <div className="mt-4 grid grid-cols-3 gap-3">
-                  {QUICK_ITEMS.map((item, idx) => {
+                  {QUICK_ITEMS.map((item) => {
                     const locked = !!item.frozenBlocked && frozen;
                     return (
-                      <motion.button
+                      <button
                         key={item.key}
                         type="button"
                         onClick={() => go(item)}
-                        initial={{ opacity: 0, y: 12 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.08 + idx * 0.05, duration: 0.3 }}
-                        className={`relative flex flex-col items-center gap-2 rounded-3xl border border-border/60 bg-card px-2 py-4 shadow-sm transition active:scale-95 ${locked ? "opacity-55" : ""}`}
+                        className={`relative flex flex-col items-center gap-2 rounded-3xl border border-border/60 bg-card px-2 py-4 shadow-sm transition-transform active:scale-95 ${locked ? "opacity-55" : ""}`}
                       >
                         <span className={locked ? "grayscale" : ""}>
                           <IconTile icon={item.icon} grad={item.grad} size="lg" />
                         </span>
                         <span className="text-xs font-semibold">{item.label}</span>
                         {locked && <Lock className="absolute right-3 top-3 h-3.5 w-3.5 text-muted-foreground" />}
-                      </motion.button>
+                      </button>
                     );
                   })}
                 </div>
 
-                {SECTIONS.map((section, si) => (
-                  <motion.div
-                    key={section.title}
-                    className="mt-5"
-                    initial={{ opacity: 0, y: 14 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.12 + si * 0.05, duration: 0.32 }}
-                  >
+                {SECTIONS.map((section) => (
+                  <div key={section.title} className="mt-5">
                     <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       {section.title}
                     </p>
@@ -537,28 +542,23 @@ export const FullScreenMenu = ({
                                     className="overflow-hidden bg-muted/30"
                                   >
                                     {item.children.map((c) => (
-                                      <Row key={c.key} item={c} nested />
+                                      <Row key={c.key} item={c} nested active={isActive(c.to)} frozen={frozen} onGo={go} />
                                     ))}
                                   </motion.div>
                                 )}
                               </AnimatePresence>
                             </div>
                           ) : (
-                            <Row key={item.key} item={item} />
+                            <Row key={item.key} item={item} active={isActive(item.to)} frozen={frozen} onGo={go} />
                           )
                         )}
                       </div>
                     </div>
-                  </motion.div>
+                  </div>
                 ))}
 
                 {/* settings strip: biometric (passkey) + language */}
-                <motion.div
-                  className="mt-5"
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.36, duration: 0.32 }}
-                >
+                <div className="mt-5">
                   <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Preferences</p>
                   <div className="divide-y divide-border/60 overflow-hidden rounded-3xl border border-border/60 bg-card shadow-sm">
                     <div className="flex items-center gap-3.5 px-4 py-3">
@@ -596,22 +596,19 @@ export const FullScreenMenu = ({
                       <Chevron />
                     </button>
                   </div>
-                </motion.div>
+                </div>
 
                 {/* logout (asks first) */}
-                <motion.button
+                <button
                   type="button"
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.42, duration: 0.3 }}
                   onClick={() => setConfirmLogout(true)}
-                  className="mt-5 flex w-full items-center gap-3.5 rounded-3xl border border-border/60 bg-card px-4 py-3 text-left shadow-sm transition active:scale-[0.99]"
+                  className="mt-5 flex w-full items-center gap-3.5 rounded-3xl border border-border/60 bg-card px-4 py-3 text-left shadow-sm transition-transform active:scale-[0.99]"
                 >
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
                     <LogOut className="h-5 w-5" strokeWidth={2.1} />
                   </span>
                   <span className="flex-1 text-[15px] font-semibold text-destructive">Logout</span>
-                </motion.button>
+                </button>
               </>
             )}
           </div>
