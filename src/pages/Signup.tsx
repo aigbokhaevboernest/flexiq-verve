@@ -308,16 +308,16 @@ const Signup = () => {
 
       // 2) Create the account.
       // Clear any old PIN unlock BEFORE the session exists. The moment signUp
-      // returns, GuestOnly sees a logged-in user and sends them to /pin (not
-      // /dashboard) because the PIN isn't unlocked, so the dashboard never paints.
+      // returns, GuestOnly sees a logged-in user and redirects away from /signup,
+      // so the PIN must not look unlocked from an earlier session.
       sessionStorage.removeItem("flexiq_pin_ok");
 
       const { data, error } = await supabase.auth.signUp({
         email: form.email.trim(),
         password: form.password,
         options: {
-          // Email links also land on the PIN screen, never straight on the dashboard
-          emailRedirectTo: `${window.location.origin}/pin`,
+          // Email links land on the confirmation screen, never straight on the dashboard
+          emailRedirectTo: `${window.location.origin}/verify-email`,
           data: {
             first_name: form.first_name,
             last_name: form.last_name,
@@ -355,13 +355,20 @@ const Signup = () => {
         return;
       }
 
-      // Go to the PIN screen right away (replace: Back never returns to signup).
-      // The profile setup below keeps running in the background.
       // New accounts always need to create a PIN: cache that so /pin paints the right form instantly
       try {
         if (data.user) localStorage.setItem(`hasPinSetup:${data.user.id}`, "0");
       } catch {}
-      navigate("/pin", { replace: true });
+
+      // 3) Email confirmation: the server creates a 6-digit code, stores its hash in the
+      //    database and emails it to the new user. The browser never sees the code.
+      //    Fire-and-forget: the confirmation screen has a "Resend code" button if this fails.
+      void supabase.functions.invoke("send-email-code").catch(() => {});
+
+      // Go to the confirmation screen right away (replace: Back never returns to signup).
+      // After the code is confirmed that screen sends the user on to /pin.
+      // The profile setup below keeps running in the background.
+      navigate("/verify-email", { replace: true, state: { sent: true } });
 
       if (data.user) {
         await new Promise((res) => setTimeout(res, 1500));
@@ -415,7 +422,7 @@ Flexiq Verve Support Team`,
 
       toast({
         title: "Account created",
-        description: "Welcome to Flexiq Verve, Create a pin to continue!",
+        description: "We emailed you a confirmation code. Enter it to continue.",
       });
     } catch (err: any) {
       clearTimeout(releaseTimeout);
