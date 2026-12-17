@@ -15,6 +15,8 @@ const LOCK_PATH = "/pin";
 const SIGN_OUT_ON_TIMEOUT = false;
 
 const PIN_OK_KEY = "flexiq_pin_ok";
+// Read once by the PIN page to show the "Session expired" toast.
+const EXPIRED_KEY = "flexiq_session_expired";
 const LAST_ACTIVITY_KEY = "flexiq:last-activity";
 const FORCE_LOCK_KEY = "flexiq:force-lock";
 
@@ -63,6 +65,7 @@ async function lockSession(reason: string) {
 
   try {
     sessionStorage.removeItem(PIN_OK_KEY); // forces the PIN screen
+    sessionStorage.setItem(EXPIRED_KEY, "1"); // PIN page shows the toast
   } catch {
     /* ignore */
   }
@@ -162,6 +165,7 @@ function useIdleController(enabled: boolean, loading: boolean) {
       if (e.key === FORCE_LOCK_KEY && e.newValue) {
         try {
           sessionStorage.removeItem(PIN_OK_KEY);
+          sessionStorage.setItem(EXPIRED_KEY, "1");
         } catch {
           /* ignore */
         }
