@@ -29,7 +29,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -39,6 +38,7 @@ import { toast } from "sonner";
 import { NotificationsPanel } from "@/components/NotificationsPanel";
 import { useRealtimeProfile } from "@/hooks/useRealtimeProfile";
 import { BottomGlassNav } from "@/components/dashboard/BottomGlassNav";
+import { FullScreenMenu } from "@/components/dashboard/FullScreenMenu";
 import { showFrozenToast } from "@/lib/frozenToast";
 
 // Same order as the bottom bar, so a page slides left/right the way the tabs sit.
@@ -154,6 +154,9 @@ const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
         </NavLink>
         <NavLink to="/dashboard/wallets" onClick={onNavigate} className={linkClass}>
           <WalletCards className="h-4 w-4" /> Wallets
+        </NavLink>
+        <NavLink to="/dashboard/convert" onClick={handleFrozenNav} className={linkClass}>
+          <ArrowLeftRight className="h-4 w-4" /> Convert
         </NavLink>
         <NavLink to="/dashboard/receive" onClick={onNavigate} className={linkClass}>
           <Wallet className="h-4 w-4" /> Add money
@@ -304,16 +307,20 @@ export const DashboardLayout = () => {
 
       <div className="lg:pl-64">
         <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border/60 bg-background/80 px-4 backdrop-blur sm:px-6">
-          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="lg:hidden">
-                <Menu className="h-5 w-5" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="w-72 p-0">
-              <SidebarContent onNavigate={() => setMobileOpen(false)} />
-            </SheetContent>
-          </Sheet>
+          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
+            <Menu className="h-5 w-5" />
+          </Button>
+          {/* Phones and tablets: the menu opens full screen */}
+          <div className="lg:hidden">
+            <FullScreenMenu
+              open={mobileOpen}
+              onClose={() => setMobileOpen(false)}
+              dark={dark}
+              onToggleTheme={toggleTheme}
+              avatarUrl={avatarUrl}
+              initials={initials}
+            />
+          </div>
 
           <div className="relative hidden flex-1 max-w-md md:block">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
