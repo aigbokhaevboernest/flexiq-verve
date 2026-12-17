@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Menu as MenuIcon, Wallet, Home, ArrowLeftRight, WalletCards, Banknote } from "lucide-react";
+import { Menu as MenuIcon, Wallet, Home, WalletCards, Banknote } from "lucide-react";
 
 const FORCE_DARK_STYLE = false;
 const USE_BRAND_COLOR = false;
@@ -25,29 +25,31 @@ const COUNT = items.length;
 const SPRING = "cubic-bezier(0.34, 1.4, 0.64, 1)";
 const TRACK_H = 56;
 
+// The bar is now mostly opaque so whatever is behind it can't wash out the
+// icons/labels. Active item is pure white (dark mode) or pure black (light mode).
 const THEMES = {
   dark: {
     fg: "255,255,255",
-    active: "#0A84FF",
+    active: "#FFFFFF",
     pill: "255,255,255",
-    pillA: 0.16,
+    pillA: 0.18,
     rimBase: 0.3,
-    bar: "linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.03) 45%, rgba(255,255,255,0.06) 100%), rgba(30,30,36,0.16)",
+    bar: "linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 100%), rgba(24,24,28,0.94)",
     barShadow:
-      "0 12px 32px rgba(0,0,0,0.38), 0 2px 6px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -1px 0 rgba(255,255,255,0.08)",
+      "0 12px 32px rgba(0,0,0,0.38), 0 2px 6px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(255,255,255,0.06)",
     rimGradient:
-      "linear-gradient(135deg, rgba(255,255,255,0.75) 0%, rgba(255,255,255,0.12) 28%, rgba(255,255,255,0.04) 55%, rgba(255,255,255,0.14) 78%, rgba(255,255,255,0.55) 100%)",
+      "linear-gradient(135deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.1) 28%, rgba(255,255,255,0.04) 55%, rgba(255,255,255,0.12) 78%, rgba(255,255,255,0.45) 100%)",
     sheen:
-      "linear-gradient(115deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0) 32%, rgba(255,255,255,0) 70%, rgba(255,255,255,0.07) 100%)",
+      "linear-gradient(115deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 32%, rgba(255,255,255,0) 70%, rgba(255,255,255,0.04) 100%)",
     base: 0.75,
   },
   light: {
     fg: "10,10,14",
-    active: "#007AFF",
+    active: "#000000",
     pill: "60,60,67",
-    pillA: 0.11,
+    pillA: 0.12,
     rimBase: 0.12,
-    bar: "linear-gradient(180deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.2) 100%), rgba(255,255,255,0.06)",
+    bar: "linear-gradient(180deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.2) 100%), rgba(250,250,252,0.94)",
     barShadow:
       "0 12px 32px rgba(20,20,40,0.16), 0 2px 6px rgba(20,20,40,0.08), inset 0 1px 0 rgba(255,255,255,0.95), inset 0 -1px 0 rgba(255,255,255,0.45)",
     rimGradient:
@@ -58,7 +60,12 @@ const THEMES = {
   },
 };
 
-type Props = { hidden?: boolean; onOpenMenu?: () => void };
+type Props = {
+  hidden?: boolean;
+  onOpenMenu?: () => void;
+  /** Pass the menu's open state so the highlight stays on "Menu" while it is open. */
+  menuOpen?: boolean;
+};
 
 type Sim = {
   x: number;
@@ -72,7 +79,7 @@ type Sim = {
   last: number;
 };
 
-export const BottomGlassNav = ({ hidden = false, onOpenMenu }: Props) => {
+export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
 
@@ -86,6 +93,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu }: Props) => {
   const trackW = useRef(0);
   // Guards against one tap firing both pointer-up and click
   const lastGo = useRef(0);
+  const menuTimer = useRef<number | undefined>(undefined);
 
   const [dark, setDark] = useState(
     () =>
@@ -113,13 +121,19 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu }: Props) => {
   activeColorRef.current = activeColor;
 
   const clean = pathname.replace(/\/$/, "");
-  const activeIdx = items.findIndex((i) =>
+  const routeIdx = items.findIndex((i) =>
     i.exact
       ? i.matches.includes(clean)
       : i.matches.some((m) => clean === m || clean.startsWith(m + "/"))
   );
+  // While the menu is open, "Menu" (index 0) is the active item.
+  const activeIdx = menuOpen ? 0 : routeIdx;
   const activeRef = useRef(activeIdx);
   activeRef.current = activeIdx;
+  const routeRef = useRef(routeIdx);
+  routeRef.current = routeIdx;
+  const menuOpenRef = useRef(menuOpen);
+  menuOpenRef.current = menuOpen;
 
   const shown = !hidden;
 
@@ -140,20 +154,6 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu }: Props) => {
     reduceMotion.current = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
-  }, []);
-
-  useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
-    const read = () => {
-      trackW.current = el.clientWidth - 8;
-      apply();
-    };
-    read();
-    const ro = new ResizeObserver(read);
-    ro.observe(el);
-    return () => ro.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const apply = useCallback(() => {
@@ -226,6 +226,19 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu }: Props) => {
     });
   }, []);
 
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const read = () => {
+      trackW.current = el.clientWidth - 8;
+      apply();
+    };
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [apply]);
+
   const kick = useCallback(() => {
     const s = sim.current;
     if (s.raf) return;
@@ -278,7 +291,13 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu }: Props) => {
     apply();
   }, [apply, dark, activeIdx]);
 
-  useEffect(() => () => cancelAnimationFrame(sim.current.raf), []);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(sim.current.raf);
+      window.clearTimeout(menuTimer.current);
+    },
+    []
+  );
 
   useEffect(() => {
     const s = sim.current;
@@ -310,7 +329,11 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu }: Props) => {
 
     const item = items[i];
     if (item.to === null) {
-      onOpenMenu?.();
+      // Open the menu AFTER the current pointer/click sequence has finished.
+      // Opening it synchronously lets the trailing "click" land on the freshly
+      // mounted overlay and close it again, which looked like a bounce-back.
+      window.clearTimeout(menuTimer.current);
+      menuTimer.current = window.setTimeout(() => onOpenMenu?.(), 60);
       return;
     }
     if (clean !== item.to) navigate(item.to);
@@ -336,8 +359,14 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu }: Props) => {
     if (!s.dragging) return;
     const i = Math.round(posFromEvent(e));
     s.dragging = false;
-    s.target = items[i].to === null ? Math.max(activeRef.current, 0) : i;
+    // Menu isn't a page: stay on it if the parent reports menuOpen,
+    // otherwise settle back on the current route's tab.
+    s.target =
+      items[i].to === null && menuOpenRef.current === undefined
+        ? Math.max(routeRef.current, 0)
+        : i;
     kick();
+    e.preventDefault();
     go(i);
   };
 
@@ -386,8 +415,8 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu }: Props) => {
             className="absolute inset-0 rounded-full"
             style={{
               background: theme.bar,
-              backdropFilter: "blur(6px) saturate(1.6) brightness(1.06)",
-              WebkitBackdropFilter: "blur(6px) saturate(1.6) brightness(1.06)",
+              backdropFilter: "blur(24px) saturate(1.4)",
+              WebkitBackdropFilter: "blur(24px) saturate(1.4)",
               boxShadow: theme.barShadow,
               isolation: "isolate",
             }}
@@ -488,7 +517,6 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu }: Props) => {
           </div>
         </div>
       </nav>
-
     </>
   );
 };
