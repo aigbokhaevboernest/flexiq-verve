@@ -60,7 +60,7 @@ type Item = {
   to?: string;
   /** blocked while the account is frozen (same rule as the sidebar) */
   frozenBlocked?: boolean;
-  /** "Feature not available" toast instead of navigating */
+  /** "Feature not available" toast instead of navigating (menu stays open) */
   unavailable?: boolean;
   /** number shown in a small badge */
   badge?: number;
@@ -131,6 +131,24 @@ const QUICK_ITEMS: Item[] = [
   { key: "support", label: "Support", icon: Headphones, grad: TONE.brand, to: "/dashboard/support", sub: "Chat with our team", kw: "help chat contact" },
 ];
 
+// ── Passkey (biometric login) helpers ──
+// A passkey is bound to this browser/device, so "is it on?" is answered by whether
+// a credential id was saved here for the signed-in user.
+const passkeyStoreKey = (userId?: string) => `passkey:${userId || "anon"}`;
+
+const readPasskey = (userId?: string): boolean => {
+  try {
+    return !!localStorage.getItem(passkeyStoreKey(userId));
+  } catch {
+    return false;
+  }
+};
+
+const toB64Url = (buf: ArrayBuffer) =>
+  btoa(String.fromCharCode(...new Uint8Array(buf)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 
 const IconTile = ({ icon: Icon, grad, size = "md" }: { icon: LucideIcon; grad: string; size?: "md" | "lg" }) => (
   <span
@@ -173,12 +191,112 @@ export const FullScreenMenu = ({
   const [lang] = usePref("lang", "en");
   const dragControls = useDragControls();
 
+  // ── passkey state: on only if a passkey was created on THIS browser ──
+  const [passkeyOn, setPasskeyOn] = useState<boolean>(() => readPasskey(user?.id));
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+
+  // Re-check every time the menu opens (or the user changes)
+  useEffect(() => {
+    if (!open) return;
+    const has = readPasskey(user?.id);
+    setPasskeyOn(has);
+    // keep the saved preference in line with what this browser really has
+    if (has !== !!biometric) setBiometric(has);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, user?.id]);
+
   const fullName =
     `${(profile as any)?.first_name || ""} ${(profile as any)?.last_name || ""}`.trim() || "Your account";
   const tier = Math.min(3, Math.max(1, Number(tierData ?? (profile as any)?.tier) || 1));
   const verified = verification?.status === "approved";
   const langLabel =
     [...POPULAR_LANGS, ...MORE_LANGS].find((l: any) => l.code === lang)?.label || "English";
+
+  const onToggleBiometric = async (next: boolean) => {
+    if (passkeyBusy) return;
+
+    // Turning off: forget the passkey on this browser
+    if (!next) {
+      try {
+        localStorage.removeItem(passkeyStoreKey(user?.id));
+      } catch {
+        /* ignore */
+      }
+      setPasskeyOn(false);
+      setBiometric(false);
+      toast.success("Biometric login turned off on this browser");
+      return;
+    }
+
+    // Turning on: if a passkey already exists here, just switch on
+    if (readPasskey(user?.id)) {
+      setPasskeyOn(true);
+      setBiometric(true);
+      return;
+    }
+
+    // Otherwise prompt the device to create a passkey (Face ID / fingerprint / screen lock)
+    try {
+      const supported =
+        typeof window !== "undefined" &&
+        !!window.PublicKeyCredential &&
+        (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?.());
+      if (!supported) {
+        toast.error("Passkeys aren't available here", {
+          description: "This browser or device doesn't support Face ID, fingerprint or screen-lock sign-in.",
+        });
+        return;
+      }
+
+      setPasskeyBusy(true);
+      const challenge = crypto.getRandomValues(new Uint8Array(32));
+      const cred = (await navigator.credentials.create({
+        publicKey: {
+          challenge,
+          rp: { name: "Flexiq", id: window.location.hostname },
+          user: {
+            id: new TextEncoder().encode(user?.id || "user"),
+            name: user?.email || fullName,
+            displayName: fullName,
+          },
+          pubKeyCredParams: [
+            { type: "public-key", alg: -7 },
+            { type: "public-key", alg: -257 },
+          ],
+          authenticatorSelection: {
+            authenticatorAttachment: "platform",
+            userVerification: "required",
+            residentKey: "preferred",
+          },
+          timeout: 60_000,
+          attestation: "none",
+        },
+      })) as PublicKeyCredential | null;
+
+      if (!cred) throw new Error("No credential returned");
+
+      try {
+        localStorage.setItem(passkeyStoreKey(user?.id), toB64Url(cred.rawId));
+      } catch {
+        /* ignore */
+      }
+      setPasskeyOn(true);
+      setBiometric(true);
+      toast.success("Passkey created", { description: "You can now sign in with your biometrics on this browser." });
+    } catch (err: any) {
+      setPasskeyOn(false);
+      setBiometric(false);
+      if (err?.name === "NotAllowedError" || err?.name === "AbortError") {
+        toast("Passkey setup cancelled");
+      } else if (err?.name === "InvalidStateError") {
+        toast.error("A passkey already exists for this account on this device");
+      } else {
+        toast.error("Couldn't create a passkey", { description: "Please try again." });
+      }
+    } finally {
+      setPasskeyBusy(false);
+    }
+  };
 
   // ── unread badge for Notifications: items newer than the last time the list was opened ──
   const SEEN_KEY = "menu:notif-seen";
@@ -297,8 +415,8 @@ export const FullScreenMenu = ({
   };
 
   const go = (item: Item) => {
+    // Bill Payment: stay on the menu and just show the toast
     if (item.unavailable) {
-      leave();
       toast.error("Feature not available", { description: "Bill payments are coming soon." });
       return;
     }
@@ -549,7 +667,7 @@ export const FullScreenMenu = ({
                   </motion.div>
                 ))}
 
-                {/* settings strip: biometric + language */}
+                {/* settings strip: biometric (passkey) + language */}
                 <motion.div
                   className="mt-5"
                   initial={{ opacity: 0, y: 14 }}
@@ -564,9 +682,19 @@ export const FullScreenMenu = ({
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[15px] font-semibold">Biometric login</span>
-                        <span className="block text-xs text-muted-foreground">Face ID or fingerprint</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {passkeyBusy
+                            ? "Waiting for your device…"
+                            : passkeyOn
+                            ? "Passkey active on this browser"
+                            : "Create a passkey with Face ID or fingerprint"}
+                        </span>
                       </span>
-                      <Toggle checked={biometric} onChange={setBiometric} label="Biometric login" />
+                      <Toggle
+                        checked={passkeyOn}
+                        onChange={(v: boolean) => void onToggleBiometric(v)}
+                        label="Biometric login"
+                      />
                     </div>
                     <button
                       type="button"
