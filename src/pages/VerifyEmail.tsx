@@ -7,6 +7,8 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
+import { useQueryClient } from "@tanstack/react-query";
+import { emailVerifiedKey } from "@/components/EmailVerifiedGate";
 
 // Same look as the signup / login pages
 const BG_IMAGE = "/login-bg.JPG";
@@ -23,6 +25,7 @@ const VerifyEmail = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, signOut } = useAuth();
+  const queryClient = useQueryClient();
 
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -48,6 +51,7 @@ const VerifyEmail = () => {
       const { data, error: fnErr } = await supabase.functions.invoke("send-email-code");
       if (fnErr) throw fnErr;
       if (data?.alreadyVerified) {
+        queryClient.setQueryData(emailVerifiedKey(user?.id), true);
         navigate("/pin", { replace: true });
         return;
       }
@@ -89,6 +93,8 @@ const VerifyEmail = () => {
       });
       if (fnErr) throw fnErr;
       if (data?.success) {
+        // Tell the gate right away, otherwise it would still see the old "not verified"
+        queryClient.setQueryData(emailVerifiedKey(user?.id), true);
         toast({ title: "Email confirmed", description: "Now create your PIN to continue." });
         navigate("/pin", { replace: true });
         return;
