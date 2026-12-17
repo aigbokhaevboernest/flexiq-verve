@@ -6,12 +6,36 @@
    <title>Flexiq Verve — Bank Smarter, Build Credit</title>
    <meta name="description" content="Flexiq Verve provides secure, fast, and reliable digital banking — save, send, pay, and build your credit from one beautiful app.">
    <meta name="author" content="Flexiq Verve" />
-   <link rel=“icon” href=“/favicon.svg” type=“image/svg+xml”>
-   <link rel=“icon” href=“/favicon.ico” sizes=“any”>   <link rel="preconnect" href="https://fonts.googleapis.com" />
+   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+   <link rel="icon" href="/favicon.ico" sizes="any">
+   <link rel="preconnect" href="https://fonts.googleapis.com" />
    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
    <link rel="preload" as="image" href="/logo.png">
    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+   <!-- Apply the saved Light / Dark / System look BEFORE the first paint, so coming back to the app
+        never flashes the wrong theme. Only logged-in pages follow the theme (same list as
+        src/lib/systemTheme.ts: /dashboard, /pin, /pending); public pages stay on the default look. -->
+   <script>
+     (function () {
+       try {
+         var p = location.pathname.replace(/\/+$/, "") || "/";
+         var themed = /^\/(dashboard|pin|pending)(\/|$)/.test(p);
+         var el = document.documentElement;
+         if (!themed) return;
+         var mode = "system";
+         try {
+           var raw = localStorage.getItem("flexiq:theme");
+           if (raw) { var m = JSON.parse(raw).mode; if (m === "light" || m === "dark" || m === "system") mode = m; }
+         } catch (e) {}
+         var dark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+         el.classList.toggle("dark", dark);
+         el.classList.toggle("light", !dark);
+         el.style.colorScheme = dark ? "dark" : "light";
+         el.style.backgroundColor = dark ? "hsl(230 30% 8%)" : "hsl(220 33% 98%)";
+       } catch (e) {}
+     })();
+   </script>
    <!-- Decide chat visibility BEFORE first paint so the bubble never flashes where it is not allowed.
         The React LiveChat component keeps this in sync on every route change. Keep both rules identical.
         Visible: public pages + /dashboard/support.

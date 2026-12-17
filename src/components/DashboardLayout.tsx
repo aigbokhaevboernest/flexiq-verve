@@ -40,6 +40,52 @@ import { useRealtimeProfile } from "@/hooks/useRealtimeProfile";
 import { BottomGlassNav } from "@/components/dashboard/BottomGlassNav";
 import { FullScreenMenu } from "@/components/dashboard/FullScreenMenu";
 import { showFrozenToast } from "@/lib/frozenToast";
+import { applyTheme, loadTheme, saveTheme } from "@/lib/theme";
+import { syncThemeMode } from "@/lib/systemTheme";
+
+// The header's name + photo are remembered, so the header paints complete on the very first frame
+// (right after the PIN screen) instead of showing a placeholder and loading the photo again.
+type HeaderCache = { initials: string | null; avatarUrl: string | null };
+const headerKey = (id?: string) => `headerProfile:${id}`;
+const readHeader = (id?: string): HeaderCache => {
+  if (!id) return { initials: null, avatarUrl: null };
+  try {
+    const c = JSON.parse(localStorage.getItem(headerKey(id)) || "null");
+    if (c && typeof c === "object") return { initials: c.initials || null, avatarUrl: c.avatarUrl || null };
+  } catch {
+    /* ignore */
+  }
+  try {
+    // the PIN screen already saved these
+    const name = localStorage.getItem(`pinName:${id}`);
+    const avatar = localStorage.getItem(`pinAvatar:${id}`);
+    return { initials: name ? name[0].toUpperCase() : null, avatarUrl: avatar || null };
+  } catch {
+    return { initials: null, avatarUrl: null };
+  }
+};
+const writeHeader = (id: string, c: HeaderCache) => {
+  try {
+    localStorage.setItem(headerKey(id), JSON.stringify(c));
+  } catch {
+    /* ignore */
+  }
+};
+
+// Light/dark comes from ONE place (Settings > Appearance, saved in flexiq:theme).
+// The class on <html> is set before first paint; this just follows it.
+const useIsDark = () => {
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+  useEffect(() => {
+    const el = document.documentElement;
+    const update = () => setDark(el.classList.contains("dark"));
+    update();
+    const obs = new MutationObserver(update);
+    obs.observe(el, { attributes: true, attributeFilter: ["class"] });
+    return () => obs.disconnect();
+  }, []);
+  return dark;
+};
 
 // Same order as the bottom bar, so a page slides left/right the way the tabs sit.
 const TAB_ORDER = [
@@ -211,16 +257,10 @@ const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
 
 export const DashboardLayout = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [dark, setDark] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("flexiq-theme") === "dark";
-    } catch {
-      return false;
-    }
-  });
+  const dark = useIsDark();
   const { user } = useAuth();
-  const [initials, setInitials] = useState<string | null>(null);
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [initials, setInitials] = useState<string | null>(() => readHeader(user?.id).initials);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(() => readHeader(user?.id).avatarUrl);
   const [, startTransition] = useTransition();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -237,17 +277,13 @@ export const DashboardLayout = () => {
     prevRank.current = rank;
   }
 
-  useRealtimeProfile();
-
-  // Dark mode only exists while the dashboard is mounted. Leaving the
-  // dashboard (logout, session expiry, link to a public page) removes the
-  // class automatically, so it can never leak onto public pages.
+  // The first page after unlocking just appears; only later page changes slide.
+  const firstPage = useRef(true);
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-    return () => {
-      document.documentElement.classList.remove("dark");
-    };
-  }, [dark]);
+    firstPage.current = false;
+  }, []);
+
+  useRealtimeProfile();
 
   // Fetch initials + avatar_url together, re-run when user changes
   useEffect(() => {
@@ -262,8 +298,12 @@ export const DashboardLayout = () => {
 
       const f = data?.first_name?.[0];
       const l = data?.last_name?.[0];
-      setInitials(f || l ? ((f || "") + (l || "")).toUpperCase() : null);
-      setAvatarUrl(data?.avatar_url || null);
+      const nextInitials = f || l ? ((f || "") + (l || "")).toUpperCase() : null;
+      const nextAvatar = data?.avatar_url || null;
+      // same value = no state change = the photo is never reloaded
+      setInitials(nextInitials);
+      setAvatarUrl(nextAvatar);
+      writeHeader(user.id, { initials: nextInitials, avatarUrl: nextAvatar });
     };
 
     fetchProfile();
@@ -289,11 +329,11 @@ export const DashboardLayout = () => {
   }, [user]);
 
   const toggleTheme = () => {
-    const next = !dark;
-    setDark(next);
-    try {
-      localStorage.setItem("flexiq-theme", next ? "dark" : "light");
-    } catch {}
+    // same saved theme as Settings > Appearance, so the two can never disagree
+    const prefs = { ...loadTheme(), mode: (dark ? "light" : "dark") as "light" | "dark" };
+    saveTheme(prefs);
+    applyTheme(prefs);
+    syncThemeMode(prefs.mode);
   };
 
   return (
@@ -306,7 +346,7 @@ export const DashboardLayout = () => {
       </aside>
 
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border/60 bg-background/80 px-4 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-40 flex h-16 transform-gpu items-center gap-3 border-b border-border/60 bg-background/80 px-4 backdrop-blur sm:px-6">
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
             <Menu className="h-5 w-5" />
           </Button>
@@ -341,13 +381,19 @@ export const DashboardLayout = () => {
               className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-gradient-coral text-sm font-bold text-white transition-smooth hover:scale-105 hover:shadow-glow focus:outline-none focus:ring-2 focus:ring-ring"
             >
               {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt="Profile"
-                  className="h-full w-full object-cover"
-                  // If image fails to load (e.g. deleted from storage), fall back to initials
-                  onError={() => setAvatarUrl(null)}
-                />
+                <>
+                  {/* initials sit under the photo, so there is never an empty circle while it decodes */}
+                  {initials && <span className="absolute inset-0 flex items-center justify-center">{initials}</span>}
+                  <img
+                    src={avatarUrl}
+                    alt="Profile"
+                    className="relative h-full w-full object-cover"
+                    loading="eager"
+                    decoding="sync"
+                    // If image fails to load (e.g. deleted from storage), fall back to initials
+                    onError={() => setAvatarUrl(null)}
+                  />
+                </>
               ) : initials ? (
                 initials
               ) : (
@@ -366,7 +412,7 @@ export const DashboardLayout = () => {
         >
           <motion.div
             key={pathname}
-            initial={{ opacity: 0, x: direction.current * 48 }}
+            initial={firstPage.current ? false : { opacity: 0, x: direction.current * 48 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
           >

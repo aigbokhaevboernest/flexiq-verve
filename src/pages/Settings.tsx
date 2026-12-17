@@ -23,6 +23,8 @@ import {
   type ThemePrefs,
 } from "@/lib/theme";
 import { syncThemeMode } from "@/lib/systemTheme";
+import { usePasskey } from "@/lib/passkey";
+import { toast as sonnerToast } from "sonner";
 import {
   ADMIN_EMAIL, usePref, Toggle, Row, Group, Segmented, SubHeader,
   LANGS, POPULAR_LANGS, MORE_LANGS, popularCodes, type View,
@@ -158,7 +160,38 @@ const Settings = () => {
   useEffect(() => setHexSecondary(theme.secondary), [theme.secondary]);
 
   // ── prefs ──
-  const [biometric, setBiometric] = usePref("biometric", false);
+  // Biometric login = a passkey on THIS browser (same switch as the full-screen menu)
+  const { on: biometric, busy: bioBusy, setEnabled: setBiometricOn } = usePasskey(user, form.first_name);
+
+  // Two-step verification: when on, every sign-in asks for a code we email
+  const [twoStep, setTwoStep] = useState(false);
+  const [twoStepBusy, setTwoStepBusy] = useState(false);
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    void sb.from("profiles").select("two_step_enabled").eq("id", user.id).maybeSingle().then(({ data }: any) => {
+      if (alive) setTwoStep(data?.two_step_enabled === true);
+    });
+    return () => { alive = false; };
+  }, [user]);
+  const changeTwoStep = async (next: boolean) => {
+    if (!user || twoStepBusy) return;
+    setTwoStepBusy(true);
+    setTwoStep(next); // switch moves straight away
+    const { error } = await sb.from("profiles").update({ two_step_enabled: next }).eq("id", user.id);
+    setTwoStepBusy(false);
+    if (error) {
+      setTwoStep(!next);
+      sonnerToast.error("Couldn't update two-step verification", { description: "Please try again." });
+      return;
+    }
+    qc.setQueryData(["two-step", user.id], next);
+    // This sign-in is already confirmed, so turning it on doesn't ask for a code right now
+    try { if (next) localStorage.setItem(`flexiq:2fa:${user.id}`, "1"); } catch { /* ignore */ }
+    sonnerToast.success(next ? "Two-step verification is on" : "Two-step verification is off", {
+      description: next ? "We'll email you a code every time you sign in." : undefined,
+    });
+  };
   const [nTx, setNTx] = usePref("notif.tx", true);
   const [nSec, setNSec] = usePref("notif.security", true);
   const [nPromo, setNPromo] = usePref("notif.promo", false);
@@ -319,9 +352,9 @@ const Settings = () => {
       <SubHeader title="Account security" onBack={() => back()} />
       <SecurityGauge items={gaugeItems} />
       <Group title="Protections">
-        <Row icon={KeyRound} title="Two-step verification" hint="Coming soon" right={<Toggle checked={false} label="2FA" locked />} />
+        <Row icon={KeyRound} title="Two-step verification" hint={twoStep ? "On. We email you a code every time you sign in." : "Ask for a code from your email every time you sign in"} right={<Toggle checked={twoStep} onChange={(v) => void changeTwoStep(v)} label="Two-step verification" locked={twoStepBusy} />} />
         <Row icon={Mail} title="Login alerts" hint="Always on. We email you when a new device signs in." right={<Toggle checked label="Login alerts" locked />} />
-        <Row icon={Fingerprint} title="Biometric login" hint="Face ID or fingerprint, if your device supports it" right={<Toggle checked={biometric} onChange={setBiometric} label="Biometric" />} />
+        <Row icon={Fingerprint} title="Biometric login" hint={bioBusy ? "Waiting for your device…" : biometric ? "Passkey active on this browser" : "Create a passkey with Face ID or fingerprint"} right={<Toggle checked={biometric} onChange={(v) => void setBiometricOn(v)} label="Biometric" locked={bioBusy} />} />
       </Group>
       <Group title="PIN">
         <Row icon={Smartphone} title="Change PIN" hint="Enter your current PIN, then a new one" onClick={() => setPinModal("change")} />

@@ -38,7 +38,8 @@ export const SplashScreen = ({ hold = false, exitDelay = 650, onDone }: SplashPr
       style={{
         position: "fixed",
         inset: 0,
-        background: "#ffffff",
+        // follows the app theme (dark class is set before first paint), so dark mode never flashes white
+        background: "hsl(var(--background))",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",

@@ -32,8 +32,12 @@ const SESSION_EXPIRED_KEY = "flexiq_session_expired";
 const SUCCESS_MS = 1500;
 // Exit: avatar shrinks into the dashboard header corner, then we navigate
 const EXIT_MS = 650;
-// Size of the white sheet (0.85 = the compact look)
+// Size of the white sheet: 0.85 = the compact look on phones. On a short screen (a laptop) it
+// shrinks just enough that the whole PIN screen fits without scrolling.
 const SHEET_ZOOM = 0.85;
+const SHEET_ZOOM_MIN = 0.5;
+// Room kept above the sheet for the logo row and the avatar that overlaps the photo
+const HERO_MIN = 132;
 type BoxStatus = "idle" | "error" | "success";
 
 // ─── Small helpers ────────────────────────────────────────────────────────────
@@ -573,18 +577,29 @@ const Pin = () => {
     void bioSupported().then(setBioAvailable);
   }, []);
 
-  // Idle timeout sent the person here: tell them why (read once, then cleared)
+  // Idle timeout sent the person here: tell them why.
+  // The flag is cleared only once the toast is really shown, so a quick remount can't swallow it.
   useEffect(() => {
+    let expired = false;
     try {
-      if (sessionStorage.getItem(SESSION_EXPIRED_KEY) !== "1") return;
-      sessionStorage.removeItem(SESSION_EXPIRED_KEY);
+      expired = sessionStorage.getItem(SESSION_EXPIRED_KEY) === "1";
     } catch {
-      return;
+      /* ignore */
     }
-    toast({
-      title: "Session expired",
-      description: "Enter your PIN to log back in.",
-    });
+    if (!expired) return;
+    const t = window.setTimeout(() => {
+      try {
+        sessionStorage.removeItem(SESSION_EXPIRED_KEY);
+      } catch {
+        /* ignore */
+      }
+      toast({
+        title: "Session expired due to inactivity",
+        description: "Enter your PIN to log in.",
+        duration: 6000,
+      });
+    }, 400);
+    return () => window.clearTimeout(t);
   }, []);
 
   // Tick while locked or while the resend timer runs
@@ -1192,6 +1207,34 @@ const Pin = () => {
     setCelebrate(on);
   }, [pinStatus, confirmStatus]);
 
+  // Fit the sheet to the screen height: no scrolling on laptops, nothing cut off
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(SHEET_ZOOM);
+  const holdFit = celebrate || exiting;
+  useLayoutEffect(() => {
+    if (holdFit) return; // the success animation measures positions: leave the size alone
+    const fit = () => {
+      const el = sheetRef.current;
+      if (!el) return;
+      // measure at 100% so the number doesn't depend on browser zoom support
+      const prev = el.style.zoom;
+      el.style.zoom = "1";
+      const natural = el.getBoundingClientRect().height;
+      el.style.zoom = prev;
+      if (!natural) return;
+      const room = window.innerHeight - HERO_MIN;
+      const next = Math.max(SHEET_ZOOM_MIN, Math.min(SHEET_ZOOM, room / natural));
+      setZoom((z) => (Math.abs(z - next) < 0.005 ? z : Math.round(next * 100) / 100));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    window.addEventListener("orientationchange", fit);
+    return () => {
+      window.removeEventListener("resize", fit);
+      window.removeEventListener("orientationchange", fit);
+    };
+  }, [holdFit, ready, mode, activeField, pinError, confirmError, lockedOut, offer, leaving]);
+
   // Shared-element move: measure where the avatar is and where it should land (centre of the screen).
   // Both rects come from getBoundingClientRect, so any CSS zoom cancels out in the ratio.
   const avatarRef = useRef<HTMLDivElement>(null);
@@ -1249,7 +1292,7 @@ const Pin = () => {
 
   return (
     <div
-      className={`pin-root ${dark ? "pin-dark" : ""} relative mx-auto flex min-h-[100dvh] w-full flex-col overflow-hidden`}
+      className={`pin-root ${dark ? "pin-dark" : ""} relative mx-auto flex h-[100dvh] w-full flex-col overflow-y-auto overflow-x-hidden`}
       style={{ "--pa": accent.hex, "--pa-rgb": accent.rgb } as React.CSSProperties}
     >
       <style>{`
@@ -1385,7 +1428,7 @@ const Pin = () => {
 
       {/* ── Hero: the brand photo under a navy wash, tinted by time of day ──── */}
       <div
-        className={`relative flex-1 basis-[22%] min-h-[150px] transition-opacity duration-300 ${
+        className={`relative flex-1 basis-[22%] min-h-[132px] transition-opacity duration-300 ${
           leaving ? "opacity-70" : ""
         }`}
       >
@@ -1426,7 +1469,8 @@ const Pin = () => {
 
       {/* ── White sheet with a flowing top edge ─────────────────────────────── */}
       <div
-        style={{ zoom: SHEET_ZOOM }}
+        ref={sheetRef}
+        style={{ zoom }}
         className={`pin-open-sheet relative bg-white pb-[max(1.25rem,env(safe-area-inset-bottom))] ${
           celebrate ? "" : "transition-all duration-300 ease-in"
         } ${leaving && !celebrate ? "translate-y-8 opacity-0" : ""}`}
@@ -1444,10 +1488,10 @@ const Pin = () => {
             aria-hidden
             className="pointer-events-none fixed"
             style={{
-              right: (window.innerWidth >= 640 ? 24 : 16) / SHEET_ZOOM,
-              top: 14 / SHEET_ZOOM,
-              width: 36 / SHEET_ZOOM,
-              height: 36 / SHEET_ZOOM,
+              right: (window.innerWidth >= 640 ? 24 : 16) / zoom,
+              top: 14 / zoom,
+              width: 36 / zoom,
+              height: 36 / zoom,
             }}
           />
         )}

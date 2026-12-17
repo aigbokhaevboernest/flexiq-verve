@@ -115,7 +115,7 @@ export const PinSheet = ({
           />
           {/* sheet slides up from the bottom and back down */}
           <motion.div
-            className="relative w-full max-w-md bg-card text-card-foreground sm:rounded-[28px] sm:shadow-2xl"
+            className="relative w-full max-w-md bg-card text-card-foreground sm:max-h-[calc(100dvh-2rem)] sm:overflow-y-auto sm:rounded-[28px] sm:shadow-2xl"
             initial={{ y: "100%" }}
             animate={{ y: 0, transition: { duration: 0.42, ease: EASE_OUT } }}
             exit={{ y: "100%", transition: { duration: 0.28, ease: EASE_IN } }}

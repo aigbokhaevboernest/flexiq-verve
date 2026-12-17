@@ -8,6 +8,7 @@ import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useQueryClient } from "@tanstack/react-query";
 import { emailVerifiedKey } from "@/components/EmailVerifiedGate";
+import { OtpBoxes } from "@/components/OtpBoxes";
 
 // Same look as the signup / login pages
 const BG_IMAGE = "/login-bg.JPG";
@@ -32,7 +33,6 @@ const VerifyEmail = () => {
   const [error, setError] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [sending, setSending] = useState(false);
-  const [focused, setFocused] = useState(true);
   const [leaving, setLeaving] = useState(false);
   // Signup already sent the first code, so start the resend timer right away
   const cameFromSignup = !!(location.state as any)?.sent;
@@ -136,8 +136,6 @@ const VerifyEmail = () => {
     leaveTo("/signup");
   };
 
-  const activeIndex = Math.min(code.length, CODE_LENGTH - 1);
-
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-navy px-4 py-10">
       <div className="fixed inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${BG_IMAGE})` }} />
@@ -185,50 +183,14 @@ const VerifyEmail = () => {
           </div>
 
           <form onSubmit={handleVerify} className="relative space-y-5" noValidate>
-            {/* Segmented code input: one real input sits invisibly on top, so paste / autofill / backspace all just work */}
-            <div className="relative" onClick={() => inputRef.current?.focus()}>
-              <div className="grid grid-cols-6 gap-2 sm:gap-3">
-                {Array.from({ length: CODE_LENGTH }).map((_, i) => {
-                  const char = code[i];
-                  const isActive = focused && i === activeIndex && !verifying;
-                  return (
-                    <div
-                      key={i}
-                      className={`relative flex h-14 items-center justify-center rounded-xl border font-mono text-2xl font-semibold text-white transition-colors duration-150 sm:h-16 sm:text-3xl ${
-                        error
-                          ? "border-red-400/70 bg-red-500/10"
-                          : isActive
-                            ? "border-[hsl(212_72%_58%)] bg-white/10 ring-4 ring-[rgba(74,144,226,0.25)]"
-                            : char
-                              ? "border-white/25 bg-white/10"
-                              : "border-white/10 bg-white/[0.04]"
-                      }`}
-                    >
-                      {char}
-                      {isActive && !char && (
-                        <span className="absolute h-6 w-px animate-pulse bg-[hsl(205_80%_72%)]" />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <input
-                ref={inputRef}
-                value={code}
-                onChange={(e) => handleChange(e.target.value)}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                autoFocus
-                maxLength={CODE_LENGTH}
-                disabled={verifying || leaving}
-                aria-label="6-digit confirmation code"
-                aria-invalid={!!error}
-                className="absolute inset-0 h-full w-full cursor-text opacity-0"
-              />
-            </div>
+            <OtpBoxes
+              ref={inputRef}
+              value={code}
+              onChange={handleChange}
+              error={!!error}
+              disabled={verifying || leaving}
+              label="6-digit confirmation code"
+            />
 
             {error && (
               <p role="alert" className="text-center text-xs text-red-300">
