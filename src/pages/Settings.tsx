@@ -16,10 +16,10 @@ import { sendEmail } from "@/lib/sendEmail";
 import { cn } from "@/lib/utils";
 import {
   Award, Bell, Check, Clock, Eye, Fingerprint, Globe, KeyRound, Lock, LogOut, Mail, Monitor,
-  Moon, Palette, RotateCcw, ShieldCheck, Smartphone, Sun, Trash2, TriangleAlert, User,
+  ChevronDown, Moon, Palette, RotateCcw, ShieldCheck, Smartphone, Sun, Trash2, TriangleAlert, User,
 } from "lucide-react";
 import {
-  DEFAULT_THEME, PRESET_COLORS, SECONDARY_PRESETS, applyTheme, isValidHex, loadTheme, saveTheme,
+  DEFAULT_THEME, PRESET_COLORS, SECONDARY_PRESETS, THEMES, applyTheme, isValidHex, loadTheme, saveTheme,
   type ThemePrefs,
 } from "@/lib/theme";
 import { syncThemeMode } from "@/lib/systemTheme";
@@ -106,7 +106,8 @@ const Settings = () => {
   const go = useCallback((v: SView) => { setDir(1); setViewState(v); }, []);
   const back = useCallback((to: SView = "home") => { setDir(-1); setViewState(to); }, []);
 
-  const [modal, setModal] = useState<null | "logout" | "logoutAll" | "deactivate">(null);
+  const [modal, setModal] = useState<null | "logout" | "logoutAll" | "deactivate" | "resetTheme">(null);
+  const [customOpen, setCustomOpen] = useState(false);
   const [pinModal, setPinModal] = useState<null | "change" | "forgot" | "txChange" | "txForgot">(null);
   const [busy, setBusy] = useState(false);
   const [hasPin, setHasPin] = useState(false);
@@ -429,8 +430,11 @@ const Settings = () => {
         <label className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-border" style={{ backgroundColor: isValidHex(hex) ? hex : current }}>
           <input type="color" value={isValidHex(hex) && hex.length === 7 ? hex : "#6366f1"} onChange={(e) => { setHex(e.target.value); apply(e.target.value); }} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label={`${title} picker`} />
         </label>
-        <Input value={hex} onChange={(e) => setHex(e.target.value)} className="font-mono" placeholder="#6366f1" />
-        <Button type="button" variant="outline" disabled={!isValidHex(hex)} onClick={() => apply(hex.trim())}>Apply</Button>
+        <Input
+          value={hex}
+          onChange={(e) => { const v = e.target.value; setHex(v); if (isValidHex(v.trim())) apply(v.trim()); }}
+          className="font-mono" placeholder="#4AABF0" aria-label={`${title} hex`}
+        />
       </div>
     </Group>
   );
@@ -442,7 +446,7 @@ const Settings = () => {
     return (
       <button type="button" onClick={() => updateTheme({ mode })} aria-pressed={on}
         className={cn("flex flex-col items-center gap-2 rounded-2xl border-2 p-2.5 transition-all active:scale-95", on ? "border-primary bg-primary/5" : "border-transparent bg-muted")}>
-        <span className="relative flex h-16 w-full overflow-hidden rounded-xl border border-border/60">
+        <span className="relative flex h-20 w-full overflow-hidden rounded-xl border border-border/60">
           <span className={cn("flex-1 p-1.5", split || light ? "bg-white" : "bg-slate-900")}>
             <span className={cn("mb-1 block h-1.5 w-3/5 rounded-full", split || light ? "bg-slate-300" : "bg-slate-600")} />
             <span className="block h-4 rounded-md bg-primary/70" />
@@ -459,20 +463,101 @@ const Settings = () => {
     );
   };
 
+  // How readable white text is on the chosen primary colour (WCAG contrast ratio)
+  const whiteContrast = (hex: string) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+    if (!m) return 21;
+    const n = parseInt(m[1], 16);
+    const lin = (v: number) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+    return 1.05 / (L + 0.05);
+  };
+  const lowContrast = whiteContrast(theme.color) < 3;
+  const themeMatch = THEMES.find((t) => t.primary.toLowerCase() === theme.color.toLowerCase() && t.secondary.toLowerCase() === theme.secondary.toLowerCase());
+
+  const resetTheme = () => {
+    setTheme(DEFAULT_THEME); applyTheme(DEFAULT_THEME); saveTheme(DEFAULT_THEME); syncThemeMode(DEFAULT_THEME.mode);
+    setHexInput(DEFAULT_THEME.color); setHexSecondary(DEFAULT_THEME.secondary);
+    setModal(null);
+  };
+
   const renderAppearance = () => (
     <>
       <SubHeader title="Appearance" subtitle="Changes apply instantly." onBack={() => back()} />
-      <Group title="Theme">
+
+      {/* live preview: uses the real theme classes, so it changes as you pick */}
+      <div className="rounded-3xl border border-border/60 bg-card p-4 shadow-sm">
+        <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Preview</p>
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-primary p-4 text-primary-foreground shadow-lg">
+          <span className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full bg-white/10" />
+          <p className="text-xs text-white/80">Total balance</p>
+          <p className="mt-0.5 font-display text-2xl font-bold tabular-nums">$12,480.00</p>
+        </div>
+        <div className="mt-3 flex items-center gap-2">
+          <Button type="button" className="flex-1 bg-gradient-primary">Send money</Button>
+          <Button type="button" variant="outline" className="flex-1">Add money</Button>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white" style={{ backgroundColor: theme.secondary }} aria-label="Secondary colour">
+            <Check className="h-4 w-4" strokeWidth={3} />
+          </span>
+        </div>
+      </div>
+
+      <Group title="Mode">
         <div className="grid grid-cols-3 gap-3 p-4">
           {ModeTile({ mode: "light", label: "Light", icon: Sun })}
           {ModeTile({ mode: "dark", label: "Dark", icon: Moon })}
           {ModeTile({ mode: "system", label: "System", icon: Monitor })}
         </div>
       </Group>
-      {ColorPicker({ title: "Primary colour", presets: PRESET_COLORS, current: theme.color, hex: hexInput, setHex: setHexInput, apply: (c) => updateTheme({ color: c }) })}
-      {ColorPicker({ title: "Secondary colour", presets: SECONDARY_PRESETS, current: theme.secondary, hex: hexSecondary, setHex: setHexSecondary, apply: (c) => updateTheme({ secondary: c }) })}
+
+      <Group title="Colour theme">
+        <div className="grid grid-cols-3 gap-3 p-4">
+          {THEMES.map((t) => {
+            const on = themeMatch?.id === t.id;
+            return (
+              <button
+                key={t.id} type="button" aria-pressed={on}
+                onClick={() => { updateTheme({ color: t.primary, secondary: t.secondary }); setHexInput(t.primary); setHexSecondary(t.secondary); }}
+                className={cn("flex flex-col items-center gap-2 rounded-2xl border-2 p-3 transition-all active:scale-95", on ? "border-primary bg-primary/5" : "border-transparent bg-muted")}
+              >
+                <span className="relative flex h-12 w-12 overflow-hidden rounded-full shadow-sm ring-1 ring-black/5">
+                  <span className="flex-1" style={{ backgroundColor: t.primary }} />
+                  <span className="flex-1" style={{ backgroundColor: t.secondary }} />
+                  {on && <span className="absolute inset-0 flex items-center justify-center"><Check className="h-5 w-5 text-white drop-shadow" strokeWidth={3} /></span>}
+                </span>
+                <span className="text-xs font-semibold">{t.name}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button" aria-expanded={customOpen} onClick={() => setCustomOpen((v) => !v)}
+            className={cn("flex flex-col items-center gap-2 rounded-2xl border-2 p-3 transition-all active:scale-95", !themeMatch ? "border-primary bg-primary/5" : "border-transparent bg-muted")}
+          >
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[conic-gradient(from_0deg,#f43f5e,#f59e0b,#10b981,#3b82f6,#a855f7,#f43f5e)] shadow-sm">
+              <Palette className="h-5 w-5 text-white drop-shadow" />
+            </span>
+            <span className="flex items-center gap-1 text-xs font-semibold">Custom <ChevronDown className={cn("h-3 w-3 transition-transform", customOpen && "rotate-180")} /></span>
+          </button>
+        </div>
+        {lowContrast && (
+          <p role="alert" className="mx-4 mb-4 flex items-start gap-2 rounded-xl bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-400">
+            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+            This colour is very light, so white text on buttons may be hard to read. A darker shade is easier on the eyes.
+          </p>
+        )}
+      </Group>
+
+      <AnimatePresence initial={false}>
+        {customOpen && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.28 }} className="space-y-4 overflow-hidden">
+            {ColorPicker({ title: "Main colour", presets: PRESET_COLORS, current: theme.color, hex: hexInput, setHex: setHexInput, apply: (c) => updateTheme({ color: c }) })}
+            {ColorPicker({ title: "Accent colour", presets: SECONDARY_PRESETS, current: theme.secondary, hex: hexSecondary, setHex: setHexSecondary, apply: (c) => updateTheme({ secondary: c }) })}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <Group title="Text size"><TextSizeSlider value={theme.fontSize as any} onChange={(fontSize) => updateTheme({ fontSize })} /></Group>
-      <Button type="button" variant="outline" className="w-full" onClick={() => { setTheme(DEFAULT_THEME); applyTheme(DEFAULT_THEME); saveTheme(DEFAULT_THEME); syncThemeMode(DEFAULT_THEME.mode); }}>
+      <Button type="button" variant="outline" className="w-full" onClick={() => setModal("resetTheme")}>
         <RotateCcw className="h-4 w-4" /> Reset to default
       </Button>
     </>
@@ -569,6 +654,7 @@ const Settings = () => {
         @media (prefers-reduced-motion: reduce){ .settings-stagger > * { animation: none; } }
       `}</style>
 
+      <ConfirmDialog open={modal === "resetTheme"} title="Reset appearance?" body="Mode, colours and text size go back to the defaults." confirmLabel="Reset" loading={false} onConfirm={resetTheme} onCancel={() => setModal(null)} />
       <ConfirmDialog open={modal === "logout"} title="Log out?" body="You'll need to sign in again." confirmLabel="Log out" loading={busy} onConfirm={() => logout(false)} onCancel={() => setModal(null)} />
       <ConfirmDialog open={modal === "logoutAll"} title="Sign out everywhere?" body="This signs you out of every device, including this one." confirmLabel="Sign out all" loading={busy} onConfirm={() => logout(true)} onCancel={() => setModal(null)} />
       <ConfirmDialog open={modal === "deactivate"} danger title="Deactivate account?" body="We'll review your request and confirm by email." confirmLabel="Request deactivation" loading={busy} onConfirm={deactivate} onCancel={() => setModal(null)} />
