@@ -375,8 +375,15 @@ export const DashboardLayout = () => {
         </main>
       </div>
 
-      {/* Mobile glass bottom bar (hidden on Support) */}
-      {!hideBottomNav && <BottomGlassNav />}
+      {/* Mobile glass bottom bar (hidden on Support). The Menu tab opens the same
+          full-screen menu as the hamburger; the bar slides away while it is open. */}
+      {!hideBottomNav && (
+        <BottomGlassNav
+          hidden={mobileOpen}
+          menuOpen={mobileOpen}
+          onOpenMenu={() => setMobileOpen(true)}
+        />
+      )}
     </div>
   );
 };
