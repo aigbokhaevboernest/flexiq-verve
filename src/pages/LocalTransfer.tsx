@@ -95,9 +95,10 @@ const LocalTransfer = () => {
   // Found account waiting for the user's confirmation
   const [candidate, setCandidate] = useState<any>(null);
   const reqId = useRef(0);
-  // True when the account number came from a saved beneficiary: the match is
-  // confirmed automatically (the user already trusted this account when saving it)
-  const autoConfirmRef = useRef(false);
+  // A saved Flexiq Verve beneficiary was tapped: confirm the account automatically
+  // (no "Is this the right person?" step) and fill the name and email.
+  const autoConfirm = useRef(false);
+  const [pickTick, setPickTick] = useState(0);
 
   // Exchange rate for a confirmed receiver who holds a different currency
   const [fxRate, setFxRate] = useState<number | null>(null);
@@ -111,13 +112,12 @@ const LocalTransfer = () => {
 
   const resetLookup = () => {
     reqId.current++;
-    autoConfirmRef.current = false;
     setLookupState("idle");
     setCandidate(null);
     setReceiver(null);
   };
 
-  // Lookup by account number (used by auto-search, the Find button and saved beneficiaries)
+  // Lookup by account number (used by both auto-search and the Find button)
   const lookupAccount = async (num: string) => {
     const n = num.trim();
     if (!isInternal || n.length < 4) return;
@@ -131,22 +131,18 @@ const LocalTransfer = () => {
     if (id !== reqId.current) return; // stale result
     const found = Array.isArray(data) ? data[0] : data;
     if (error || !found) {
-      autoConfirmRef.current = false;
+      autoConfirm.current = false;
       setLookupState("none");
       return;
     }
-
-    // Saved beneficiary: confirm and fill the form straight away
-    if (autoConfirmRef.current) {
-      autoConfirmRef.current = false;
+    if (autoConfirm.current) {
+      autoConfirm.current = false;
       setReceiver(found);
       setRecipient(`${found.first_name || ""} ${found.last_name || ""}`.trim());
       setEmail(found.email || "");
-      setCandidate(null);
       setLookupState("idle");
       return;
     }
-
     setCandidate(found);
     setLookupState("found");
   };
@@ -168,6 +164,13 @@ const LocalTransfer = () => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accNumber, isInternal]);
+
+  // After a saved Flexiq Verve beneficiary is tapped: look it up once the number is in place
+  // (declared after the auto-search effect so this lookup is the one that counts)
+  useEffect(() => {
+    if (pickTick > 0 && isInternal) lookupAccount(accNumber);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickTick]);
 
   // Get the exchange rate once a receiver with another currency is confirmed
   useEffect(() => {
@@ -201,18 +204,6 @@ const LocalTransfer = () => {
     setEmail(candidate.email || "");
     setCandidate(null);
     setLookupState("idle");
-  };
-
-  // Picking a saved Flexiq Verve beneficiary: fill the form and verify the account automatically
-  const selectFlexiqBeneficiary = (b: any) => {
-    const num = String(b?.account_number || "").trim();
-    setRecipient(b?.name || "");
-    if (!num) return;
-    autoConfirmRef.current = true;
-    const sameNumber = num === accNumber.trim();
-    setAccNumber(num);
-    // A 10-digit change triggers the auto-search effect. Otherwise search directly.
-    if (sameNumber || !/^\d{10}$/.test(num)) lookupAccount(num);
   };
 
   // Step 1: validate, look up the receiver, lock the rate, then ask for the transaction PIN
@@ -286,19 +277,13 @@ const LocalTransfer = () => {
       : recipient;
 
     // Save beneficiary (external and Flexiq Verve each have their own list)
-    try {
-      await saveBeneficiary(
-        user.id,
-        (isInternal ? "flexiq" : "local") as any,
-        isInternal
-          ? { name: receiverName, account_number: accNumber.trim() }
-          : { name: recipient, account_number: accNumber.trim(), routing_number: routing },
-      );
-      qc.invalidateQueries({ queryKey: ["beneficiaries"] });
-    } catch (err) {
-      // Saving a beneficiary must never block the transfer itself
-      console.error("saveBeneficiary failed", err);
-    }
+    saveBeneficiary(
+      user.id,
+      (isInternal ? "flexiq" : "local") as any,
+      isInternal
+        ? { name: receiverName, account_number: accNumber }
+        : { name: recipient, account_number: accNumber, routing_number: routing },
+    ).then(() => qc.invalidateQueries({ queryKey: ["beneficiaries"] }));
 
     prepRef.current = { found, fx, receiverName, amt };
     setPinInfo({ amount: formatMoney(amt, currency), recipient: receiverName });
@@ -730,7 +715,12 @@ ${footer}`,
             <SavedBeneficiaries
               key="flexiq"
               kind={"flexiq" as any}
-              onSelect={selectFlexiqBeneficiary}
+              onSelect={(b) => {
+                setRecipient(b.name || "");
+                autoConfirm.current = true;
+                setAccNumber(b.account_number || "");
+                setPickTick((t) => t + 1);
+              }}
             />
           ) : (
             <SavedBeneficiaries
