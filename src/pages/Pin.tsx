@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -6,7 +6,6 @@ import { toast } from "@/hooks/use-toast";
 import { BrandLogo } from "@/components/BrandLogo";
 import { sendEmail } from "@/lib/sendEmail";
 import { ForgotPinModal } from "@/components/PinModals";
-import { PinSuccess, PIN_SUCCESS_MS } from "@/components/PinSuccess";
 import { loadTheme, isValidHex } from "@/lib/theme";
 import { recordLoginActivity } from "@/lib/loginActivity";
 import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
@@ -18,6 +17,7 @@ import {
   Fingerprint,
   Unlock as UnlockIcon,
   MessageCircleMore,
+  Menu,
 } from "lucide-react";
 
 // Photo lives in public/login-bg.JPG (name is case-sensitive)
@@ -26,6 +26,12 @@ const PIN_LENGTH = 4;
 const MAX_ATTEMPTS = 5;
 const SUPPORT_EMAIL = "support@flexiqverve.com";
 const ORDERED = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+// Set by useSessionTimeout when the idle timer locks the app
+const SESSION_EXPIRED_KEY = "flexiq_session_expired";
+// Total length of the success scene before we navigate away
+const SUCCESS_MS = 1500;
+// Exit: avatar shrinks into the dashboard header corner, then we navigate
+const EXIT_MS = 650;
 // Size of the white sheet (0.85 = the compact look)
 const SHEET_ZOOM = 0.85;
 type BoxStatus = "idle" | "error" | "success";
@@ -251,7 +257,7 @@ const InlineError = ({ msg }: { msg: string }) =>
 
 const BottomSheet = ({ children, onClose }: { children: React.ReactNode; onClose: () => void }) => (
   <div
-    className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 backdrop-blur-[2px]"
+    className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/55 backdrop-blur-[2px]"
     role="dialog"
     aria-modal="true"
     onClick={onClose}
@@ -272,12 +278,14 @@ const PinBoxes = ({
   length = PIN_LENGTH,
   status = "idle",
   active = false,
+  merge = false,
   label,
 }: {
   value: string;
   length?: number;
   status?: BoxStatus;
   active?: boolean;
+  merge?: boolean;
   label: string;
 }) => {
   const activeIndex = Math.min(value.length, length - 1);
@@ -304,7 +312,10 @@ const PinBoxes = ({
             <span
               key={i}
               aria-hidden
-              className={`flex h-[60px] w-[56px] items-center justify-center rounded-2xl border-2 shadow-[inset_0_-3px_0_rgba(15,23,42,0.06)] transition-colors duration-150 ${box}`}
+              style={{ "--tx": `${((length - 1) / 2 - i) * 70}px` } as React.CSSProperties}
+              className={`flex h-[60px] w-[56px] items-center justify-center rounded-2xl border-2 shadow-[inset_0_-3px_0_rgba(15,23,42,0.06)] transition-colors duration-150 ${box} ${
+                merge ? "pin-merge" : ""
+              }`}
             >
               {filled && (
                 <span
@@ -519,6 +530,7 @@ const Pin = () => {
   const [pinStatus, setPinStatus] = useState<BoxStatus>("idle");
   const [confirmStatus, setConfirmStatus] = useState<BoxStatus>("idle");
   const [leaving, setLeaving] = useState(false);
+  const [exiting, setExiting] = useState(false);
 
   // Inline errors (shown under the boxes instead of a toast)
   const [pinError, setPinError] = useState("");
@@ -559,6 +571,20 @@ const Pin = () => {
 
   useEffect(() => {
     void bioSupported().then(setBioAvailable);
+  }, []);
+
+  // Idle timeout sent the person here: tell them why (read once, then cleared)
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(SESSION_EXPIRED_KEY) !== "1") return;
+      sessionStorage.removeItem(SESSION_EXPIRED_KEY);
+    } catch {
+      return;
+    }
+    toast({
+      title: "Session expired",
+      description: "Enter your PIN to log back in.",
+    });
   }, []);
 
   // Tick while locked or while the resend timer runs
@@ -755,16 +781,18 @@ const Pin = () => {
     setPinStatus("success");
     markUnlocked();
     const { data } = await (supabase as any).from("profiles").select("application_status").eq("id", user!.id).maybeSingle();
-    window.setTimeout(() => goTo(destinationFor(data?.application_status), true), PIN_SUCCESS_MS);
+    window.setTimeout(() => goTo(destinationFor(data?.application_status), true), SUCCESS_MS);
   };
 
   // Slide the sheet away, then go
   const leaveTo = (path: string) => {
     setLeaving(true);
+    const fromSuccess = celebrateRef.current;
+    if (fromSuccess) setExiting(true);
     window.setTimeout(() => {
       setBusy(false);
       navigate(path, { replace: true });
-    }, celebrateRef.current ? 60 : 380);
+    }, fromSuccess ? EXIT_MS : 380);
   };
 
   const askedAboutBio = () => {
@@ -965,7 +993,7 @@ const Pin = () => {
     // Approval status came back with the saved PIN, so no second request can fail here
     // First PIN follows the approval status; a reset goes straight to the dashboard
     const dest = isReset ? "/dashboard" : destinationFor(saved.application_status);
-    window.setTimeout(() => goTo(dest, true), PIN_SUCCESS_MS);
+    window.setTimeout(() => goTo(dest, true), SUCCESS_MS);
   };
 
   const doEnter = async (pinValue: string) => {
@@ -1016,7 +1044,7 @@ const Pin = () => {
     markUnlocked();
     const dest = destinationFor(data.application_status);
     // Brief green confirmation before moving on
-    window.setTimeout(() => goTo(dest, true), PIN_SUCCESS_MS);
+    window.setTimeout(() => goTo(dest, true), SUCCESS_MS);
   };
 
   const onBio = async () => {
@@ -1054,7 +1082,7 @@ const Pin = () => {
     setPinStatus("success");
     markUnlocked();
     const dest = destinationFor(data.application_status);
-    window.setTimeout(() => goTo(dest, false), PIN_SUCCESS_MS);
+    window.setTimeout(() => goTo(dest, false), SUCCESS_MS);
   };
 
   const handleSubmit = (e?: React.FormEvent) => {
@@ -1163,6 +1191,37 @@ const Pin = () => {
     celebrateRef.current = on;
     setCelebrate(on);
   }, [pinStatus, confirmStatus]);
+
+  // Shared-element move: measure where the avatar is and where it should land (centre of the screen).
+  // Both rects come from getBoundingClientRect, so any CSS zoom cancels out in the ratio.
+  const avatarRef = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const exitAnchorRef = useRef<HTMLDivElement>(null);
+  const [fly, setFly] = useState({ x: 0, y: 0 });
+  const [exitFly, setExitFly] = useState({ x: 0, y: 0, s: 1, ok: false });
+  useLayoutEffect(() => {
+    if (!celebrate) return;
+    const a = avatarRef.current;
+    const t = anchorRef.current;
+    if (!a || !t) return;
+    const ar = a.getBoundingClientRect();
+    const tr = t.getBoundingClientRect();
+    const ratio = ar.width / 104 || 1;
+    setFly({
+      x: (tr.left + tr.width / 2 - (ar.left + ar.width / 2)) / ratio,
+      y: (tr.top + tr.height / 2 - (ar.top + ar.height / 2)) / ratio,
+    });
+    // Where the avatar lives in the dashboard header (top-right), for the exit
+    const er = exitAnchorRef.current?.getBoundingClientRect();
+    if (er && ar.width) {
+      setExitFly({
+        x: (er.left + er.width / 2 - (ar.left + ar.width / 2)) / ratio,
+        y: (er.top + er.height / 2 - (ar.top + ar.height / 2)) / ratio,
+        s: er.width / ar.width,
+        ok: true,
+      });
+    }
+  }, [celebrate]);
   const welcome =
     mode === "create"
       ? { title: "PIN created", subtitle: "Securing your account" }
@@ -1290,8 +1349,36 @@ const Pin = () => {
         .pin-keys > *:nth-child(11) { animation-delay: 0.95s; }
         .pin-keys > *:nth-child(12) { animation-delay: 0.99s; }
 
+        /* ── Success scene ── */
+        @keyframes pin-merge {
+          0%   { transform: translate(0, 0) scale(1); opacity: 1; }
+          30%  { transform: translate(0, 0) scale(1.08); opacity: 1; }
+          100% { transform: translate(var(--tx, 0px), -26px) scale(0.3); opacity: 0; }
+        }
+        @keyframes pin-bloom {
+          from { clip-path: circle(0% at 50% 34%); }
+          to   { clip-path: circle(120% at 50% 34%); }
+        }
+        @keyframes pin-check {
+          0%   { transform: scale(0) rotate(-40deg); opacity: 0; }
+          70%  { transform: scale(1.18) rotate(6deg); opacity: 1; }
+          100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+        @keyframes pin-halo { 0% { transform: scale(0.95); opacity: 0.55; } 100% { transform: scale(2.4); opacity: 0; } }
+        @keyframes pin-success-text { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes pin-fade-quick { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-8px); } }
+        .pin-root { --pin-exit-bg: #f3f4f6; }
+        .pin-root.pin-dark { --pin-exit-bg: #0e1527; }
+        .pin-merge { animation: pin-merge 0.5s cubic-bezier(0.5, 0, 0.2, 1) 0.1s both; }
+        .pin-bloom { animation: pin-bloom 0.8s cubic-bezier(0.65, 0, 0.2, 1) 0.2s both; }
+        .pin-check { animation: pin-check 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 0.85s both; }
+        .pin-halo { animation: pin-halo 0.9s ease-out 0.95s both; }
+        .pin-success-text { animation: pin-success-text 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.7s both; }
+        .pin-fade-quick { animation: pin-fade-quick 0.18s ease-in both; }
+
         @media (prefers-reduced-motion: reduce) {
           .pin-pop, .pin-shake, .pin-breathe, .pin-blob, .pin-zzz, .pin-step, .pin-ripple, .pin-sheet,
+          .pin-merge, .pin-bloom, .pin-check, .pin-halo, .pin-success-text, .pin-fade-quick,
           .pin-open-hero, .pin-open-sheet, .pin-close-sheet, .pin-open-rise, .pin-open-fade, .pin-open-avatar, .pin-keys > * { animation: none; }
         }
       `}</style>
@@ -1340,10 +1427,30 @@ const Pin = () => {
       {/* ── White sheet with a flowing top edge ─────────────────────────────── */}
       <div
         style={{ zoom: SHEET_ZOOM }}
-        className={`${celebrate ? "pin-close-sheet" : "pin-open-sheet"} relative bg-white pb-[max(1.25rem,env(safe-area-inset-bottom))] ${
+        className={`pin-open-sheet relative bg-white pb-[max(1.25rem,env(safe-area-inset-bottom))] ${
           celebrate ? "" : "transition-all duration-300 ease-in"
         } ${leaving && !celebrate ? "translate-y-8 opacity-0" : ""}`}
       >
+        {celebrate && (
+          <div
+            ref={anchorRef}
+            aria-hidden
+            className="pointer-events-none fixed left-1/2 top-[34%] h-[104px] w-[104px] -translate-x-1/2 -translate-y-1/2"
+          />
+        )}
+        {celebrate && (
+          <div
+            ref={exitAnchorRef}
+            aria-hidden
+            className="pointer-events-none fixed"
+            style={{
+              right: (window.innerWidth >= 640 ? 24 : 16) / SHEET_ZOOM,
+              top: 14 / SHEET_ZOOM,
+              width: 36 / SHEET_ZOOM,
+              height: 36 / SHEET_ZOOM,
+            }}
+          />
+        )}
         <svg
           aria-hidden
           viewBox="0 0 390 40"
@@ -1356,7 +1463,23 @@ const Pin = () => {
 
         {/* Identity row: avatar with progress ring + greeting */}
         <div className="relative flex items-start gap-5 px-6">
-          <div className="relative -mt-14 shrink-0">
+          <div
+            className="relative -mt-14 shrink-0"
+            style={{
+              zIndex: celebrate ? 60 : undefined,
+              transform:
+                exiting && exitFly.ok
+                  ? `translate(${exitFly.x}px, ${exitFly.y}px) scale(${exitFly.s})`
+                  : celebrate
+                  ? `translate(${fly.x}px, ${fly.y}px) scale(1.22)`
+                  : undefined,
+              transition:
+                exiting && exitFly.ok
+                  ? `transform ${EXIT_MS - 50}ms cubic-bezier(0.65, 0, 0.25, 1)`
+                  : "transform 0.85s cubic-bezier(0.32, 0.72, 0, 1) 0.18s",
+              willChange: celebrate ? "transform" : undefined,
+            }}
+          >
             {/* sleepy z's: drift away the moment the person starts typing */}
             <div
               aria-hidden
@@ -1369,7 +1492,15 @@ const Pin = () => {
               <span className="pin-zzz absolute left-9 -top-3 text-2xl" style={{ animationDelay: "1.8s" }}>Z</span>
             </div>
 
-            <div className="pin-open-avatar relative h-[104px] w-[104px]">
+            <div ref={avatarRef} className="pin-open-avatar relative h-[104px] w-[104px]">
+              <span
+                aria-hidden
+                className={`absolute -bottom-0.5 -right-0.5 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-white ring-4 ring-white ${
+                  celebrate ? (exiting ? "pin-fade-quick" : "pin-check") : "hidden"
+                }`}
+              >
+                <Check className="h-4 w-4" strokeWidth={3} />
+              </span>
               {/* progress ring */}
               <svg
                 aria-hidden
@@ -1419,7 +1550,12 @@ const Pin = () => {
             </div>
           </div>
 
-          <div className="pin-open-rise min-w-0 flex-1 pt-5" style={{ animationDelay: "0.42s" }}>
+          <div
+            className={`pin-open-rise min-w-0 flex-1 pt-5 transition-all duration-200 ease-in ${
+              celebrate ? "translate-y-2 opacity-0" : ""
+            }`}
+            style={{ animationDelay: "0.42s" }}
+          >
             <h1 className="font-display text-[26px] font-bold leading-[1.1] tracking-tight text-slate-900 [overflow-wrap:anywhere]">
               {title}
             </h1>
@@ -1443,7 +1579,7 @@ const Pin = () => {
             </div>
           )}
           <div key={confirming ? "confirm" : "pin"} className={mode === "create" ? "pin-step" : ""}>
-            <PinBoxes value={boxValue} label={boxLabel} status={boxStatus} active={ready && !locked} />
+            <PinBoxes value={boxValue} label={boxLabel} status={boxStatus} active={ready && !locked} merge={celebrate} />
           </div>
           <div className="min-h-[20px]">
             <InlineError msg={boxError} />
@@ -1451,7 +1587,7 @@ const Pin = () => {
         </div>
 
         {/* Keypad */}
-        <div className="mt-6 min-h-[292px]">
+        <div className={`mt-6 min-h-[292px] transition-all duration-200 ease-in ${celebrate ? "translate-y-3 opacity-0" : ""}`}>
           {ready && (
             <NumericKeypad
               onDigit={onDigit}
@@ -1471,7 +1607,9 @@ const Pin = () => {
 
         {/* Same 3 columns as the keypad: Log out under the 0, Forgot PIN under the delete key */}
         <div
-          className="pin-open-fade mt-3 grid grid-cols-3 items-end px-6 text-sm text-slate-500"
+          className={`pin-open-fade mt-3 grid grid-cols-3 items-end px-6 text-sm text-slate-500 transition-all duration-200 ease-in ${
+            celebrate ? "translate-y-3 opacity-0" : ""
+          }`}
           style={{ animationDelay: "1.05s" }}
         >
           <p className="col-start-2 min-w-0 text-center leading-snug [overflow-wrap:anywhere]">
@@ -1496,7 +1634,41 @@ const Pin = () => {
         </div>
       </div>
 
-      <PinSuccess open={celebrate} title={welcome.title} subtitle={welcome.subtitle} />
+      {/* Success scene: a surface blooms out from where the avatar lands, so the PIN screen melts into it */}
+      {celebrate && (
+        <div
+          aria-hidden
+          className="pin-bloom fixed inset-0 z-50"
+          style={{
+            background: exiting ? "var(--pin-exit-bg)" : "var(--pin-surface)",
+            transition: "background-color 0.4s ease 0.1s",
+          }}
+        >
+          {/* Header strip that slides in so the avatar lands in the same spot as on the dashboard */}
+          <div
+            className="absolute inset-x-0 top-0 flex h-16 items-center border-b px-5 transition-transform duration-[400ms] ease-out"
+            style={{
+              background: "var(--pin-surface)",
+              borderColor: "rgba(128,128,128,0.22)",
+              transform: exiting ? "translateY(0)" : "translateY(-100%)",
+              transitionDelay: exiting ? "0.15s" : "0s",
+            }}
+          >
+            <Menu className="h-5 w-5 text-slate-500" />
+          </div>
+          <span
+            className={`${exiting ? "pin-fade-quick" : "pin-halo"} absolute h-[112px] w-[112px] rounded-full border-2 border-emerald-400`}
+            style={{ left: "calc(50% - 56px)", top: "calc(34% - 56px)" }}
+          />
+          <div
+            className={`${exiting ? "pin-fade-quick" : "pin-success-text"} absolute inset-x-0 px-8 text-center`}
+            style={{ top: "calc(34% + 84px)" }}
+          >
+            <h2 className="font-display text-[26px] font-bold tracking-tight text-slate-900">{welcome.title}</h2>
+            <p className="mt-1.5 text-sm text-slate-500">{welcome.subtitle}</p>
+          </div>
+        </div>
+      )}
 
       {/* ── Offer biometric unlock after a successful PIN ───────────────────── */}
       {offer && (
