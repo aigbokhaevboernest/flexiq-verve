@@ -32,6 +32,8 @@ const SESSION_EXPIRED_KEY = "flexiq_session_expired";
 const SUCCESS_MS = 1500;
 // Exit: avatar shrinks into the dashboard header corner, then we navigate
 const EXIT_MS = 650;
+// First PIN (goes to /pending): no flight to the header, the whole screen just fades out
+const FADE_MS = 450;
 // Size of the white sheet: 0.85 = the compact look on phones. On a short screen (a laptop) it
 // shrinks just enough that the whole PIN screen fits without scrolling.
 const SHEET_ZOOM = 0.85;
@@ -535,6 +537,7 @@ const Pin = () => {
   const [confirmStatus, setConfirmStatus] = useState<BoxStatus>("idle");
   const [leaving, setLeaving] = useState(false);
   const [exiting, setExiting] = useState(false);
+  const [fadingOut, setFadingOut] = useState(false);
 
   // Inline errors (shown under the boxes instead of a toast)
   const [pinError, setPinError] = useState("");
@@ -803,11 +806,14 @@ const Pin = () => {
   const leaveTo = (path: string) => {
     setLeaving(true);
     const fromSuccess = celebrateRef.current;
-    if (fromSuccess) setExiting(true);
+    // Only the dashboard has the header corner the avatar shrinks into; /pending gets a plain fade
+    const flyToHeader = fromSuccess && path.startsWith("/dashboard");
+    if (flyToHeader) setExiting(true);
+    else if (fromSuccess) setFadingOut(true);
     window.setTimeout(() => {
       setBusy(false);
       navigate(path, { replace: true });
-    }, fromSuccess ? EXIT_MS : 380);
+    }, flyToHeader ? EXIT_MS : fromSuccess ? FADE_MS : 380);
   };
 
   const askedAboutBio = () => {
@@ -1292,7 +1298,7 @@ const Pin = () => {
 
   return (
     <div
-      className={`pin-root ${dark ? "pin-dark" : ""} relative mx-auto flex h-[100dvh] w-full flex-col overflow-y-auto overflow-x-hidden`}
+      className={`pin-root ${dark ? "pin-dark" : ""} relative mx-auto flex h-[100dvh] w-full flex-col overflow-y-auto overflow-x-hidden transition-opacity duration-[450ms] ease-in-out ${fadingOut ? "opacity-0" : "opacity-100"}`}
       style={{ "--pa": accent.hex, "--pa-rgb": accent.rgb } as React.CSSProperties}
     >
       <style>{`
