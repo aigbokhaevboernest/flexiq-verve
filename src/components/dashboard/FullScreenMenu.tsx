@@ -57,16 +57,6 @@ type Section = { title: string; items: Item[] };
 
 const SECTIONS: Section[] = [
   {
-    title: "Money",
-    items: [
-      { key: "home", label: "Dashboard", sub: "Your balance and activity", icon: Home, grad: "from-sky-400 to-blue-600", to: "/dashboard" },
-      { key: "wallets", label: "Wallets", sub: "Currency balances", icon: WalletCards, grad: "from-violet-400 to-indigo-600", to: "/dashboard/wallets" },
-      { key: "add", label: "Add money", sub: "Top up your account", icon: Wallet, grad: "from-emerald-400 to-green-600", to: "/dashboard/receive" },
-      { key: "convert", label: "Convert", sub: "Swap between currencies", icon: ArrowLeftRight, grad: "from-cyan-400 to-teal-600", to: "/dashboard/convert", frozenBlocked: true },
-      { key: "locks", label: "Lock funds", sub: "Save without spending", icon: Lock, grad: "from-amber-400 to-orange-600", to: "/dashboard/locks", frozenBlocked: true },
-    ],
-  },
-  {
     title: "Transfers",
     items: [
       {
@@ -82,6 +72,16 @@ const SECTIONS: Section[] = [
         ],
       },
       { key: "local", label: "Bank Transfer", sub: "Local bank or Flexiq Verve", icon: Repeat, grad: "from-blue-400 to-indigo-600", to: "/dashboard/local", frozenBlocked: true },
+    ],
+  },
+  {
+    title: "Money",
+    items: [
+      { key: "home", label: "Dashboard", sub: "Your balance and activity", icon: Home, grad: "from-sky-400 to-blue-600", to: "/dashboard" },
+      { key: "wallets", label: "Wallets", sub: "Currency balances", icon: WalletCards, grad: "from-violet-400 to-indigo-600", to: "/dashboard/wallets" },
+      { key: "add", label: "Add money", sub: "Top up your account", icon: Wallet, grad: "from-emerald-400 to-green-600", to: "/dashboard/receive" },
+      { key: "convert", label: "Convert", sub: "Swap between currencies", icon: ArrowLeftRight, grad: "from-cyan-400 to-teal-600", to: "/dashboard/convert", frozenBlocked: true },
+      { key: "locks", label: "Lock funds", sub: "Save without spending", icon: Lock, grad: "from-amber-400 to-orange-600", to: "/dashboard/locks", frozenBlocked: true },
     ],
   },
   {
