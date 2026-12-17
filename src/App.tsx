@@ -10,6 +10,7 @@ import Index from "./pages/Index.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import Login from "./pages/Login.tsx";
 import Signup from "./pages/Signup.tsx";
+import VerifyEmail from "./pages/VerifyEmail.tsx";
 import ForgotPassword from "./pages/ForgotPassword.tsx";
 import ResetPassword from "./pages/ResetPassword.tsx";
 import { DashboardLayout } from "./components/DashboardLayout.tsx";
@@ -58,6 +59,7 @@ import LanguageSwitcher from "@/components/LanguageSwitcher";
 import LiveChat from "@/components/LiveChat";
 import InstallPrompt from "@/components/InstallPrompt";
 import GuestOnly from "@/components/GuestOnly";
+import EmailVerifiedGate, { RequireUser } from "@/components/EmailVerifiedGate";
 import ScrollToTop from "@/components/ScrollToTop";
 import { PublicBrandTheme } from "@/components/PublicBrandTheme";
 
@@ -147,40 +149,51 @@ const App = () => (
                 <Route path="/security" element={<Security />} />
                 <Route path="/compliance" element={<Compliance />} />
               </Route>
+
+              {/* Email confirmation: signed-in only, and NOT behind the verified gate */}
+              <Route element={<RequireUser />}>
+                <Route path="/verify-email" element={<VerifyEmail />} />
+              </Route>
+
               <Route path="/reset-password" element={<ResetPassword />} />
-              <Route path="/pin" element={<Pin />} />
               <Route path="/pending" element={<Pending />} />
               <Route path="/verify" element={<Navigate to="/dashboard/verify" replace />} />
-              <Route element={<ProtectedRoute />}>
-                <Route path="/dashboard" element={<DashboardLayout />}>
-                  <Route index element={<DashboardHome />} />
-                  <Route path="transactions" element={<Transactions />} />
-                  <Route path="send" element={<SendMoney />} />
-                  <Route path="send/international" element={<FxTransfer />} />
-                  <Route path="send/wire" element={<WireTransfer />} />
-                  <Route path="send/fx" element={<FxTransfer />} />
-                  <Route path="receive" element={<ReceiveMoney />} />
-                  <Route path="wallets" element={<CurrencyWallets />} />
-                  <Route path="convert" element={<Convert />} />
-                  <Route path="wallets/:currency" element={<CurrencyWalletDetail />} />
-                  <Route path="wallets/:currency/deposit" element={<WalletDeposit />} />
-                  <Route path="locks" element={<LockedSavings />} />
-                  <Route path="loans" element={<Loans />} />
-                  <Route path="cards" element={<Cards />} />
-                  <Route path="fx" element={<FxTransfer />} />
-                  <Route path="local" element={<LocalTransfer />} />
-                  <Route path="bills" element={<Bills />} />
-                  <Route path="financial-services" element={<FinancialServices />} />
-                  <Route path="profile" element={<Profile />} />
-                  <Route path="settings" element={<Settings />} />
-                  <Route path="login-activity" element={<LoginActivity />} />
-                  <Route path="support" element={<Support />} />
-                  <Route path="notifications" element={<Inbox />} />
-                  <Route path="success" element={<Success />} />
-                  <Route path="verify" element={<Verify />} />
-                  <Route path="kyc" element={<Kyc />} />
+
+              {/* Everything below needs a confirmed email */}
+              <Route element={<EmailVerifiedGate />}>
+                <Route path="/pin" element={<Pin />} />
+                <Route element={<ProtectedRoute />}>
+                  <Route path="/dashboard" element={<DashboardLayout />}>
+                    <Route index element={<DashboardHome />} />
+                    <Route path="transactions" element={<Transactions />} />
+                    <Route path="send" element={<SendMoney />} />
+                    <Route path="send/international" element={<FxTransfer />} />
+                    <Route path="send/wire" element={<WireTransfer />} />
+                    <Route path="send/fx" element={<FxTransfer />} />
+                    <Route path="receive" element={<ReceiveMoney />} />
+                    <Route path="wallets" element={<CurrencyWallets />} />
+                    <Route path="convert" element={<Convert />} />
+                    <Route path="wallets/:currency" element={<CurrencyWalletDetail />} />
+                    <Route path="wallets/:currency/deposit" element={<WalletDeposit />} />
+                    <Route path="locks" element={<LockedSavings />} />
+                    <Route path="loans" element={<Loans />} />
+                    <Route path="cards" element={<Cards />} />
+                    <Route path="fx" element={<FxTransfer />} />
+                    <Route path="local" element={<LocalTransfer />} />
+                    <Route path="bills" element={<Bills />} />
+                    <Route path="financial-services" element={<FinancialServices />} />
+                    <Route path="profile" element={<Profile />} />
+                    <Route path="settings" element={<Settings />} />
+                    <Route path="login-activity" element={<LoginActivity />} />
+                    <Route path="support" element={<Support />} />
+                    <Route path="notifications" element={<Inbox />} />
+                    <Route path="success" element={<Success />} />
+                    <Route path="verify" element={<Verify />} />
+                    <Route path="kyc" element={<Kyc />} />
+                  </Route>
                 </Route>
               </Route>
+
               <Route path="*" element={<NotFound />} />
             </Routes>
           </SessionGuard>
