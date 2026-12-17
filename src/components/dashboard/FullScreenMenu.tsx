@@ -1,7 +1,7 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
-import { AnimatePresence, motion, useDragControls, useReducedMotion, type Variants } from "framer-motion";
+import { AnimatePresence, motion, useDragControls } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
@@ -43,6 +43,7 @@ import { useVerification } from "@/hooks/useAccount";
 import { TierBadge } from "@/components/SettingsWidgets";
 import { supabase } from "@/integrations/supabase/client";
 import { usePref, Toggle, POPULAR_LANGS, MORE_LANGS } from "@/pages/settingsHelpers";
+import { usePasskey } from "@/lib/passkey";
 
 // Full-screen menu for phones and tablets (the desktop sidebar is unchanged).
 // Follows the dashboard theme (light / dark), has a search box, coloured icon tiles,
@@ -60,7 +61,7 @@ type Item = {
   to?: string;
   /** blocked while the account is frozen (same rule as the sidebar) */
   frozenBlocked?: boolean;
-  /** "Feature not available" toast instead of navigating */
+  /** "Feature not available" toast instead of navigating (menu stays open) */
   unavailable?: boolean;
   /** number shown in a small badge */
   badge?: number;
@@ -131,7 +132,6 @@ const QUICK_ITEMS: Item[] = [
   { key: "support", label: "Support", icon: Headphones, grad: TONE.brand, to: "/dashboard/support", sub: "Chat with our team", kw: "help chat contact" },
 ];
 
-
 const IconTile = ({ icon: Icon, grad, size = "md" }: { icon: LucideIcon; grad: string; size?: "md" | "lg" }) => (
   <span
     className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-2xl text-white shadow-[0_8px_16px_-6px_rgba(0,0,0,0.35)] ring-1 ring-white/20 ${grad} ${
@@ -143,66 +143,6 @@ const IconTile = ({ icon: Icon, grad, size = "md" }: { icon: LucideIcon; grad: s
     <Icon className={`relative ${size === "lg" ? "h-6 w-6" : "h-5 w-5"}`} strokeWidth={2.1} />
   </span>
 );
-
-const Chevron = ({ locked }: { locked?: boolean }) => (
-  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-primary">
-    {locked ? <Lock className="h-3.5 w-3.5 text-muted-foreground" /> : <ChevronRight className="h-4 w-4" strokeWidth={2.4} />}
-  </span>
-);
-
-// Module-level + memo: a row is only redrawn when its own props change, so nothing re-mounts or blinks
-const Row = memo(function Row({
-  item, nested = false, active, locked, onPick,
-}: { item: Item; nested?: boolean; active: boolean; locked: boolean; onPick: (i: Item) => void }) {
-  const soon = !!item.unavailable;
-  const dim = locked || soon;
-  return (
-    <button
-      type="button"
-      onClick={() => onPick(item)}
-      className={`flex w-full items-center gap-3.5 px-4 text-left transition-colors active:bg-muted/70 ${
-        nested ? "py-2.5 pl-6" : "py-3"
-      } ${active ? "bg-primary/10" : "hover:bg-muted/40"} ${dim ? "opacity-55" : ""}`}
-    >
-      <span className={`relative ${dim ? "grayscale" : ""}`}>
-        {nested ? (
-          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-muted ${active ? "text-primary" : "text-muted-foreground"}`}>
-            <item.icon className="h-4 w-4" />
-          </span>
-        ) : (
-          <IconTile icon={item.icon} grad={item.grad} />
-        )}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span className={`truncate text-[15px] font-semibold ${active ? "text-primary" : "text-foreground"}`}>{item.label}</span>
-          {soon && (
-            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-              Coming soon
-            </span>
-          )}
-        </span>
-        {item.sub && !nested && <span className="block truncate text-xs text-muted-foreground">{item.sub}</span>}
-      </span>
-      {!!item.badge && item.badge > 0 && (
-        <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white">
-          {item.badge > 9 ? "9+" : item.badge}
-        </span>
-      )}
-      <Chevron locked={locked} />
-    </button>
-  );
-});
-
-// One stagger for the whole screen, played once per open
-const listVariants: Variants = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.045, delayChildren: 0.14 } },
-};
-const itemVariants: Variants = {
-  hidden: { opacity: 0, y: 14 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.34, ease: [0.22, 1, 0.36, 1] } },
-};
 
 export const FullScreenMenu = ({
   open,
@@ -229,9 +169,12 @@ export const FullScreenMenu = ({
   const [query, setQuery] = useState("");
   const [sendOpen, setSendOpen] = useState(pathname.startsWith("/dashboard/send"));
   const [confirmLogout, setConfirmLogout] = useState(false);
-  const [biometric, setBiometric] = usePref("biometric", false);
   const [lang] = usePref("lang", "en");
   const dragControls = useDragControls();
+
+  // Biometric login = a passkey on THIS browser (shared with Settings and the PIN page)
+  const passkeyName = `${(profile as any)?.first_name || ""} ${(profile as any)?.last_name || ""}`.trim();
+  const { on: passkeyOn, busy: passkeyBusy, setEnabled: setPasskeyEnabled } = usePasskey(user, passkeyName);
 
   const fullName =
     `${(profile as any)?.first_name || ""} ${(profile as any)?.last_name || ""}`.trim() || "Your account";
@@ -337,18 +280,6 @@ export const FullScreenMenu = ({
     return flat;
   }, [SECTIONS]);
 
-  const reduce = useReducedMotion();
-  const rowFor = (item: Item, nested = false) => (
-    <Row
-      key={item.key}
-      item={item}
-      nested={nested}
-      active={isActive(item.to)}
-      locked={!!item.frozenBlocked && frozen}
-      onPick={go}
-    />
-  );
-
   const q = query.trim().toLowerCase();
   const results = q ? all.filter((i) => `${i.label} ${i.sub || ""} ${i.kw || ""}`.toLowerCase().includes(q)) : [];
 
@@ -369,8 +300,8 @@ export const FullScreenMenu = ({
   };
 
   const go = (item: Item) => {
+    // Bill Payment: stay on the menu and just show the toast
     if (item.unavailable) {
-      leave();
       toast.error("Feature not available", { description: "Bill payments are coming soon." });
       return;
     }
@@ -389,24 +320,68 @@ export const FullScreenMenu = ({
     navigate("/login", { replace: true });
   };
 
+  const Chevron = ({ locked }: { locked?: boolean }) => (
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-primary">
+      {locked ? <Lock className="h-3.5 w-3.5 text-muted-foreground" /> : <ChevronRight className="h-4 w-4" strokeWidth={2.4} />}
+    </span>
+  );
+
+  const Row = ({ item, nested = false }: { item: Item; nested?: boolean }) => {
+    const active = isActive(item.to);
+    const locked = !!item.frozenBlocked && frozen;
+    const soon = !!item.unavailable;
+    const dim = locked || soon;
+    return (
+      <button
+        type="button"
+        onClick={() => go(item)}
+        className={`flex w-full items-center gap-3.5 px-4 text-left transition-colors active:bg-muted/70 ${
+          nested ? "py-2.5 pl-6" : "py-3"
+        } ${active ? "bg-primary/10" : "hover:bg-muted/40"} ${dim ? "opacity-55" : ""}`}
+      >
+        <span className={`relative ${dim ? "grayscale" : ""}`}>
+          {nested ? (
+            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-muted ${active ? "text-primary" : "text-muted-foreground"}`}>
+              <item.icon className="h-4 w-4" />
+            </span>
+          ) : (
+            <IconTile icon={item.icon} grad={item.grad} />
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span className={`truncate text-[15px] font-semibold ${active ? "text-primary" : "text-foreground"}`}>{item.label}</span>
+            {soon && (
+              <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                Coming soon
+              </span>
+            )}
+          </span>
+          {item.sub && !nested && <span className="block truncate text-xs text-muted-foreground">{item.sub}</span>}
+        </span>
+        {!!item.badge && item.badge > 0 && (
+          <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white">
+            {item.badge > 9 ? "9+" : item.badge}
+          </span>
+        )}
+        <Chevron locked={locked} />
+      </button>
+    );
+  };
+
   const node = (
     <AnimatePresence>
       {open && (
-        <div key="fullscreen-menu" className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-label="Menu">
-        {/* dim layer behind the sheet */}
         <motion.div
-          className="absolute inset-0 bg-black/40"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.25 }}
-        />
-        <motion.div
-          className="absolute inset-0 flex flex-col bg-background font-sans text-foreground"
-          style={{ willChange: "transform" }}
-          initial={reduce ? { opacity: 0 } : { y: "100%" }}
-          animate={reduce ? { opacity: 1 } : { y: 0, transition: { duration: 0.42, ease: [0.32, 0.72, 0, 1] } }}
-          exit={reduce ? { opacity: 0 } : { y: "100%", transition: { duration: 0.3, ease: [0.4, 0, 1, 1] } }}
+          key="fullscreen-menu"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu"
+          className="fixed inset-0 z-[80] flex flex-col bg-background font-sans text-foreground"
+          initial={{ opacity: 0, y: 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 28 }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
           // swipe down from the top bar to close
           drag="y"
           dragControls={dragControls}
@@ -445,15 +420,9 @@ export const FullScreenMenu = ({
             </button>
           </div>
 
-          <motion.div
-            variants={listVariants}
-            initial="hidden"
-            animate="show"
-            className="flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+24px)]"
-          >
+          <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+24px)]">
             {/* profile card */}
-            <motion.button
-              variants={itemVariants}
+            <button
               type="button"
               onClick={() => leave("/dashboard/profile")}
               className="relative flex w-full items-center gap-3.5 overflow-hidden rounded-3xl bg-gradient-primary p-4 text-left text-primary-foreground shadow-lg transition active:scale-[0.99]"
@@ -474,10 +443,10 @@ export const FullScreenMenu = ({
                 </span>
               </span>
               <ChevronRight className="relative h-5 w-5 text-white/80" />
-            </motion.button>
+            </button>
 
             {/* search */}
-            <motion.div variants={itemVariants} className="relative mt-4">
+            <div className="relative mt-4">
               <Search className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-muted-foreground" />
               <input
                 value={query}
@@ -487,7 +456,7 @@ export const FullScreenMenu = ({
                 enterKeyHint="search"
                 className="h-12 w-full rounded-2xl border border-border bg-muted/50 pl-11 pr-4 text-base outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/30"
               />
-            </motion.div>
+            </div>
 
             {q ? (
               <div className="mt-4 overflow-hidden rounded-3xl border border-border/60 bg-card">
@@ -495,22 +464,26 @@ export const FullScreenMenu = ({
                   <p className="p-6 text-center text-sm text-muted-foreground">Nothing matches “{query}”.</p>
                 ) : (
                   <div className="divide-y divide-border/60">
-                    {results.map((i) => rowFor(i))}
+                    {results.map((i) => (
+                      <Row key={i.key} item={i} />
+                    ))}
                   </div>
                 )}
               </div>
             ) : (
               <>
                 {/* quick tiles */}
-                <motion.div variants={listVariants} className="mt-4 grid grid-cols-3 gap-3">
-                  {QUICK_ITEMS.map((item) => {
+                <div className="mt-4 grid grid-cols-3 gap-3">
+                  {QUICK_ITEMS.map((item, idx) => {
                     const locked = !!item.frozenBlocked && frozen;
                     return (
                       <motion.button
                         key={item.key}
                         type="button"
                         onClick={() => go(item)}
-                        variants={itemVariants}
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.08 + idx * 0.05, duration: 0.3 }}
                         className={`relative flex flex-col items-center gap-2 rounded-3xl border border-border/60 bg-card px-2 py-4 shadow-sm transition active:scale-95 ${locked ? "opacity-55" : ""}`}
                       >
                         <span className={locked ? "grayscale" : ""}>
@@ -521,13 +494,15 @@ export const FullScreenMenu = ({
                       </motion.button>
                     );
                   })}
-                </motion.div>
+                </div>
 
-                {SECTIONS.map((section) => (
+                {SECTIONS.map((section, si) => (
                   <motion.div
                     key={section.title}
                     className="mt-5"
-                    variants={itemVariants}
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.12 + si * 0.05, duration: 0.32 }}
                   >
                     <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       {section.title}
@@ -561,13 +536,15 @@ export const FullScreenMenu = ({
                                     transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
                                     className="overflow-hidden bg-muted/30"
                                   >
-                                    {item.children.map((c) => rowFor(c, true))}
+                                    {item.children.map((c) => (
+                                      <Row key={c.key} item={c} nested />
+                                    ))}
                                   </motion.div>
                                 )}
                               </AnimatePresence>
                             </div>
                           ) : (
-                            rowFor(item)
+                            <Row key={item.key} item={item} />
                           )
                         )}
                       </div>
@@ -575,10 +552,12 @@ export const FullScreenMenu = ({
                   </motion.div>
                 ))}
 
-                {/* settings strip: biometric + language */}
+                {/* settings strip: biometric (passkey) + language */}
                 <motion.div
                   className="mt-5"
-                  variants={itemVariants}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.36, duration: 0.32 }}
                 >
                   <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Preferences</p>
                   <div className="divide-y divide-border/60 overflow-hidden rounded-3xl border border-border/60 bg-card shadow-sm">
@@ -588,9 +567,19 @@ export const FullScreenMenu = ({
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[15px] font-semibold">Biometric login</span>
-                        <span className="block text-xs text-muted-foreground">Face ID or fingerprint</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {passkeyBusy
+                            ? "Waiting for your device…"
+                            : passkeyOn
+                            ? "Passkey active on this browser"
+                            : "Create a passkey with Face ID or fingerprint"}
+                        </span>
                       </span>
-                      <Toggle checked={biometric} onChange={setBiometric} label="Biometric login" />
+                      <Toggle
+                        checked={passkeyOn}
+                        onChange={(v: boolean) => void setPasskeyEnabled(v)}
+                        label="Biometric login"
+                      />
                     </div>
                     <button
                       type="button"
@@ -612,7 +601,9 @@ export const FullScreenMenu = ({
                 {/* logout (asks first) */}
                 <motion.button
                   type="button"
-                  variants={itemVariants}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.42, duration: 0.3 }}
                   onClick={() => setConfirmLogout(true)}
                   className="mt-5 flex w-full items-center gap-3.5 rounded-3xl border border-border/60 bg-card px-4 py-3 text-left shadow-sm transition active:scale-[0.99]"
                 >
@@ -623,7 +614,7 @@ export const FullScreenMenu = ({
                 </motion.button>
               </>
             )}
-          </motion.div>
+          </div>
 
           {/* logout confirmation */}
           <AnimatePresence>
@@ -671,7 +662,6 @@ export const FullScreenMenu = ({
             )}
           </AnimatePresence>
         </motion.div>
-        </div>
       )}
     </AnimatePresence>
   );

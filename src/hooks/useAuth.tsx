@@ -18,6 +18,17 @@ const AuthContext = createContext<AuthContextValue>({
   signOut: async () => {},
 });
 
+// Two-step verification: the "code accepted" marker lives until logout
+const clearTwoStepMarkers = () => {
+  try {
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith("flexiq:2fa:"))
+      .forEach((k) => localStorage.removeItem(k));
+  } catch {
+    /* ignore */
+  }
+};
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -63,6 +74,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         checkStatus(newSession.user.id);
       } else {
         setProfile(null);
+        if (_event === "SIGNED_OUT") clearTwoStepMarkers();
       }
     });
 
@@ -73,6 +85,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const signOut = async () => {
+    clearTwoStepMarkers();
     await supabase.auth.signOut();
     setUser(null);
     setSession(null);

@@ -636,6 +636,14 @@ const Login = () => {
 
     setSubmitting(false);
     sessionStorage.removeItem("flexiq_pin_ok");
+    // A fresh sign-in must pass two-step verification again (if the account has it on)
+    try {
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith("flexiq:2fa:"))
+        .forEach((k) => localStorage.removeItem(k));
+    } catch {
+      /* ignore */
+    }
     navigate("/pin");
   };
 

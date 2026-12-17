@@ -11,6 +11,7 @@ import NotFound from "./pages/NotFound.tsx";
 import Login from "./pages/Login.tsx";
 import Signup from "./pages/Signup.tsx";
 import VerifyEmail from "./pages/VerifyEmail.tsx";
+import LoginCode from "./pages/LoginCode.tsx";
 import ForgotPassword from "./pages/ForgotPassword.tsx";
 import ResetPassword from "./pages/ResetPassword.tsx";
 import { DashboardLayout } from "./components/DashboardLayout.tsx";
@@ -153,6 +154,7 @@ const App = () => (
               {/* Email confirmation: signed-in only, and NOT behind the verified gate */}
               <Route element={<RequireUser />}>
                 <Route path="/verify-email" element={<VerifyEmail />} />
+                <Route path="/login-code" element={<LoginCode />} />
               </Route>
 
               <Route path="/reset-password" element={<ResetPassword />} />
