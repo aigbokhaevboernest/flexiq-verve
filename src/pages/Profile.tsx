@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,21 +31,98 @@ import {
   FileCheck2,
   ArrowRight,
   Fingerprint,
+  Copy,
+  Check,
+  FileText,
+  Headphones,
+  Lock,
+  Clock,
 } from "lucide-react";
+import { useDailyLimit } from "@/hooks/useDailyLimit";
+import { Flag } from "@/lib/walletCurrencies";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 
-const Row = ({ label, value, icon: Icon }: { label: string; value?: ReactNode; icon?: any }) => (
-  <div className="flex items-start justify-between gap-4 border-b border-border/50 py-3 last:border-0">
-    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-      {Icon && <Icon className="h-4 w-4" />} {label}
+const Row = ({
+  label,
+  value,
+  icon: Icon,
+  copy,
+  trailing,
+}: {
+  label: string;
+  value?: ReactNode;
+  icon?: any;
+  /** text to copy when the copy button is tapped */
+  copy?: string | null;
+  trailing?: ReactNode;
+}) => {
+  const [copied, setCopied] = useState(false);
+  const doCopy = async () => {
+    if (!copy) return;
+    try {
+      await navigator.clipboard.writeText(copy);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard not available */
+    }
+  };
+  return (
+    <div className="flex items-start justify-between gap-4 border-b border-border/50 py-3 last:border-0">
+      <div className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
+        {Icon && <Icon className="h-4 w-4" />} {label}
+      </div>
+      <div className="flex min-w-0 items-center justify-end gap-2 text-right text-sm font-medium break-all">
+        {value || <span className="text-muted-foreground">—</span>}
+        {trailing}
+        {copy && value ? (
+          <button
+            type="button"
+            onClick={doCopy}
+            aria-label={`Copy ${label}`}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition hover:text-primary active:scale-90"
+          >
+            {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+          </button>
+        ) : null}
+      </div>
     </div>
-    <div className="text-right text-sm font-medium break-all">
-      {value || <span className="text-muted-foreground">—</span>}
-    </div>
-  </div>
+  );
+};
+
+const VerifiedTick = ({ label }: { label: string }) => (
+  <span
+    title={label}
+    aria-label={label}
+    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white"
+  >
+    <Check className="h-3 w-3" strokeWidth={3} />
+  </span>
 );
+
+// "Member for 3 months" / "12 days" / "1 year, 2 months"
+const memberFor = (from: Date) => {
+  const now = new Date();
+  let months = (now.getFullYear() - from.getFullYear()) * 12 + (now.getMonth() - from.getMonth());
+  if (now.getDate() < from.getDate()) months -= 1;
+  if (months < 1) {
+    const days = Math.max(0, Math.floor((now.getTime() - from.getTime()) / 86400000));
+    return days === 0 ? "Joined today" : `Member for ${days} day${days === 1 ? "" : "s"}`;
+  }
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  const parts = [y ? `${y} year${y === 1 ? "" : "s"}` : "", m ? `${m} month${m === 1 ? "" : "s"}` : ""].filter(Boolean);
+  return `Member for ${parts.join(", ")}`;
+};
+
+const fmtDateTime = (raw?: string | null) => {
+  const d = raw ? new Date(raw) : null;
+  return d && !isNaN(d.getTime())
+    ? d.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })
+    : undefined;
+};
 
 const Profile = () => {
   const { user } = useAuth();
@@ -57,6 +135,15 @@ const Profile = () => {
   const { data: tierData } = useTier();
   const { toast } = useToast();
   const qc = useQueryClient();
+  const { data: dailyLimit } = useDailyLimit();
+  const { data: walletRows = [] } = useQuery<{ currency: string }[]>({
+    queryKey: ["currency-wallets-list", user?.id],
+    enabled: !!user,
+    queryFn: async () => {
+      const { data } = await (supabase as any).from("currency_wallets").select("currency").eq("user_id", user!.id);
+      return data || [];
+    },
+  });
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
@@ -199,14 +286,35 @@ const Profile = () => {
           <div className="mt-4">
             <Row label="First name" value={profile?.first_name} />
             <Row label="Last name" value={profile?.last_name} />
-            <Row label="Email" value={user?.email} icon={Mail} />
+            <Row
+              label="Email"
+              value={user?.email}
+              icon={Mail}
+              copy={user?.email}
+              trailing={(user as any)?.email_confirmed_at || (user as any)?.confirmed_at ? <VerifiedTick label="Email verified" /> : null}
+            />
             <Row label="Phone" value={profile?.phone} icon={Phone} />
             <Row label="Country" value={profile?.country} icon={Globe2} />
             <Row label="City" value={(profile as any)?.city} icon={MapPin} />
             <Row label="Address" value={(profile as any)?.address} />
             <Row label="Date of birth" value={(profile as any)?.date_of_birth} icon={CalendarClock} />
-            <Row label="User ID" value={username} />
+            <Row label="User ID" value={username} copy={username} />
             <Row label="Account type" value={profile?.account_type} />
+            <Row
+              label="Date created"
+              icon={CalendarClock}
+              value={(() => {
+                const raw = (profile as any)?.created_at || (user as any)?.created_at;
+                const d = raw ? new Date(raw) : null;
+                if (!d || isNaN(d.getTime())) return undefined;
+                return (
+                  <span className="block">
+                    {d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
+                    <span className="block text-xs font-normal text-muted-foreground">{memberFor(d)}</span>
+                  </span>
+                );
+              })()}
+            />
           </div>
         </Card>
 
@@ -225,6 +333,24 @@ const Profile = () => {
               />
               <Row label="Currency" value={(account as any)?.currency} />
               <Row
+                label="Currencies held"
+                value={(() => {
+                  const list = Array.from(
+                    new Set([(account as any)?.currency, ...walletRows.map((w) => w.currency)].filter(Boolean).map((c: string) => c.toUpperCase()))
+                  );
+                  return list.length ? (
+                    <span className="flex flex-wrap justify-end gap-1.5">
+                      {list.map((c) => (
+                        <span key={c} className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-xs">
+                          <Flag currency={c} size={40} className="h-3.5 w-3.5 rounded-full" /> {c}
+                        </span>
+                      ))}
+                    </span>
+                  ) : undefined;
+                })()}
+              />
+              <Row label="Last sign-in" icon={Clock} value={fmtDateTime((user as any)?.last_sign_in_at)} />
+              <Row
                 label="Balance"
                 value={account ? formatMoney(totalBalance, (account as any).currency) : undefined}
               />
@@ -232,6 +358,27 @@ const Profile = () => {
                 label="Status"
                 value={(account as any)?.frozen ? "Frozen" : (account as any)?.status || "Active"}
               />
+              {dailyLimit && dailyLimit.limit > 0 && (
+                <div className="py-3">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-muted-foreground">Daily sending limit</span>
+                    <span className="font-medium">
+                      {formatMoney(dailyLimit.used, dailyLimit.currency)} / {formatMoney(dailyLimit.limit, dailyLimit.currency)}
+                    </span>
+                  </div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className={`h-full rounded-full transition-all duration-700 ${
+                        dailyLimit.used / dailyLimit.limit >= 0.9 ? "bg-rose-500" : dailyLimit.used / dailyLimit.limit >= 0.6 ? "bg-amber-500" : "bg-emerald-500"
+                      }`}
+                      style={{ width: `${Math.min(100, Math.round((dailyLimit.used / dailyLimit.limit) * 100))}%` }}
+                    />
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {formatMoney(Math.max(0, dailyLimit.remaining), dailyLimit.currency)} left in the last 24 hours
+                  </p>
+                </div>
+              )}
             </div>
           </Card>
 
@@ -248,6 +395,29 @@ const Profile = () => {
           </Card>
         </div>
       </div>
+
+      {/* Quick links */}
+      <Card className="rounded-3xl border-border/60 p-4 shadow-card">
+        <div className="grid grid-cols-3 gap-3">
+          {[
+            { label: "Statements", icon: FileText, to: "/dashboard/transactions" },
+            { label: "Security", icon: Lock, to: "/dashboard/settings" },
+            { label: "Support", icon: Headphones, to: "/dashboard/support" },
+          ].map((l) => (
+            <button
+              key={l.label}
+              type="button"
+              onClick={() => navigate(l.to)}
+              className="flex flex-col items-center gap-2 rounded-2xl bg-muted/50 px-2 py-4 text-xs font-semibold transition hover:bg-muted active:scale-95"
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <l.icon className="h-5 w-5" />
+              </span>
+              {l.label}
+            </button>
+          ))}
+        </div>
+      </Card>
 
       <AvatarCropper file={cropFile} busy={uploading} onCancel={() => setCropFile(null)} onDone={(b) => void uploadCropped(b)} />
 
