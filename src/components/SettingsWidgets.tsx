@@ -190,15 +190,21 @@ const money = (n: number | null | undefined, currency: string) => {
 };
 
 // Small pill: metal colour + medal icon + tier name
-export const TierBadge = ({ level, className }: { level: number; className?: string }) => {
+export const TierBadge = ({ level, className, iconOnly = false }: { level: number; className?: string; iconOnly?: boolean }) => {
   const tier = tierMeta(level);
   return (
     <span
-      className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold text-slate-900 shadow-sm", className)}
+      title={iconOnly ? tier.name : undefined}
+      aria-label={iconOnly ? tier.name : undefined}
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full text-[11px] font-bold text-slate-900 shadow-sm",
+        iconOnly ? "h-5 w-5 shrink-0 justify-center" : "px-2.5 py-1",
+        className,
+      )}
       style={{ backgroundImage: tier.grad }}
     >
       <Medal className="h-3 w-3" />
-      {tier.name}
+      {!iconOnly && tier.name}
     </span>
   );
 };

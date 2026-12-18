@@ -231,7 +231,7 @@ const SidebarContent = ({
   );
 
   // Labels stay mounted and fade, so the sidebar glides instead of popping.
-  const fade = `transition-opacity duration-200 ${expanded ? "opacity-100 delay-100" : "pointer-events-none opacity-0"}`;
+  const fade = `transition-opacity duration-150 ${expanded ? "opacity-100 delay-75" : "pointer-events-none opacity-0"}`;
   const rowClass = (active: boolean) =>
     `group flex w-full items-center gap-3 overflow-hidden whitespace-nowrap rounded-xl px-2 py-1.5 text-[13.5px] transition-colors ${
       active
@@ -301,7 +301,7 @@ const SidebarContent = ({
       {/* Profile (name + tier on one line, "View profile" under it) + support button.
           Absolutely placed so it can glide between the open and collapsed layouts. */}
       <div
-        className={`relative shrink-0 border-b border-sidebar-border transition-[height] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+        className={`relative shrink-0 border-b border-sidebar-border transition-[height] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${
           expanded ? "h-[68px]" : "h-[120px]"
         }`}
       >
@@ -309,12 +309,12 @@ const SidebarContent = ({
           to="/dashboard/profile"
           onClick={() => onNavigate?.()}
           title={fullName}
-          className={`absolute top-3 flex h-11 items-center overflow-hidden rounded-2xl transition-[left,right,padding,background-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-muted ${
+          className={`absolute top-3 flex h-11 items-center overflow-hidden rounded-2xl transition-[left,right,padding,background-color] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-muted ${
             expanded ? "left-3 right-[64px] gap-2.5 bg-muted/60 p-1 pr-2" : "left-[14px] right-[14px] gap-0 bg-transparent p-0"
           }`}
         >
           <span
-            className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-primary text-sm font-semibold text-primary-foreground transition-[width,height] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+            className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-primary text-sm font-semibold text-primary-foreground transition-[width,height] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${
               expanded ? "h-9 w-9" : "h-11 w-11"
             }`}
           >
@@ -330,7 +330,7 @@ const SidebarContent = ({
           <span className={`min-w-0 flex-1 ${fade}`}>
             <span className="flex items-center gap-1.5 leading-4">
               <span className="truncate text-[13px] font-semibold text-foreground">{fullName}</span>
-              <TierBadge level={tier} />
+              <TierBadge level={tier} iconOnly />
             </span>
             <span className="block truncate text-[11px] leading-4 text-muted-foreground">View profile</span>
           </span>
@@ -341,7 +341,7 @@ const SidebarContent = ({
           aria-label="Support"
           title="Support"
           className={({ isActive }) =>
-            `absolute flex h-11 w-11 items-center justify-center rounded-2xl transition-[right,top,background-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+            `absolute flex h-11 w-11 items-center justify-center rounded-2xl transition-[right,top,background-color] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${
               expanded ? "right-3 top-3" : "right-[14px] top-[64px]"
             } ${isActive ? "bg-primary/10 text-primary" : "bg-muted/60 text-foreground hover:bg-muted"}`
           }
@@ -359,7 +359,7 @@ const SidebarContent = ({
             title="Search"
             tabIndex={expanded ? -1 : 0}
             className={`absolute inset-0 flex items-center justify-center rounded-xl border border-border bg-muted/40 text-muted-foreground transition-opacity duration-200 hover:bg-muted ${
-              expanded ? "pointer-events-none opacity-0" : "opacity-100 delay-100"
+              expanded ? "pointer-events-none opacity-0" : "opacity-100 delay-75"
             }`}
           >
             <Search className="h-4 w-4" />
@@ -382,7 +382,7 @@ const SidebarContent = ({
         </div>
       </div>
 
-      <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-1 [scrollbar-gutter:stable]">
+      <nav className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {q ? (
           <div className="mt-2 space-y-0.5">
             {results.length === 0 ? (
@@ -400,7 +400,7 @@ const SidebarContent = ({
                 </p>
                 <div
                   className={`absolute inset-x-3 top-1/2 border-t border-sidebar-border transition-opacity duration-200 ${
-                    expanded ? "opacity-0" : "opacity-100 delay-100"
+                    expanded ? "opacity-0" : "opacity-100 delay-75"
                   }`}
                 />
               </div>
@@ -465,7 +465,7 @@ const SidebarContent = ({
         >
           <LogOut className="h-4 w-4 shrink-0" />
           <span
-            className={`overflow-hidden whitespace-nowrap transition-[max-width,margin,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+            className={`overflow-hidden whitespace-nowrap transition-[max-width,margin,opacity] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${
               expanded ? "ml-2 max-w-[80px] opacity-100" : "ml-0 max-w-0 opacity-0"
             }`}
           >
@@ -550,7 +550,20 @@ export const DashboardLayout = () => {
       localStorage.setItem(PIN_KEY, pinned ? "1" : "0");
     } catch {}
   }, [pinned]);
+  // Hover opens the collapsed rail as an overlay (the page does not move);
+  // clicking the menu icon pins it open and the page slides across.
+  const [hover, setHover] = useState(false);
+  const leaveTimer = useRef<number>();
+  const onEnter = () => {
+    window.clearTimeout(leaveTimer.current);
+    setHover(true);
+  };
+  const onLeave = () => {
+    window.clearTimeout(leaveTimer.current);
+    leaveTimer.current = window.setTimeout(() => setHover(false), 90);
+  };
   const railOpen = pinned;
+  const sideOpen = pinned || hover;
   const dark = useIsDark();
   const { user } = useAuth();
   const [initials, setInitials] = useState<string | null>(() => readHeader(user?.id).initials);
@@ -636,19 +649,21 @@ export const DashboardLayout = () => {
       style={{ fontFamily: "'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif" }}
     >
       <aside
-        className={`fixed inset-y-0 left-0 z-50 hidden overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[width] lg:block ${
-          railOpen ? "w-64" : "w-[72px]"
-        }`}
+        onMouseEnter={onEnter}
+        onMouseLeave={onLeave}
+        className={`fixed inset-y-0 left-0 z-50 hidden overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[width] lg:block ${
+          sideOpen ? "w-64" : "w-[72px]"
+        } ${hover && !pinned ? "shadow-2xl" : ""}`}
       >
         <SidebarContent
           initials={initials}
           avatarUrl={avatarUrl}
-          expanded={railOpen}
+          expanded={sideOpen}
           onExpand={() => setPinned(true)}
         />
       </aside>
 
-      <div className={`transition-[padding] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${railOpen ? "lg:pl-64" : "lg:pl-[72px]"}`}>
+      <div className={`transition-[padding] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${railOpen ? "lg:pl-64" : "lg:pl-[72px]"}`}>
         <header className="sticky top-0 z-40 flex h-16 transform-gpu items-center gap-3 border-b border-border/60 bg-background/80 px-4 backdrop-blur sm:px-6">
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
             <Menu className="h-5 w-5" />
