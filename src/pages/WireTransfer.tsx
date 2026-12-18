@@ -4,6 +4,8 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { usePress } from "@/hooks/usePress";
+import { PressButton } from "@/components/PressButton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Lock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -101,6 +103,7 @@ const WireTransfer = () => {
     }));
   };
 
+  const { pressed, press } = usePress();
   const startConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!amt || amt <= 0) return toast({ title: "Enter a valid amount", variant: "destructive" });
@@ -127,7 +130,7 @@ const WireTransfer = () => {
       }).then(() => qc.invalidateQueries({ queryKey: ["beneficiaries"] }));
     }
 
-    setConfirmOpen(true);
+    return () => setConfirmOpen(true);
   };
 
   // Step 2: the review dialog was confirmed → ask for the transaction PIN
@@ -259,7 +262,7 @@ const WireTransfer = () => {
       </div>
 
       <Card className="rounded-3xl border-border/60 p-6 shadow-card sm:p-8">
-        <form onSubmit={startConfirm} className="space-y-8">
+        <form onSubmit={(e) => { void press(() => startConfirm(e)); }} className="space-y-8">
           <Section title="Amount">
             <div className="space-y-2 sm:col-span-2">
               <Label>Amount ({currency})</Label>
@@ -299,9 +302,9 @@ const WireTransfer = () => {
             <div className="space-y-2 sm:col-span-2"><Label>Bank zip code</Label><Input value={form.bankZip} onChange={(e) => set("bankZip", e.target.value)} /></div>
           </Section>
 
-          <Button type="submit" className="h-12 w-full gap-2 rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow">
+          <PressButton type="submit" pressed={pressed} pressedLabel="Checking details…" className="h-12 w-full gap-2 rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow">
             <Lock className="h-4 w-4" /> Continue
-          </Button>
+          </PressButton>
         </form>
       </Card>
 

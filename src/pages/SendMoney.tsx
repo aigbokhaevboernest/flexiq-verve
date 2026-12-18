@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { usePress } from "@/hooks/usePress";
+import { PressButton } from "@/components/PressButton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -168,6 +170,7 @@ const SendMoney = () => {
     setNote("");
   };
 
+  const { pressed, press } = usePress();
   const submit = async () => {
     if (!selected) return;
     const amt = Number(amount);
@@ -193,7 +196,7 @@ const SendMoney = () => {
         platform: selected.name,
       }).then(() => queryClient.invalidateQueries({ queryKey: ["beneficiaries"] }));
     }
-    setConfirmOpen(true);
+    return () => setConfirmOpen(true);
   };
 
   // Confirm review -> transaction PIN (pending values locked in for later steps)
@@ -397,13 +400,15 @@ const SendMoney = () => {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setSelected(null)} className="rounded-xl">Close</Button>
-            <Button
-              onClick={submit}
+            <PressButton
+              pressed={pressed}
+              pressedLabel="Checking…"
+              onClick={() => void press(submit)}
               className="rounded-xl"
               style={{ background: selected?.send || "", color: selected?.send === "#9FE870" ? "#163300" : "#fff" }}
             >
               Continue
-            </Button>
+            </PressButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
