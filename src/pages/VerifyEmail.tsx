@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Loader2, MailCheck, ShieldCheck } from "lucide-react";
+import { Loader2, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/BrandLogo";
 import { supabase } from "@/integrations/supabase/client";
@@ -137,7 +137,7 @@ const VerifyEmail = () => {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-navy px-4 py-10">
+    <div className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden bg-navy px-4 py-10">
       <div className="fixed inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${BG_IMAGE})` }} />
       <div
         className="fixed inset-0"
@@ -145,13 +145,13 @@ const VerifyEmail = () => {
       />
 
       <div
-        className={`relative z-10 w-full max-w-md transition-all ease-in duration-[280ms] ${
+        className={`relative z-10 w-full max-w-[22rem] transition-all ease-in duration-[280ms] ${
           leaving ? "translate-y-2 scale-[0.98] opacity-0" : "translate-y-0 scale-100 opacity-100"
         }`}
       >
-        <Link to="/" className="mb-6 flex items-center justify-center">
+        <Link to="/" className="mb-5 flex items-center justify-center">
           <BrandLogo
-            className="h-16 w-auto object-contain sm:h-20"
+            className="h-14 w-auto object-contain sm:h-16"
             style={{
               filter:
                 "drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff)",
@@ -160,7 +160,7 @@ const VerifyEmail = () => {
         </Link>
 
         <div
-          className="relative overflow-hidden rounded-3xl border border-white/10 p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] backdrop-blur-xl sm:p-10"
+          className="relative overflow-hidden rounded-3xl border border-white/10 p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] backdrop-blur-xl"
           style={{ backgroundColor: "rgba(23,35,63,0.92)" }}
         >
           {/* soft glow behind the icon */}
@@ -170,19 +170,18 @@ const VerifyEmail = () => {
             style={{ background: "radial-gradient(circle, rgba(74,144,226,0.35) 0%, transparent 70%)" }}
           />
 
-          <div className="relative mb-8 text-center">
-            <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/15 bg-gradient-to-br from-white/15 to-white/5 text-white shadow-lg shadow-black/30">
-              <MailCheck className="h-8 w-8" />
+          <div className="relative mb-6 text-center">
+            <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-gradient-to-br from-white/15 to-white/5 text-white shadow-lg shadow-black/30">
+              <MailCheck className="h-7 w-7" />
             </span>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-white">Confirm your email</h1>
+            <h1 className="font-display text-xl font-bold tracking-tight text-white">Confirm your email</h1>
             <p className="mt-2 text-sm leading-relaxed text-white/60">
               We sent a 6-digit code to{" "}
-              <span className="font-medium text-white/90">{maskEmail(user?.email)}</span>.
-              <br className="hidden sm:block" /> It expires in 10 minutes.
+              <span className="font-medium text-white/90">{maskEmail(user?.email)}</span>. It expires in 10 minutes.
             </p>
           </div>
 
-          <form onSubmit={handleVerify} className="relative space-y-5" noValidate>
+          <form onSubmit={handleVerify} className="relative space-y-4" noValidate>
             <OtpBoxes
               ref={inputRef}
               value={code}
@@ -209,39 +208,31 @@ const VerifyEmail = () => {
                   <Loader2 className="h-4 w-4 animate-spin" /> Confirming…
                 </span>
               ) : (
-                "Confirm email"
+                "Confirm"
               )}
             </Button>
           </form>
 
-          <div className="relative mt-6 space-y-2 border-t border-white/10 pt-5 text-center text-sm text-white/60">
-            <p>
-              Didn't get it?{" "}
-              <button
-                type="button"
-                onClick={() => void sendCode()}
-                disabled={cooldown > 0 || sending}
-                className="font-medium text-[hsl(205_80%_72%)] hover:underline disabled:cursor-not-allowed disabled:text-white/40 disabled:no-underline"
-              >
-                {sending ? "Sending…" : cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
-              </button>
-            </p>
-            <p>
-              Wrong email?{" "}
-              <button
-                type="button"
-                onClick={() => void useDifferentEmail()}
-                className="font-medium text-[hsl(205_80%_72%)] hover:underline"
-              >
-                Start over
-              </button>
-            </p>
-          </div>
+          <p className="relative mt-4 text-center text-xs text-white/50">
+            <button
+              type="button"
+              onClick={() => void sendCode()}
+              disabled={cooldown > 0 || sending}
+              className="font-medium text-[hsl(205_80%_72%)] hover:underline disabled:cursor-not-allowed disabled:text-white/40 disabled:no-underline"
+            >
+              {sending ? "Sending…" : cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
+            </button>
+            <span className="mx-2 text-white/25">·</span>
+            <button
+              type="button"
+              onClick={() => void useDifferentEmail()}
+              className="font-medium text-[hsl(205_80%_72%)] hover:underline"
+            >
+              Wrong email?
+            </button>
+          </p>
         </div>
 
-        <p className="mt-5 flex items-center justify-center gap-1.5 text-xs text-white/40">
-          <ShieldCheck className="h-3.5 w-3.5" /> Never share this code with anyone
-        </p>
       </div>
     </div>
   );

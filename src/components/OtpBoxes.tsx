@@ -1,4 +1,5 @@
-import { forwardRef, useState } from "react";
+import { forwardRef, useId, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 
 type Props = {
   value: string;
@@ -12,52 +13,82 @@ type Props = {
 /**
  * Segmented code input. One real <input> sits invisibly on top of the boxes,
  * so typing, paste, backspace and the phone's "code from SMS/email" autofill all just work.
+ * - each digit pops in as it is typed
+ * - the focus ring glides from box to box
+ * - the row shakes when the code is wrong
+ * - paste keeps only the digits (so "123 456" or "Your code is 123456" works)
  */
 export const OtpBoxes = forwardRef<HTMLInputElement, Props>(function OtpBoxes(
   { value, onChange, length = 6, error = false, disabled = false, label = "Confirmation code" },
   ref,
 ) {
   const [focused, setFocused] = useState(true);
+  const uid = useId();
+  const reduce = useReducedMotion();
   const activeIndex = Math.min(value.length, length - 1);
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const digits = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, length);
+    e.preventDefault();
+    if (digits) onChange(digits);
+  };
 
   return (
     <div className="relative">
-      <div className="grid gap-2 sm:gap-3" style={{ gridTemplateColumns: `repeat(${length}, minmax(0, 1fr))` }}>
+      <motion.div
+        className="grid gap-2"
+        style={{ gridTemplateColumns: `repeat(${length}, minmax(0, 1fr))` }}
+        animate={error && !reduce ? { x: [0, -8, 8, -5, 5, 0] } : { x: 0 }}
+        transition={{ duration: 0.4, ease: "easeOut" }}
+      >
         {Array.from({ length }).map((_, i) => {
           const char = value[i];
-          const isActive = focused && i === activeIndex && !disabled;
+          const isActive = focused && i === activeIndex && !disabled && !error;
           return (
             <div
               key={i}
-              className={`relative flex h-14 items-center justify-center rounded-xl border font-mono text-2xl font-semibold text-white transition-colors duration-150 sm:h-16 sm:text-3xl ${
+              className={`relative flex h-14 items-center justify-center rounded-xl border font-mono text-2xl font-semibold text-white transition-colors duration-200 ${
                 error
                   ? "border-red-400/70 bg-red-500/10"
-                  : isActive
-                    ? "border-[hsl(212_72%_58%)] bg-white/10 ring-4 ring-[rgba(74,144,226,0.25)]"
-                    : char
-                      ? "border-white/25 bg-white/10"
-                      : "border-white/10 bg-white/[0.04]"
+                  : char
+                    ? "border-white/25 bg-white/10"
+                    : "border-white/10 bg-white/[0.04]"
               }`}
             >
-              {char}
+              {isActive && (
+                <motion.span
+                  aria-hidden
+                  layoutId={`${uid}-otp-active`}
+                  transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 36 }}
+                  className="pointer-events-none absolute -inset-px rounded-xl border-2 border-[hsl(212_72%_58%)] shadow-[0_0_0_4px_rgba(74,144,226,0.22)]"
+                />
+              )}
+              {char && (
+                <motion.span
+                  key={`${i}-${char}`}
+                  className="relative"
+                  initial={reduce ? false : { scale: 0.4, opacity: 0, y: 8 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  transition={{ type: "spring", stiffness: 600, damping: 26 }}
+                >
+                  {char}
+                </motion.span>
+              )}
               {isActive && !char && <span className="absolute h-6 w-px animate-pulse bg-[hsl(205_80%_72%)]" />}
             </div>
           );
         })}
-      </div>
+      </motion.div>
 
       <input
         ref={ref}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        // Pasting "123 456", "123-456" or a code with spaces/line breaks: keep only the digits.
-        // (A maxLength on the input would cut the text BEFORE we could clean it, so there is none.)
-        onPaste={(e) => {
-          e.preventDefault();
-          const digits = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, length);
-          if (digits) onChange(digits);
+        onPaste={handlePaste}
+        onFocus={(e) => {
+          setFocused(true);
+          e.currentTarget.select();
         }}
-        onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         inputMode="numeric"
         autoComplete="one-time-code"

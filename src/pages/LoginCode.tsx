@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Loader2, ShieldCheck, KeyRound } from "lucide-react";
+import { Loader2, KeyRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/BrandLogo";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,7 +34,7 @@ const LoginCode = () => {
   const sentOnMount = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // The only animation on this screen: fade out when leaving the page
+  // The only page-level animation: fade out when leaving the page
   const leaveTo = (path: string) => {
     setLeaving(true);
     window.setTimeout(() => navigate(path, { replace: true }), EXIT_MS);
@@ -76,6 +76,18 @@ const LoginCode = () => {
     void sendCode(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
+
+  // X button: cancel this sign-in and go back to the login page
+  const cancel = async () => {
+    if (leaving) return;
+    setLeaving(true);
+    try {
+      await signOut();
+    } catch {
+      /* ignore */
+    }
+    window.setTimeout(() => navigate("/login", { replace: true }), EXIT_MS);
+  };
 
   const verify = async (value: string) => {
     if (verifying || leaving) return;
@@ -124,13 +136,8 @@ const LoginCode = () => {
     if (next.length === CODE_LENGTH) void verify(next);
   };
 
-  const useDifferentEmail = async () => {
-    await signOut();
-    leaveTo("/login");
-  };
-
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-navy px-4 py-10">
+    <div className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden bg-navy px-4 py-10">
       <div className="fixed inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${BG_IMAGE})` }} />
       <div
         className="fixed inset-0"
@@ -138,13 +145,13 @@ const LoginCode = () => {
       />
 
       <div
-        className={`relative z-10 w-full max-w-md transition-all ease-in duration-[280ms] ${
+        className={`relative z-10 w-full max-w-[22rem] transition-all ease-in duration-[280ms] ${
           leaving ? "translate-y-2 scale-[0.98] opacity-0" : "translate-y-0 scale-100 opacity-100"
         }`}
       >
-        <Link to="/" className="mb-6 flex items-center justify-center">
+        <Link to="/" className="mb-5 flex items-center justify-center">
           <BrandLogo
-            className="h-16 w-auto object-contain sm:h-20"
+            className="h-14 w-auto object-contain sm:h-16"
             style={{
               filter:
                 "drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff)",
@@ -153,7 +160,7 @@ const LoginCode = () => {
         </Link>
 
         <div
-          className="relative overflow-hidden rounded-3xl border border-white/10 p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] backdrop-blur-xl sm:p-10"
+          className="relative overflow-hidden rounded-3xl border border-white/10 p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] backdrop-blur-xl"
           style={{ backgroundColor: "rgba(23,35,63,0.92)" }}
         >
           {/* soft glow behind the icon */}
@@ -163,19 +170,28 @@ const LoginCode = () => {
             style={{ background: "radial-gradient(circle, rgba(74,144,226,0.35) 0%, transparent 70%)" }}
           />
 
-          <div className="relative mb-8 text-center">
-            <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/15 bg-gradient-to-br from-white/15 to-white/5 text-white shadow-lg shadow-black/30">
-              <KeyRound className="h-8 w-8" />
+          <button
+            type="button"
+            onClick={() => void cancel()}
+            aria-label="Cancel and go back to login"
+            className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/70 transition hover:bg-white/20 hover:text-white active:scale-90"
+          >
+            <X className="h-[18px] w-[18px]" strokeWidth={2.4} />
+          </button>
+
+          <div className="relative mb-6 text-center">
+            <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-gradient-to-br from-white/15 to-white/5 text-white shadow-lg shadow-black/30">
+              <KeyRound className="h-7 w-7" />
             </span>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-white">Confirm it's you</h1>
+            <h1 className="font-display text-xl font-bold tracking-tight text-white">Confirm it's you</h1>
             <p className="mt-2 text-sm leading-relaxed text-white/60">
-              Two-step verification is on. We sent a 6-digit sign-in code to{" "}
-              <span className="font-medium text-white/90">{maskEmail(user?.email)}</span>.
-              <br className="hidden sm:block" /> It expires in 10 minutes.
+              We sent a 6-digit sign-in code to{" "}
+              <span className="font-medium text-white/90">{maskEmail(user?.email)}</span>. It expires in 10 minutes.
+              Enter it to continue.
             </p>
           </div>
 
-          <form onSubmit={handleVerify} className="relative space-y-5" noValidate>
+          <form onSubmit={handleVerify} className="relative space-y-4" noValidate>
             <OtpBoxes
               ref={inputRef}
               value={code}
@@ -202,39 +218,23 @@ const LoginCode = () => {
                   <Loader2 className="h-4 w-4 animate-spin" /> Confirming…
                 </span>
               ) : (
-                "Confirm and continue"
+                "Confirm"
               )}
             </Button>
           </form>
 
-          <div className="relative mt-6 space-y-2 border-t border-white/10 pt-5 text-center text-sm text-white/60">
-            <p>
-              Didn't get it?{" "}
-              <button
-                type="button"
-                onClick={() => void sendCode()}
-                disabled={cooldown > 0 || sending}
-                className="font-medium text-[hsl(205_80%_72%)] hover:underline disabled:cursor-not-allowed disabled:text-white/40 disabled:no-underline"
-              >
-                {sending ? "Sending…" : cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
-              </button>
-            </p>
-            <p>
-              Not you?{" "}
-              <button
-                type="button"
-                onClick={() => void useDifferentEmail()}
-                className="font-medium text-[hsl(205_80%_72%)] hover:underline"
-              >
-                Use another account
-              </button>
-            </p>
-          </div>
+          <p className="relative mt-4 text-center text-xs text-white/50">
+            Didn't get it?{" "}
+            <button
+              type="button"
+              onClick={() => void sendCode()}
+              disabled={cooldown > 0 || sending || leaving}
+              className="font-medium text-[hsl(205_80%_72%)] hover:underline disabled:cursor-not-allowed disabled:text-white/40 disabled:no-underline"
+            >
+              {sending ? "Sending…" : cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
+            </button>
+          </p>
         </div>
-
-        <p className="mt-5 flex items-center justify-center gap-1.5 text-xs text-white/40">
-          <ShieldCheck className="h-3.5 w-3.5" /> Never share this code with anyone
-        </p>
       </div>
     </div>
   );
