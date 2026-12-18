@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Loader2, KeyRound } from "lucide-react";
+import { Loader2, KeyRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/BrandLogo";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,6 +10,7 @@ import { OtpBoxes } from "@/components/OtpBoxes";
 
 // Same look as the signup / login pages
 const BG_IMAGE = "/login-bg.JPG";
+const COOLDOWN = 60;
 const CODE_LENGTH = 6;
 const EXIT_MS = 280;
 
@@ -22,12 +23,14 @@ const maskEmail = (email?: string | null) => {
 
 const LoginCode = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
 
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [verifying, setVerifying] = useState(false);
+  const [sending, setSending] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const sentOnMount = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -37,22 +40,54 @@ const LoginCode = () => {
     window.setTimeout(() => navigate(path, { replace: true }), EXIT_MS);
   };
 
+  // Resend countdown
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
+  const sendCode = async (silent = false) => {
+    if (sending) return;
+    setSending(true);
+    setError("");
+    try {
+      const { data, error: fnErr } = await supabase.functions.invoke("send-login-code");
+      if (fnErr) throw fnErr;
+      if (data?.ok) {
+        setCooldown(COOLDOWN);
+        if (!silent) toast({ title: "Code sent", description: `We emailed a new code to ${maskEmail(user?.email)}.` });
+      } else if (data?.retryAfter) {
+        setCooldown(data.retryAfter);
+      } else {
+        setError(data?.error || "We couldn't send the code. Please try again.");
+      }
+    } catch {
+      setError("We couldn't send the code. Please try again.");
+    } finally {
+      setSending(false);
+    }
+  };
+
   // Arriving here means the account has two-step verification on: send the sign-in code once.
   useEffect(() => {
     if (!user || sentOnMount.current) return;
     sentOnMount.current = true;
-    (async () => {
-      try {
-        const { data, error: fnErr } = await supabase.functions.invoke("send-login-code");
-        if (fnErr) throw fnErr;
-        if (!data?.ok && !data?.retryAfter) {
-          setError(data?.error || "We couldn't send the code. Please try again.");
-        }
-      } catch {
-        setError("We couldn't send the code. Please try again.");
-      }
-    })();
+    void sendCode(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
+
+  // X button: cancel this sign-in and go back to the login page
+  const cancel = async () => {
+    if (leaving) return;
+    setLeaving(true);
+    try {
+      await signOut();
+    } catch {
+      /* ignore */
+    }
+    window.setTimeout(() => navigate("/login", { replace: true }), EXIT_MS);
+  };
 
   const verify = async (value: string) => {
     if (verifying || leaving) return;
@@ -135,6 +170,15 @@ const LoginCode = () => {
             style={{ background: "radial-gradient(circle, rgba(74,144,226,0.35) 0%, transparent 70%)" }}
           />
 
+          <button
+            type="button"
+            onClick={() => void cancel()}
+            aria-label="Cancel and go back to login"
+            className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/70 transition hover:bg-white/20 hover:text-white active:scale-90"
+          >
+            <X className="h-[18px] w-[18px]" strokeWidth={2.4} />
+          </button>
+
           <div className="relative mb-6 text-center">
             <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-gradient-to-br from-white/15 to-white/5 text-white shadow-lg shadow-black/30">
               <KeyRound className="h-7 w-7" />
@@ -178,6 +222,18 @@ const LoginCode = () => {
               )}
             </Button>
           </form>
+
+          <p className="relative mt-4 text-center text-xs text-white/50">
+            Didn't get it?{" "}
+            <button
+              type="button"
+              onClick={() => void sendCode()}
+              disabled={cooldown > 0 || sending || leaving}
+              className="font-medium text-[hsl(205_80%_72%)] hover:underline disabled:cursor-not-allowed disabled:text-white/40 disabled:no-underline"
+            >
+              {sending ? "Sending…" : cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
+            </button>
+          </p>
         </div>
       </div>
     </div>
