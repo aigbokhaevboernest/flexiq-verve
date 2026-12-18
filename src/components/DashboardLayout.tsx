@@ -3,6 +3,8 @@ import { motion } from "framer-motion";
 import { BrandLogo } from "@/components/BrandLogo";
 import { useAccount, useVerification } from "@/hooks/useAccount";
 import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
+import { useTier } from "@/hooks/useTier";
+import { TierBadge } from "@/components/SettingsWidgets";
 import {
   Banknote,
   BadgeCheck,
@@ -156,21 +158,16 @@ const sidebarSections = (unread: number): { title: string; items: NavEntry[] }[]
       { key: "tx", label: "Transactions", icon: Receipt, tone: TONE.slate, to: "/dashboard/transactions", kw: "history statement receipt pdf" },
       { key: "notif", label: "Notifications", icon: Bell, tone: TONE.slate, to: "/dashboard/notifications", badge: unread, kw: "inbox alerts messages" },
       { key: "settings", label: "Settings", icon: Settings, tone: TONE.slate, to: "/dashboard/settings", kw: "pin password security biometric language limit profile" },
-      { key: "support", label: "Support", icon: Headphones, tone: TONE.brand, to: "/dashboard/support", kw: "help chat contact" },
     ],
   },
 ];
 
 const SidebarContent = ({
   onNavigate,
-  dark,
-  onToggleTheme,
   initials,
   avatarUrl,
 }: {
   onNavigate?: () => void;
-  dark: boolean;
-  onToggleTheme: () => void;
   initials: string | null;
   avatarUrl: string | null;
 }) => {
@@ -179,6 +176,8 @@ const SidebarContent = ({
   const { pathname } = useLocation();
   const { data: profile } = useAccount();
   const { data: verification } = useVerification();
+  const { data: tierData } = useTier();
+  const tier = Math.min(3, Math.max(1, Number(tierData ?? (profile as any)?.tier) || 1));
   const unread = useUnreadNotifications();
   const frozen = !!(profile as any)?.frozen;
   const verified = verification?.status === "approved";
@@ -278,6 +277,7 @@ const SidebarContent = ({
   const sections = sidebarSections(unread);
   const searchPool: NavEntry[] = [
     ...sections.flatMap((s) => s.items),
+    { key: "support", label: "Support", icon: Headphones, tone: TONE.brand, to: "/dashboard/support", kw: "help chat contact" },
     { key: "send-digital", label: "Digital Payments", icon: Smartphone, tone: TONE.brand, to: "/dashboard/send", kw: "paypal cash app zelle venmo send money" },
     { key: "send-wire", label: "Wire Transfer", icon: Building2, tone: TONE.brand, to: "/dashboard/send/wire", frozenBlocked: true, kw: "swift iban international bank send money" },
     { key: "send-fx", label: "FX Transfer", icon: ArrowRightLeft, tone: TONE.brand, to: "/dashboard/send/fx", frozenBlocked: true, kw: "foreign exchange currency abroad send money" },
@@ -286,7 +286,7 @@ const SidebarContent = ({
 
   return (
     <div className="flex h-full flex-col font-sans">
-      {/* Profile + light/dark button (no logo up here) */}
+      {/* Profile (with tier) + support button, no logo up here */}
       <div className="flex items-center gap-2 border-b border-sidebar-border px-3 py-3">
         <NavLink
           to="/dashboard/profile"
@@ -308,20 +308,25 @@ const SidebarContent = ({
               <span className="truncate">{fullName}</span>
               {verified && <BadgeCheck className="h-4 w-4 shrink-0 text-primary" aria-label="Verified" />}
             </span>
-            <span className="block truncate text-xs text-muted-foreground">
-              {verified ? "Verified account" : "View profile"}
+            <span className="mt-0.5 flex items-center gap-2">
+              <TierBadge level={tier} />
+              <span className="truncate text-xs text-muted-foreground">View profile</span>
             </span>
           </span>
         </NavLink>
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-          title={dark ? "Light mode" : "Dark mode"}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-muted/60 text-foreground transition-colors hover:bg-muted"
+        <NavLink
+          to="/dashboard/support"
+          onClick={() => onNavigate?.()}
+          aria-label="Support"
+          title="Support"
+          className={({ isActive }) =>
+            `flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-colors ${
+              isActive ? "bg-primary/10 text-primary" : "bg-muted/60 text-foreground hover:bg-muted"
+            }`
+          }
         >
-          {dark ? <Sun className="h-[18px] w-[18px]" /> : <MoonStar className="h-[18px] w-[18px]" />}
-        </button>
+          <Headphones className="h-[18px] w-[18px]" />
+        </NavLink>
       </div>
 
       <div className="px-3 pt-3">
@@ -500,7 +505,7 @@ export const DashboardLayout = () => {
       style={{ fontFamily: "'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif" }}
     >
       <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-sidebar-border bg-sidebar lg:block">
-        <SidebarContent dark={dark} onToggleTheme={toggleTheme} initials={initials} avatarUrl={avatarUrl} />
+        <SidebarContent initials={initials} avatarUrl={avatarUrl} />
       </aside>
 
       <div className="lg:pl-64">
