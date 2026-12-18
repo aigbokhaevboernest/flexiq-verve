@@ -230,7 +230,7 @@ const LocalTransfer = () => {
     window.setTimeout(() => {
       setPressed(false);
       setPinOpen(true);
-    }, 180);
+    }, 650); // let the button animation play out before the PIN appears
   };
 
   // Background preparation. Resolves to the prepared data, or null after showing why it failed
@@ -749,8 +749,9 @@ ${footer}`,
               <Textarea className="text-base md:text-sm" value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} />
             </div>
 
-            <Button id="transfer-submit" type="submit" disabled={submitting || pressed || rateBlocking} className={`h-12 w-full gap-2 rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow transition-all duration-150 active:scale-[0.97] ${pressed ? "scale-[0.96] brightness-110 shadow-none" : ""}`}>
-              {submitting ? "Processing…" : (<><Lock className="h-4 w-4" />Send {sym}{Number(amount || 0).toFixed(2)}<ArrowRight className="h-4 w-4" /></>)}
+            <Button id="transfer-submit" type="submit" disabled={submitting || pressed || rateBlocking} className={`relative h-12 w-full gap-2 overflow-hidden rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow transition-all duration-300 ease-out active:scale-[0.97] disabled:opacity-100 ${pressed ? "scale-[0.97] shadow-none" : ""}`}>
+              {pressed && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-1/3 animate-[sendsweep_650ms_ease-in-out_forwards] bg-gradient-to-r from-transparent via-white/40 to-transparent" />}
+              {pressed ? (<><Loader2 className="h-4 w-4 animate-spin" />Securing your transfer…</>) : submitting ? "Processing…" : (<><Lock className="h-4 w-4" />Send {sym}{Number(amount || 0).toFixed(2)}<ArrowRight className="h-4 w-4" /></>)}
             </Button>
           </form>
         </Card>
