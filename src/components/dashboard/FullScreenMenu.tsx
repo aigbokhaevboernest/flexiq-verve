@@ -44,6 +44,7 @@ import { TierBadge } from "@/components/SettingsWidgets";
 import { supabase } from "@/integrations/supabase/client";
 import { usePref, Toggle, POPULAR_LANGS, MORE_LANGS } from "@/pages/settingsHelpers";
 import { usePasskey } from "@/lib/passkey";
+import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 
 // Full-screen menu for phones and tablets (the desktop sidebar is unchanged).
 // Follows the dashboard theme (light / dark), has a search box, coloured icon tiles,
@@ -245,45 +246,7 @@ export const FullScreenMenu = ({
   const langLabel =
     [...POPULAR_LANGS, ...MORE_LANGS].find((l: any) => l.code === lang)?.label || "English";
 
-  // ── unread badge for Notifications: items newer than the last time the list was opened ──
-  const SEEN_KEY = "menu:notif-seen";
-  const readSeen = () => {
-    try {
-      const raw = localStorage.getItem(SEEN_KEY);
-      if (raw) return Number(raw);
-      localStorage.setItem(SEEN_KEY, String(Date.now())); // first run: start counting from now
-    } catch {
-      /* ignore */
-    }
-    return Date.now();
-  };
-  const [seenAt, setSeenAt] = useState<number>(readSeen);
-  useEffect(() => {
-    if (pathname.startsWith("/dashboard/notifications")) {
-      const now = Date.now();
-      try {
-        localStorage.setItem(SEEN_KEY, String(now));
-      } catch {
-        /* ignore */
-      }
-      setSeenAt(now);
-    }
-  }, [pathname]);
-  const { data: noteTimes = [] } = useQuery<number[]>({
-    queryKey: ["menu-notif-times", user?.id],
-    enabled: !!user,
-    refetchInterval: 60_000,
-    queryFn: async () => {
-      const { data } = await (supabase as any)
-        .from("notifications")
-        .select("created_at")
-        .eq("user_id", user!.id)
-        .order("created_at", { ascending: false })
-        .limit(50);
-      return (data || []).map((n: any) => new Date(n.created_at).getTime());
-    },
-  });
-  const unread = noteTimes.filter((t) => t > seenAt).length;
+  const unread = useUnreadNotifications();
 
   const SECTIONS = useMemo(() => sections(unread), [unread]);
 
