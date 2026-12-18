@@ -50,12 +50,18 @@ export const OtpBoxes = forwardRef<HTMLInputElement, Props>(function OtpBoxes(
         ref={ref}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        // Pasting "123 456", "123-456" or a code with spaces/line breaks: keep only the digits.
+        // (A maxLength on the input would cut the text BEFORE we could clean it, so there is none.)
+        onPaste={(e) => {
+          e.preventDefault();
+          const digits = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, length);
+          if (digits) onChange(digits);
+        }}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         inputMode="numeric"
         autoComplete="one-time-code"
         autoFocus
-        maxLength={length}
         disabled={disabled}
         aria-label={label}
         aria-invalid={error}
