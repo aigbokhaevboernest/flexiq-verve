@@ -58,6 +58,40 @@ const clearAuthStorage = () => {
 
 let locking = false;
 
+/**
+ * Runs once before React renders. If someone opens a dashboard page while the PIN isn't unlocked
+ * (idle too long, or a new tab) we move to /pin right away, so the long splash and the
+ * dashboard -> PIN redirect never happen. When the idle time was the reason, the PIN page shows
+ * the "Session expired due to inactivity" toast.
+ */
+export function routeToPinBeforeRender() {
+  try {
+    if (!window.location.pathname.startsWith("/dashboard")) return;
+    // Only for a signed-in browser (a Supabase session token is stored)
+    let hasSession = false;
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && /^sb-.*-auth-token$/i.test(k)) hasSession = true;
+    }
+    if (!hasSession) return;
+
+    const stored = Number(localStorage.getItem(LAST_ACTIVITY_KEY));
+    const stale = Number.isFinite(stored) && stored > 0 && Date.now() - stored >= TIMEOUT_MS;
+    const pinOk = sessionStorage.getItem(PIN_OK_KEY) === "1";
+
+    if (stale) {
+      sessionStorage.removeItem(PIN_OK_KEY);
+      sessionStorage.setItem(EXPIRED_KEY, "1");
+      clearIdleKeys();
+    } else if (pinOk) {
+      return; // unlocked and active: carry on to the dashboard
+    }
+    window.history.replaceState(window.history.state, "", LOCK_PATH);
+  } catch {
+    /* ignore: the normal guards still apply */
+  }
+}
+
 async function lockSession(reason: string) {
   if (locking) return;
   locking = true;
