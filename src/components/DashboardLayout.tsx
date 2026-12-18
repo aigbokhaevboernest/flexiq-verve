@@ -525,22 +525,22 @@ const SidebarContent = ({
 
 export const DashboardLayout = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
-  // Desktop rail: icons only. Opens on hover, or stays open when the hamburger is clicked.
-  // The page always slides over with it, so nothing is ever covered.
-  const [pinned, setPinned] = useState(false);
-  const [hovered, setHovered] = useState(false);
-  const hoverTimer = useRef<number | undefined>(undefined);
-  // Small delays: opens only when the pointer really rests on the rail (not when it just
-  // passes by), and closes a moment after it leaves, so the page doesn't twitch.
-  const hoverIn = () => {
-    window.clearTimeout(hoverTimer.current);
-    hoverTimer.current = window.setTimeout(() => setHovered(true), 120);
-  };
-  const hoverOut = () => {
-    window.clearTimeout(hoverTimer.current);
-    hoverTimer.current = window.setTimeout(() => setHovered(false), 220);
-  };
-  const railOpen = pinned || hovered;
+  // Desktop rail: icons only (names show as tooltips). The hamburger expands it and the page
+  // slides across; the choice is remembered.
+  const PIN_KEY = "flexiq:sidebar-open";
+  const [pinned, setPinned] = useState(() => {
+    try {
+      return localStorage.getItem(PIN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(PIN_KEY, pinned ? "1" : "0");
+    } catch {}
+  }, [pinned]);
+  const railOpen = pinned;
   const dark = useIsDark();
   const { user } = useAuth();
   const [initials, setInitials] = useState<string | null>(() => readHeader(user?.id).initials);
@@ -626,10 +626,6 @@ export const DashboardLayout = () => {
       style={{ fontFamily: "'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif" }}
     >
       <aside
-        onMouseEnter={hoverIn}
-        onMouseLeave={hoverOut}
-        onFocusCapture={hoverIn}
-        onBlurCapture={hoverOut}
         className={`fixed inset-y-0 left-0 z-50 hidden overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width,box-shadow] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] lg:block ${
           railOpen ? "w-64" : "w-[72px]"
         }`}
