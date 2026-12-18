@@ -23,7 +23,7 @@ type CardFaceProps = {
   /** Position of the card in the list; decides its color */
   index?: number;
   card?: any;
-  /** Used when the card row has no holder name (e.g. profile first name) */
+  /** Account full name: used when the card row has no holder name, or only the first name */
   holderFallback?: string;
   /** Show the full card number instead of the masked one */
   revealed?: boolean;
@@ -53,11 +53,12 @@ const CardFace = ({
   const last4 = raw.slice(-4);
   const masked = `•••• •••• •••• ${last4 || "————"}`;
   const full = raw ? raw.replace(/(.{4})/g, "$1 ").trim() : masked;
-  const holder =
-    card?.card_holder?.trim() ||
-    card?.cardholder_name?.trim() ||
-    (holderFallback || "").trim().toUpperCase() ||
-    "—";
+  // Show the full name. Cards made before this fix stored only the first name,
+  // so when the stored name is just the start of the account's full name, show the full name.
+  const stored = card?.card_holder?.trim() || card?.cardholder_name?.trim() || "";
+  const fallback = (holderFallback || "").trim().toUpperCase();
+  const storedIsPartial = !!stored && !!fallback && fallback.startsWith(`${stored.toUpperCase()} `);
+  const holder = (storedIsPartial ? fallback : stored || fallback) || "—";
   const expiry = card?.expiry || "—";
   const isPhysical = card?.card_type === "physical";
 
