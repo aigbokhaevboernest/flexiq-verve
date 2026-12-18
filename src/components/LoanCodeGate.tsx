@@ -63,18 +63,15 @@ export const LoanCodeGate = ({
       return;
     }
 
-    await (supabase as any)
+    // saved in the background; nothing waits on it
+    void (supabase as any)
       .from("loans")
       .update({ code_used: true })
       .eq("id", loanId);
 
-    setState("success");
-
-    setTimeout(() => {
-      reset();
-      onOpenChange(false);
-      onVerified();
-    }, 700);
+    reset();
+    onOpenChange(false);
+    onVerified();
   };
 
   return (

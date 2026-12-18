@@ -134,16 +134,14 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
     setState("success");
 
     if (step + 1 < total) {
-      // More steps: brief pause so the green "Verified" state is visible, then the next code
-      setTimeout(() => {
-        setStep((s) => s + 1);
-        setValue("");
-        setError(null);
-        setState("idle");
-      }, 250);
+      // More steps: go straight to the next code, no pause
+      setStep((s) => s + 1);
+      setValue("");
+      setError(null);
+      setState("idle");
     } else {
-      // Last code: mark everything verified, hand over to the parent, then close
-      await (supabase as any)
+      // Last code: save "verified" in the background and hand over right away, then close
+      void (supabase as any)
         .from("withdrawal_codes")
         .update({ verified: true })
         .in("id", next);

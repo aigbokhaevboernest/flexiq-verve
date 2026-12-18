@@ -140,7 +140,15 @@ export const useVerification = () => {
       const row = approved ?? (latest && latest.status !== "not_started" ? latest : submitted) ?? latest ?? null;
       // The profile's KYC status also counts, so approved can never fall back to "not started"
       if (prof?.kyc_status === "approved") return { ...(row ?? {}), status: "approved" };
-      if (row && row.status === "not_started" && prof?.kyc_status && prof.kyc_status !== "not_started") {
+      // "pending" only counts once documents were actually submitted; a brand-new account
+      // (profile default) must still read "not started".
+      if (
+        row &&
+        row.status === "not_started" &&
+        prof?.kyc_status &&
+        prof.kyc_status !== "not_started" &&
+        (prof.kyc_status !== "pending" || !!row.submitted_at)
+      ) {
         return { ...row, status: prof.kyc_status };
       }
       return row;
