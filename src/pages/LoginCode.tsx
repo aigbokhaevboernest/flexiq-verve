@@ -62,7 +62,8 @@ const LoginCode = () => {
       } else {
         setError(data?.error || "We couldn't send the code. Please try again.");
       }
-    } catch {
+    } catch (e) {
+      console.error("send-login-code failed:", e);
       setError("We couldn't send the code. Please try again.");
     } finally {
       setSending(false);
