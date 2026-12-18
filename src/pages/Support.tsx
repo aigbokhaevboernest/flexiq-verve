@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { CheckCircle2, Mail, MessageCircle, Send } from "lucide-react";
+import {
+  ArrowLeftRight,
+  Banknote,
+  Building2,
+  CheckCircle2,
+  ChevronRight,
+  CreditCard,
+  Lock,
+  Mail,
+  MessageCircle,
+  Receipt,
+  Search,
+  Send,
+  ShieldCheck,
+  Wallet,
+  WalletCards,
+  type LucideIcon,
+} from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -38,57 +55,113 @@ const CATEGORIES = [
   { value: "others", label: "Others" },
 ];
 
-const HOW_IT_WORKS = [
-  {
-    title: "Send money",
-    body: "Open Send Money and choose Digital Payments, Wire Transfer or FX Transfer. Enter the recipient and amount, review the details, then confirm with your PIN.",
-  },
-  {
-    title: "Add funds",
-    body: "Go to Add money to see your account details and deposit options. Funds appear in your balance once the deposit is confirmed.",
-  },
-  {
-    title: "Currency wallets",
-    body: "Wallets lets you hold and manage balances in different currencies. Open a wallet to view its activity or make a deposit into it.",
-  },
-  {
-    title: "Lock funds",
-    body: "Lock funds sets money aside for a period you choose. Locked money can't be spent until the lock period ends.",
-  },
-  {
-    title: "Cards",
-    body: "Open Cards to view your cards, check their status and manage them.",
-  },
-  {
-    title: "Quick loans",
-    body: "Open Quick Loans, choose an amount and follow the steps to apply. You'll be notified once your request is reviewed.",
-  },
+type Feature = { title: string; body: string; to: string; icon: LucideIcon; tone: string };
+
+// Matches the sidebar / menu, so every tile opens the page it describes.
+const FEATURES: Feature[] = [
+  { title: "Add money", body: "See your deposit details and top up your balance. Funds show once the deposit is confirmed.", to: "/dashboard/receive", icon: Wallet, tone: "from-sky-500 to-blue-600" },
+  { title: "Send money", body: "Digital Payments, Wire Transfer or FX Transfer. Review the details, then confirm with your PIN.", to: "/dashboard/send", icon: Send, tone: "from-emerald-500 to-green-600" },
+  { title: "Bank transfer", body: "Send to a local bank account using the recipient's account details.", to: "/dashboard/local", icon: Building2, tone: "from-emerald-500 to-green-600" },
+  { title: "Convert", body: "Swap between your currency balances at the rate shown before you confirm.", to: "/dashboard/convert", icon: ArrowLeftRight, tone: "from-sky-500 to-blue-600" },
+  { title: "Wallets", body: "Hold balances in different currencies. Open a wallet to see its activity or deposit into it.", to: "/dashboard/wallets", icon: WalletCards, tone: "from-sky-500 to-blue-600" },
+  { title: "Lock funds", body: "Set money aside for a period you choose. It can't be spent until the lock ends.", to: "/dashboard/locks", icon: Lock, tone: "from-sky-500 to-blue-600" },
+  { title: "Cards", body: "View your cards, check their status and manage them.", to: "/dashboard/cards", icon: CreditCard, tone: "from-violet-500 to-purple-600" },
+  { title: "Quick loans", body: "Pick an amount and follow the steps to apply. We notify you once it's reviewed.", to: "/dashboard/loans", icon: Banknote, tone: "from-violet-500 to-purple-600" },
+  { title: "Transactions", body: "Your full history. Open any item to see its details.", to: "/dashboard/transactions", icon: Receipt, tone: "from-slate-500 to-slate-700" },
+  { title: "Security", body: "Change your PIN, turn on 2-step sign-in codes and biometric login in Settings.", to: "/dashboard/settings", icon: ShieldCheck, tone: "from-slate-500 to-slate-700" },
 ];
 
-const HELP_ARTICLES = [
+const STEPS = [
+  { title: "Verify your identity", body: "Unlocks every feature and keeps your account safe.", to: "/dashboard/verify" },
+  { title: "Add money", body: "Fund your account from the Add money page.", to: "/dashboard/receive" },
+  { title: "Send, convert or save", body: "Move money, swap currencies or lock funds.", to: "/dashboard/send" },
+];
+
+type Article = { topic: string; title: string; body: string; link?: { to: string; label: string } };
+
+const TOPICS = ["All", "Getting started", "Money", "Security", "Account"];
+
+const HELP_ARTICLES: Article[] = [
   {
+    topic: "Getting started",
     title: "How do I verify my identity?",
-    body: "Open Verify from your dashboard and follow the steps. Verification helps keep your account secure and unlocks all features.",
+    body: "Open Verify from your dashboard and follow the steps. Your status shows as Not started, Pending, Approved or Rejected on your profile. If it's rejected, the reason is shown and you can submit again.",
+    link: { to: "/dashboard/verify", label: "Go to Verify" },
   },
   {
+    topic: "Getting started",
+    title: "What are account tiers?",
+    body: "Your tier appears next to your name in the menu and on your profile. Your tier can affect your limits. Completing verification is the first step to moving up.",
+    link: { to: "/dashboard/profile", label: "View your profile" },
+  },
+  {
+    topic: "Money",
     title: "How long do transfers take?",
-    body: "Local and digital transfers are usually quick. Wire and FX transfers can take longer depending on the destination and the receiving bank.",
+    body: "Digital and bank transfers are usually quick. Wire and FX transfers can take longer depending on the destination and the receiving bank. You'll get a notification when the status changes.",
+    link: { to: "/dashboard/transactions", label: "Check a transfer" },
   },
   {
+    topic: "Money",
+    title: "How do I add money?",
+    body: "Open Add money to see your deposit details and options. Your balance updates once the deposit is confirmed.",
+    link: { to: "/dashboard/receive", label: "Add money" },
+  },
+  {
+    topic: "Money",
+    title: "How do I convert between currencies?",
+    body: "Open Convert, choose the two currencies and the amount, and review the rate before you confirm. Each currency has its own wallet.",
+    link: { to: "/dashboard/convert", label: "Convert" },
+  },
+  {
+    topic: "Money",
+    title: "How does Lock funds work?",
+    body: "Choose an amount and a lock period. Locked money is set aside and can't be spent until the period ends.",
+    link: { to: "/dashboard/locks", label: "Lock funds" },
+  },
+  {
+    topic: "Security",
+    title: "How does 2-step sign-in work?",
+    body: "Turn it on in Settings. After you sign in, we email a 6-digit code to the address on your account, and you enter it on the Confirm it's you screen before your PIN. Codes expire after 10 minutes and you can request a new one after a minute.",
+    link: { to: "/dashboard/settings", label: "Open Settings" },
+  },
+  {
+    topic: "Security",
+    title: "What is the PIN and why am I asked for it?",
+    body: "Your PIN unlocks the app and confirms payments. If you're inactive for a while we sign you out and ask you to enter your PIN again. You can change it in Settings.",
+    link: { to: "/dashboard/settings", label: "Change PIN" },
+  },
+  {
+    topic: "Security",
+    title: "How do I use biometric login?",
+    body: "Turn on Biometric login in Settings or the menu. If a passkey already exists on this browser the switch shows on. If not, you're asked to create one. It only works on the device and browser where you created it.",
+    link: { to: "/dashboard/settings", label: "Open Settings" },
+  },
+  {
+    topic: "Security",
+    title: "How do I see where I've signed in?",
+    body: "Login activity lists your recent sign-ins. If you see one you don't recognise, change your password and contact support straight away.",
+    link: { to: "/dashboard/login-activity", label: "Login activity" },
+  },
+  {
+    topic: "Account",
     title: "I forgot my password",
     body: "On the login page choose Forgot password and enter your email. We'll send you a link to set a new one.",
   },
   {
+    topic: "Account",
     title: "My account is frozen. What now?",
-    body: "A frozen account limits most transactions and features. Create a ticket below or use live chat and our team will help you.",
+    body: "A frozen account limits most transactions and features. Create a ticket or use live chat and our team will help you.",
   },
   {
+    topic: "Account",
     title: "How do I update my profile or photo?",
-    body: "Open your profile from the avatar at the top right of the dashboard. You can update your details and photo there.",
+    body: "Open your profile from your photo in the menu. You can update your details and photo there.",
+    link: { to: "/dashboard/profile", label: "Open profile" },
   },
   {
+    topic: "Account",
     title: "How do I contact support?",
-    body: `Use live chat on this page, create a ticket below, or email ${SUPPORT_EMAIL}. We reply to tickets by email.`,
+    body: `Use live chat, create a ticket on this page, or email ${SUPPORT_EMAIL}. We reply to tickets by email.`,
   },
 ];
 
@@ -102,6 +175,18 @@ const Support = () => {
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
+  const [topic, setTopic] = useState("All");
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const articles = HELP_ARTICLES.filter(
+    (a) => (topic === "All" || a.topic === topic) && (!q || `${a.title} ${a.body}`.toLowerCase().includes(q)),
+  );
+
+  const goToTicket = () => {
+    const el = document.getElementById("create-ticket");
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.setTimeout(() => document.getElementById("ticket-subject")?.focus({ preventScroll: true }), 450);
+  };
   const [profile, setProfile] = useState<{ first_name?: string; last_name?: string; email?: string } | null>(null);
 
   const isOthers = category === "others";
@@ -200,59 +285,94 @@ ${message}`,
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold sm:text-3xl">Support</h1>
-        <p className="mt-1 text-sm text-muted-foreground">We're here to help, 24/7.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold sm:text-3xl">Support</h1>
+          <p className="mt-1 text-sm text-muted-foreground">We're here to help, 24/7.</p>
+        </div>
+        <Button onClick={goToTicket} className="gap-2 rounded-xl bg-gradient-primary">
+          <Send className="h-4 w-4" /> Create ticket
+        </Button>
       </div>
 
-      {/* Contact options */}
+      {/* Contact options: both are tappable, the arrow shows it */}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Card className="rounded-3xl border-border/60 p-6 shadow-card">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <a
+          href={`mailto:${SUPPORT_EMAIL}`}
+          className="group flex items-center gap-4 rounded-3xl border border-border/60 bg-card p-5 shadow-card transition-smooth hover:border-primary/40"
+        >
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <Mail className="h-5 w-5" />
           </span>
-          <p className="mt-4 text-sm text-muted-foreground">Email</p>
-          <p className="mt-1 break-all font-display font-bold">{SUPPORT_EMAIL}</p>
-        </Card>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm text-muted-foreground">Email</span>
+            <span className="block break-all font-display font-bold">{SUPPORT_EMAIL}</span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+        </a>
 
-        <Card
-          role="button"
-          tabIndex={0}
+        <button
+          type="button"
           onClick={openLiveChat}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              openLiveChat();
-            }
-          }}
-          className="cursor-pointer rounded-3xl border-border/60 p-6 shadow-card transition-smooth hover:border-primary/40"
+          className="group flex items-center gap-4 rounded-3xl border border-border/60 bg-card p-5 text-left shadow-card transition-smooth hover:border-primary/40"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <MessageCircle className="h-5 w-5" />
           </span>
-          <p className="mt-4 text-sm text-muted-foreground">Live chat</p>
-          <p className="mt-1 font-display font-bold">Available 24/7</p>
-        </Card>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm text-muted-foreground">Live chat</span>
+            <span className="block font-display font-bold">Available 24/7</span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+        </button>
       </div>
 
       {/* How it works */}
       <section id="how-it-works" className="scroll-mt-24">
         <Card className="rounded-3xl border-border/60 p-6 shadow-card sm:p-8">
           <h2 className="font-display text-lg font-bold">How it works</h2>
-          <p className="mt-1 text-sm text-muted-foreground">A quick guide to the main features.</p>
-          <ol className="mt-5 space-y-4">
-            {HOW_IT_WORKS.map((s, i) => (
-              <li key={s.title} className="flex gap-4">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
-                  {i + 1}
-                </span>
-                <div>
-                  <p className="font-semibold">{s.title}</p>
-                  <p className="mt-0.5 text-sm text-muted-foreground">{s.body}</p>
-                </div>
+          <p className="mt-1 text-sm text-muted-foreground">Get set up in three steps, then explore everything you can do.</p>
+
+          <ol className="mt-5 grid gap-3 sm:grid-cols-3">
+            {STEPS.map((st, i) => (
+              <li key={st.title}>
+                <Link
+                  to={st.to}
+                  className="group flex h-full items-start gap-3 rounded-2xl bg-muted/50 p-4 transition-colors hover:bg-muted"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-primary text-sm font-bold text-primary-foreground">
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">{st.title}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">{st.body}</span>
+                  </span>
+                  <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                </Link>
               </li>
             ))}
           </ol>
+
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+            {FEATURES.map((f) => (
+              <Link
+                key={f.title}
+                to={f.to}
+                className="group flex items-start gap-3 rounded-2xl border border-border/60 p-4 transition-colors hover:border-primary/40 hover:bg-muted/40"
+              >
+                <span
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm ${f.tone}`}
+                >
+                  <f.icon className="h-5 w-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{f.title}</span>
+                  <span className="mt-0.5 block text-[13px] leading-snug text-muted-foreground">{f.body}</span>
+                </span>
+                <ChevronRight className="mt-2.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+              </Link>
+            ))}
+          </div>
         </Card>
       </section>
 
@@ -260,14 +380,58 @@ ${message}`,
       <section id="help-articles" className="scroll-mt-24">
         <Card className="rounded-3xl border-border/60 p-6 shadow-card sm:p-8">
           <h2 className="font-display text-lg font-bold">Help articles</h2>
-          <Accordion type="single" collapsible className="mt-2">
-            {HELP_ARTICLES.map((a, i) => (
-              <AccordionItem key={a.title} value={`article-${i}`}>
-                <AccordionTrigger className="text-left">{a.title}</AccordionTrigger>
-                <AccordionContent className="text-sm text-muted-foreground">{a.body}</AccordionContent>
-              </AccordionItem>
+
+          <div className="relative mt-4">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search help articles"
+              aria-label="Search help articles"
+              className="h-11 rounded-xl pl-9"
+            />
+          </div>
+
+          <div className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
+            {TOPICS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTopic(t)}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
+                  topic === t ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t}
+              </button>
             ))}
-          </Accordion>
+          </div>
+
+          {articles.length === 0 ? (
+            <div className="py-8 text-center text-sm text-muted-foreground">
+              Nothing matches “{query}”.{" "}
+              <button type="button" onClick={goToTicket} className="font-semibold text-primary">
+                Create a ticket
+              </button>{" "}
+              and we'll help.
+            </div>
+          ) : (
+            <Accordion type="single" collapsible className="mt-2">
+              {articles.map((a) => (
+                <AccordionItem key={a.title} value={a.title}>
+                  <AccordionTrigger className="text-left">{a.title}</AccordionTrigger>
+                  <AccordionContent className="text-sm text-muted-foreground">
+                    <p>{a.body}</p>
+                    {a.link && (
+                      <Link to={a.link.to} className="mt-2 inline-flex items-center gap-1 font-semibold text-primary">
+                        {a.link.label} <ChevronRight className="h-4 w-4" />
+                      </Link>
+                    )}
+                  </AccordionContent>
+                </AccordionItem>
+              ))}
+            </Accordion>
+          )}
         </Card>
       </section>
 
@@ -295,6 +459,7 @@ ${message}`,
                 {isOthers && <span className="text-muted-foreground"> (optional)</span>}
               </Label>
               <Input
+                id="ticket-subject"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 required={!isOthers}
