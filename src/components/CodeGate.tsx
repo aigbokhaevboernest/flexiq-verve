@@ -30,8 +30,12 @@ type CodeRow = { id: string; verified: boolean };
 
 export const CodeGate = ({ open, onOpenChange, required, title, description, onVerified }: CodeGateProps) => {
   const { user } = useAuth();
+  // FIX (tab refresh): depend on the primitive id, NOT the `user` object.
+  // Supabase re-emits the session (new `user` object) when the tab regains focus,
+  // which re-ran the reset effect and wiped the gate every time you left the tab.
+  const userId = user?.id;
+
   const [enabledCodes, setEnabledCodes] = useState<CodeType[]>(["cot"]);
-  // The user's enabled code rows, keyed by upper-case type (COT, TAX, ...)
   const [rows, setRows] = useState<Record<string, CodeRow>>({});
   const [ready, setReady] = useState(false);
   const [step, setStep] = useState(0);
@@ -40,7 +44,6 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
   const [verifiedIds, setVerifiedIds] = useState<string[]>([]);
   const [state, setState] = useState<"idle" | "checking" | "success" | "error">("idle");
 
-  // While a code is being checked (or just verified) the dialog must not be dismissed
   const busy = state === "checking" || state === "success";
 
   // On open: reset, then load this user's enabled codes (with their verified flag)
@@ -53,13 +56,13 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
     setState("idle");
     setReady(false);
 
-    if (!user) return;
+    if (!userId) return;
     let cancelled = false;
 
     (supabase as any)
       .from("withdrawal_codes")
       .select("id, code_type, verified, enabled")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .eq("enabled", true)
       .then(({ data }: any) => {
         if (cancelled) return;
@@ -79,17 +82,14 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
       });
 
     return () => { cancelled = true; };
-  }, [user, open]);
+  }, [userId, open]);
 
   const computed = useMemo<CodeType[]>(() => {
     if (required && required.length) return required;
     return enabledCodes;
   }, [required, enabledCodes]);
 
-  // Smart start: begin at the first code that isn't verified yet. Codes before it
-  // are already verified, so their ids are carried along for onVerified.
-  // (When an admin edits a code's value, that row's `verified` must be set back to
-  // false so the gate restarts from it. Newly enabled codes default to unverified.)
+  // Smart start: begin at the first code that isn't verified yet.
   useEffect(() => {
     if (!open || !ready) return;
     const firstUnverified = computed.findIndex((t) => !rows[t.toUpperCase()]?.verified);
@@ -108,7 +108,7 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
   const total = computed.length;
 
   const verify = async () => {
-    if (!user || !current || busy) return;
+    if (!userId || !current || busy) return;
     const code = value.trim();
     if (!code) { setError("Please enter the code."); setState("error"); return; }
     setState("checking");
@@ -117,7 +117,7 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
     const { data, error: qErr } = await (supabase as any)
       .from("withdrawal_codes")
       .select("id, verified, enabled")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .eq("code_type", current.toUpperCase())
       .eq("code", code)
       .eq("enabled", true)
@@ -131,35 +131,42 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
 
     const next = Array.from(new Set([...verifiedIds, (data as any).id]));
     setVerifiedIds(next);
-    setState("success");
 
     if (step + 1 < total) {
-      // More steps: brief pause so the green "Verified" state is visible, then the next code
-      setTimeout(() => {
-        setStep((s) => s + 1);
-        setValue("");
-        setError(null);
-        setState("idle");
-      }, 250);
-    } else {
-      // Last code: mark everything verified, hand over to the parent, then close
-      await (supabase as any)
-        .from("withdrawal_codes")
-        .update({ verified: true })
-        .in("id", next);
-      try {
-        await onVerified(next);
-        onOpenChange(false);
-      } catch {
-        /* parent handles */
-        setState("idle");
-      }
+      // FIX (slow): no setTimeout pause. Move to the next code immediately.
+      setStep((s) => s + 1);
+      setValue("");
+      setError(null);
+      setState("idle");
+      return;
+    }
+
+    // Last code. FIX (slow): previously this awaited the DB update AND the parent's
+    // onVerified before closing, so the UI sat on "Verified" for two extra round trips.
+    // Now: persist the verified flag in the background, hand over to the parent and
+    // close right away.
+    setState("success");
+
+    (supabase as any)
+      .from("withdrawal_codes")
+      .update({ verified: true })
+      .in("id", next)
+      .then(
+        () => {},
+        () => {}
+      );
+
+    try {
+      // Don't block closing on the parent's async work; the parent handles its own errors/loading.
+      Promise.resolve(onVerified(next)).catch(() => {});
+      onOpenChange(false);
+    } catch {
+      setState("idle");
     }
   };
 
   const m = current ? meta[current] : null;
 
-  // Ignore every attempt to dismiss while a code is checking / just verified
   const guard = (e: Event) => {
     if (busy) e.preventDefault();
   };
@@ -177,7 +184,8 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
         onPointerDownOutside={guard}
         onInteractOutside={guard}
         onEscapeKeyDown={guard}
-        onFocusOutside={guard}
+        // Switching tabs/windows fires focus-outside; never let that dismiss the gate.
+        onFocusOutside={(e) => e.preventDefault()}
       >
         <div className="bg-gradient-to-br from-primary/10 via-background to-accent/5 p-7">
           <DialogHeader>
@@ -198,7 +206,6 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
             </div>
           )}
 
-          {/* Only show steps if more than 1 code required */}
           {ready && total > 1 && (
             <div className="mt-5">
               <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -207,7 +214,7 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
               </div>
               <div className="flex gap-1.5">
                 {computed.map((_, i) => (
-                  <div key={i} className={`h-1.5 flex-1 rounded-full transition-all duration-500 ${
+                  <div key={i} className={`h-1.5 flex-1 rounded-full transition-colors duration-150 ${
                     i < step ? "bg-green-600" : i === step ? "bg-gradient-to-r from-primary to-accent" : "bg-border"
                   }`} />
                 ))}
@@ -216,13 +223,13 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
           )}
 
           {ready && m && (
-            <div key={current} className="mt-6 animate-fade-in space-y-3">
+            <div key={current} className="mt-6 space-y-3">
               <div>
                 <p className="font-display text-xl font-bold leading-tight">{m.full} Code</p>
                 <p className="mt-1 text-xs text-muted-foreground">{m.desc}</p>
               </div>
 
-              <div className={`rounded-2xl border-2 bg-card p-1 transition-all duration-300 ${
+              <div className={`rounded-2xl border-2 bg-card p-1 transition-colors duration-150 ${
                 state === "error" ? "border-red-500 shadow-[0_0_0_4px_rgba(239,68,68,0.15)]" :
                 state === "success" ? "border-green-600 shadow-[0_0_0_4px_rgba(22,163,74,0.18)]" :
                 "border-border focus-within:border-primary focus-within:shadow-[0_0_0_4px_hsl(var(--primary)/0.15)]"
@@ -238,8 +245,6 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
                   onKeyDown={(e) => { if (e.key === "Enter") verify(); }}
                   placeholder="ENTER CODE"
                   className="h-14 border-0 bg-transparent text-center font-mono text-xl md:text-xl font-bold tracking-[0.35em] shadow-none focus-visible:ring-0 keep-font"
-                  // readOnly (not disabled) so the input keeps focus and the dialog
-                  // doesn't treat it as focus leaving the dialog
                   readOnly={busy}
                 />
               </div>
