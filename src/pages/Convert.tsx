@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useAccount } from "@/hooks/useAccount";
 import { Button } from "@/components/ui/button";
+import { PressButton } from "@/components/PressButton";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { sendEmail } from "@/lib/sendEmail";
@@ -447,9 +448,9 @@ Flexiq Verve Support Team`,
             </div>
           </div>
 
-          <Button type="submit" disabled={busy || rateLoading || !rate} className="h-12 w-full rounded-2xl text-base font-semibold">
-            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : "Convert"}
-          </Button>
+          <PressButton type="submit" pressed={busy} pressedLabel="Converting…" disabled={rateLoading || !rate} className="h-12 w-full rounded-2xl text-base font-semibold">
+            Convert
+          </PressButton>
         </form>
       )}
     </div>

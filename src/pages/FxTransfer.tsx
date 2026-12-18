@@ -2,6 +2,8 @@ import { useFrozenGuard } from "@/hooks/useFrozenGuard";
 import { useMemo, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { usePress } from "@/hooks/usePress";
+import { PressButton } from "@/components/PressButton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -114,6 +116,7 @@ const FxTransfer = () => {
   };
 
   // Step 1: validate, save the recipient, then ask for the transaction PIN
+  const { pressed, press } = usePress();
   const handleSend = async () => {
     if (!user || !account) return;
     const amt = Number(amount);
@@ -144,7 +147,7 @@ const FxTransfer = () => {
       account_type: recipient.accountType,
     }).then(() => qc.invalidateQueries({ queryKey: ["beneficiaries"] }));
 
-    setPinOpen(true);
+    return () => setPinOpen(true);
   };
 
   // Step 2: transaction PIN was correct → create the pending transfer and open the CodeGate
@@ -362,9 +365,9 @@ Flexiq Verve Support Team`,
             </div>
           </div>
 
-          <Button onClick={handleSend} className="mt-8 h-12 w-full gap-2 rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow">
+          <PressButton onClick={() => void press(handleSend)} pressed={pressed} className="mt-8 h-12 w-full gap-2 rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow">
             <Lock className="h-4 w-4" /> Send {converted} {to}
-          </Button>
+          </PressButton>
         </Card>
 
         <div className="space-y-4">

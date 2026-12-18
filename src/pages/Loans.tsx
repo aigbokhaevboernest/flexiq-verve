@@ -2,6 +2,8 @@ import { useFrozenGuard } from "@/hooks/useFrozenGuard";
 import { useState, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { usePress } from "@/hooks/usePress";
+import { PressButton } from "@/components/PressButton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -94,13 +96,18 @@ const Loans = () => {
   const totalPayable = monthlyPayment * months;
 
   // Step 1: validate the form, then ask for the transaction PIN
+  const { pressed, press } = usePress();
   const apply = (e: React.FormEvent) => {
     e.preventDefault();
+    void press(() => runApply());
+  };
+
+  const runApply = () => {
     if (!user) return;
     if (!principal || principal <= 0) return toast({ title: "Enter amount", variant: "destructive" });
     setPinMode("apply");
     setPinLabel(`You're applying for a loan of ${formatMoney(principal, currency)}.`);
-    setPinOpen(true);
+    return () => setPinOpen(true);
   };
 
   // Step 2 (apply): PIN was correct → submit the application and open the code gate
@@ -337,9 +344,9 @@ Flexiq Verve Support Team`,
               <div><p className="text-xs text-muted-foreground">Total payable</p><p className="font-display font-bold">{formatMoney(totalPayable, currency)}</p></div>
             </div>
 
-            <Button type="submit" className="h-12 w-full gap-2 rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow">
+            <PressButton type="submit" pressed={pressed} pressedLabel="Securing your application…" className="h-12 w-full gap-2 rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow">
               <Banknote className="h-4 w-4" /> Apply for loan
-            </Button>
+            </PressButton>
           </form>
         </Card>
 

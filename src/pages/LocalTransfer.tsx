@@ -15,6 +15,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
 import { useQueryClient } from "@tanstack/react-query";
 import { CodeGate } from "@/components/CodeGate";
+import { usePress } from "@/hooks/usePress";
+import { PressButton } from "@/components/PressButton";
 import { TransactionPinDialog } from "@/components/TransactionPinDialog";
 import { SavedBeneficiaries } from "@/components/SavedBeneficiaries";
 import { saveBeneficiary } from "@/lib/beneficiaries";
@@ -80,7 +82,7 @@ const LocalTransfer = () => {
   const [routing, setRouting] = useState(""); // external only
   const [desc, setDesc] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [pressed, setPressed] = useState(false); // Send button press animation before the PIN opens
+  const { pressed, press } = usePress(); // Send button animation before the PIN opens
   const prepToken = useRef(0);
   const prepPromise = useRef<Promise<any> | null>(null);
   const [pinOpen, setPinOpen] = useState(false); // transaction PIN step
@@ -213,7 +215,12 @@ const LocalTransfer = () => {
   // The slower work (daily limit, receiver lookup, FX rate) runs while the PIN is being typed.
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !account || pressed || submitting) return;
+    if (submitting) return;
+    void press(() => runSubmit());
+  };
+
+  const runSubmit = () => {
+    if (!user || !account) return;
     const amt = Number(amount);
     if (!amt || amt <= 0) return toast({ title: "Enter amount", variant: "destructive" });
     // Single shared frozen toast (fires once, Snowflake icon)
@@ -225,12 +232,8 @@ const LocalTransfer = () => {
     const token = ++prepToken.current;
     prepPromise.current = prepareTransfer(amt, token);
 
-    // Button press animation, then the PIN sheet
-    setPressed(true);
-    window.setTimeout(() => {
-      setPressed(false);
-      setPinOpen(true);
-    }, 650); // let the button animation play out before the PIN appears
+    // The button animates, then this opens the PIN
+    return () => setPinOpen(true);
   };
 
   // Background preparation. Resolves to the prepared data, or null after showing why it failed
@@ -749,10 +752,15 @@ ${footer}`,
               <Textarea className="text-base md:text-sm" value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} />
             </div>
 
-            <Button id="transfer-submit" type="submit" disabled={submitting || pressed || rateBlocking} className={`relative h-12 w-full gap-2 overflow-hidden rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow transition-all duration-300 ease-out active:scale-[0.97] disabled:opacity-100 ${pressed ? "scale-[0.97] shadow-none" : ""}`}>
-              {pressed && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-1/3 animate-[sendsweep_650ms_ease-in-out_forwards] bg-gradient-to-r from-transparent via-white/40 to-transparent" />}
-              {pressed ? (<><Loader2 className="h-4 w-4 animate-spin" />Securing your transfer…</>) : submitting ? "Processing…" : (<><Lock className="h-4 w-4" />Send {sym}{Number(amount || 0).toFixed(2)}<ArrowRight className="h-4 w-4" /></>)}
-            </Button>
+            <PressButton
+              id="transfer-submit"
+              type="submit"
+              pressed={pressed}
+              disabled={submitting || rateBlocking}
+              className="h-12 w-full gap-2 rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow"
+            >
+              {submitting ? "Processing…" : (<><Lock className="h-4 w-4" />Send {sym}{Number(amount || 0).toFixed(2)}<ArrowRight className="h-4 w-4" /></>)}
+            </PressButton>
           </form>
         </Card>
 

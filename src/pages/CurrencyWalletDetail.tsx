@@ -9,6 +9,8 @@ import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
 import { useAuth } from "@/hooks/useAuth";
 import { useAccount } from "@/hooks/useAccount";
 import { Button } from "@/components/ui/button";
+import { usePress } from "@/hooks/usePress";
+import { PressButton } from "@/components/PressButton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -295,6 +297,8 @@ const CurrencyWalletDetail = () => {
   };
 
   // Form -> transaction PIN -> CodeGate. Nothing is written until the code is verified.
+  const { pressed: wPressed, press: wPress } = usePress();
+  const { pressed: cPressed, press: cPress } = usePress();
   const onWithdrawFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next: Record<string, string> = {};
@@ -350,8 +354,10 @@ const CurrencyWalletDetail = () => {
     ) as Record<string, string>;
     setPinInfo({ amount: formatMoney(amt, currency), recipient: recipientFromFields(clean).name });
 
-    setWithdrawOpen(false);
-    setPinOpen(true);
+    return () => {
+      setWithdrawOpen(false);
+      setPinOpen(true);
+    };
   };
 
   const onWithdrawVerified = async () => {
@@ -549,8 +555,10 @@ Flexiq Verve Support Team`,
     if (cAmt > fromBalance + 0.000001) return setCAmountError("Insufficient funds");
     if (!rate) return setCError(`No exchange rate is available for ${cFrom} → ${cTo} right now.`);
     if (!(toAmount > 0)) return setCAmountError("Amount is too small to convert");
-    setConvertOpen(false);
-    void onConvertVerified();
+    return () => {
+      setConvertOpen(false);
+      void onConvertVerified();
+    };
   };
 
   const rpcFail = (err: any, fallback: string) => {
@@ -881,7 +889,7 @@ Flexiq Verve Support Team`,
             <DialogTitle>Convert currency</DialogTitle>
             <DialogDescription>Available: {formatMoney(fromBalance, cFrom || primaryCurrency)}</DialogDescription>
           </DialogHeader>
-          <form onSubmit={onConvertFormSubmit} className="space-y-4" noValidate>
+          <form onSubmit={(e) => { void cPress(() => onConvertFormSubmit(e)); }} className="space-y-4" noValidate>
             {cError && (
               <div
                 role="alert"
@@ -988,13 +996,15 @@ Flexiq Verve Support Team`,
               </div>
             </div>
 
-            <Button
+            <PressButton
               type="submit"
+              pressed={cPressed}
+              pressedLabel="Converting…"
               disabled={converting || rateLoading || !rate}
               className="h-12 w-full rounded-2xl text-base font-semibold"
             >
               Continue
-            </Button>
+            </PressButton>
           </form>
         </DialogContent>
       </Dialog>
@@ -1008,7 +1018,7 @@ Flexiq Verve Support Team`,
                 <DialogTitle>Withdraw {currency}</DialogTitle>
                 <DialogDescription>Available: {formatMoney(balance, currency)}</DialogDescription>
               </DialogHeader>
-              <form onSubmit={onWithdrawFormSubmit} className="space-y-4" noValidate>
+              <form onSubmit={(e) => { void wPress(() => onWithdrawFormSubmit(e)); }} className="space-y-4" noValidate>
                 {formError && (
                   <div
                     role="alert"
@@ -1112,9 +1122,9 @@ Flexiq Verve Support Team`,
                   </motion.div>
                 </AnimatePresence>
 
-                <Button type="submit" disabled={submitting} className="h-12 w-full rounded-2xl text-base font-semibold">
+                <PressButton type="submit" pressed={wPressed} pressedLabel="Checking details…" disabled={submitting} className="h-12 w-full rounded-2xl text-base font-semibold">
                   Continue
-                </Button>
+                </PressButton>
               </form>
             </DialogContent>
           </Dialog>

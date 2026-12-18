@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
+import { PressButton } from "@/components/PressButton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -557,9 +558,9 @@ const LockedSavings = () => {
               </div>
             )}
 
-            <Button onClick={submitLock} disabled={busy} className="h-11 w-full rounded-2xl text-base font-semibold">
-              {busy ? "Locking…" : "Confirm lock"}
-            </Button>
+            <PressButton onClick={submitLock} pressed={busy} pressedLabel="Locking funds…" className="h-11 w-full rounded-2xl text-base font-semibold">
+              Confirm lock
+            </PressButton>
           </div>
         </DialogContent>
       </Dialog>
