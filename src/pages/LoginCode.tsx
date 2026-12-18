@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Loader2, KeyRound, X } from "lucide-react";
+import { Loader2, KeyRound, X, MessageCircleMore } from "lucide-react";
+import { motion } from "framer-motion";
+import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/BrandLogo";
 import { supabase } from "@/integrations/supabase/client";
@@ -22,6 +24,7 @@ const maskEmail = (email?: string | null) => {
 };
 
 const LoginCode = () => {
+  useHiddenLiveChat();
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
 
@@ -144,10 +147,27 @@ const LoginCode = () => {
         style={{ background: "linear-gradient(180deg, rgba(8,14,32,0.72) 0%, rgba(8,14,32,0.62) 50%, rgba(8,14,32,0.84) 100%)" }}
       />
 
-      <div
-        className={`relative z-10 w-full max-w-[22rem] transition-all ease-in duration-[280ms] ${
-          leaving ? "translate-y-2 scale-[0.98] opacity-0" : "translate-y-0 scale-100 opacity-100"
-        }`}
+      {/* Live chat bubble (small, top right, same as sign in) */}
+      <button
+        type="button"
+        onClick={async () => {
+          if (await openLiveChat()) return;
+          toast({
+            title: "Live chat isn't available right now",
+            description: "Please try again in a moment, or email support@flexiqverve.com.",
+          });
+        }}
+        aria-label="Open live chat"
+        className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] z-20 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition active:scale-95"
+      >
+        <MessageCircleMore className="h-5 w-5" />
+      </button>
+
+      <motion.div
+        className="relative z-10 w-full max-w-[22rem]"
+        initial={{ opacity: 0, y: 32, scale: 0.95 }}
+        animate={leaving ? { opacity: 0, y: 8, scale: 0.98 } : { opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: leaving ? 0.28 : 0.6, ease: [0.22, 1, 0.36, 1] }}
       >
         <Link to="/" className="mb-5 flex items-center justify-center">
           <BrandLogo
@@ -180,9 +200,14 @@ const LoginCode = () => {
           </button>
 
           <div className="relative mb-6 text-center">
-            <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-gradient-to-br from-white/15 to-white/5 text-white shadow-lg shadow-black/30">
+            <motion.span
+              className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-gradient-to-br from-white/15 to-white/5 text-white shadow-lg shadow-black/30"
+              initial={{ scale: 0.4, opacity: 0, rotate: -12 }}
+              animate={{ scale: 1, opacity: 1, rotate: 0 }}
+              transition={{ type: "spring", stiffness: 380, damping: 18, delay: 0.25 }}
+            >
               <KeyRound className="h-7 w-7" />
-            </span>
+            </motion.span>
             <h1 className="font-display text-xl font-bold tracking-tight text-white">Confirm it's you</h1>
             <p className="mt-2 text-sm leading-relaxed text-white/60">
               We sent a 6-digit sign-in code to{" "}
@@ -235,7 +260,7 @@ const LoginCode = () => {
             </button>
           </p>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };

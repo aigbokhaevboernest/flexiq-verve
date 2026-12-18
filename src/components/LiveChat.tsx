@@ -15,6 +15,7 @@ const HIDDEN_EXACT = [
   "/reset-password",
   "/pin",
   "/pending",
+  "/login-code",
 ];
 
 export const shouldShowChat = (pathname: string) => {
