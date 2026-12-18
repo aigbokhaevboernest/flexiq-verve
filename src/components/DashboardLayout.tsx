@@ -1,9 +1,12 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { BrandLogo } from "@/components/BrandLogo";
-import { useAccount } from "@/hooks/useAccount";
+import { useAccount, useVerification } from "@/hooks/useAccount";
+import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 import {
   Banknote,
+  BadgeCheck,
+  Bell,
   ChevronDown,
   CreditCard,
   FileText,
@@ -105,12 +108,96 @@ const tabRank = (path: string) => {
   return i < 0 ? 2 : i; // pages outside the bar behave like Home
 };
 
-const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
+// Same three brand tones as the mobile menu, so both menus read as one product
+const TONE = {
+  brand: "bg-gradient-primary",
+  blue: "bg-gradient-to-br from-sky-400 to-blue-600",
+  violet: "bg-gradient-to-br from-violet-400 to-indigo-600",
+  slate: "bg-gradient-to-br from-slate-500 to-slate-700",
+};
+
+type NavEntry = {
+  key: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  tone: string;
+  to?: string;
+  end?: boolean;
+  frozenBlocked?: boolean;
+  unavailable?: boolean;
+  badge?: number;
+  kw?: string;
+};
+
+const sidebarSections = (unread: number): { title: string; items: NavEntry[] }[] => [
+  {
+    title: "Main",
+    items: [
+      { key: "home", label: "Dashboard", icon: LayoutDashboard, tone: TONE.blue, to: "/dashboard", end: true, kw: "home balance overview" },
+      { key: "wallets", label: "Wallets", icon: WalletCards, tone: TONE.blue, to: "/dashboard/wallets", kw: "currency usd eur gbp ngn" },
+      { key: "add", label: "Add money", icon: Wallet, tone: TONE.blue, to: "/dashboard/receive", kw: "deposit fund receive top up crypto" },
+      { key: "convert", label: "Convert", icon: ArrowLeftRight, tone: TONE.blue, to: "/dashboard/convert", frozenBlocked: true, kw: "exchange swap fx rate" },
+      { key: "locks", label: "Lock funds", icon: Lock, tone: TONE.blue, to: "/dashboard/locks", frozenBlocked: true, kw: "savings vault save" },
+    ],
+  },
+  {
+    title: "Send and pay",
+    items: [
+      { key: "local", label: "Bank Transfer", icon: Repeat, tone: TONE.brand, to: "/dashboard/local", frozenBlocked: true, kw: "local routing account beneficiary" },
+      { key: "cards", label: "Cards", icon: CreditCard, tone: TONE.violet, to: "/dashboard/cards", kw: "virtual debit freeze" },
+      { key: "bills", label: "Bill Payment", icon: FileText, tone: TONE.violet, unavailable: true, kw: "airtime data electricity utility tv" },
+      { key: "fin", label: "Financial Services", icon: Landmark, tone: TONE.violet, to: "/dashboard/financial-services", frozenBlocked: true, kw: "invest insurance" },
+      { key: "loans", label: "Quick Loans", icon: Banknote, tone: TONE.violet, to: "/dashboard/loans", frozenBlocked: true, kw: "borrow credit" },
+    ],
+  },
+  {
+    title: "Account",
+    items: [
+      { key: "tx", label: "Transactions", icon: Receipt, tone: TONE.slate, to: "/dashboard/transactions", kw: "history statement receipt pdf" },
+      { key: "notif", label: "Notifications", icon: Bell, tone: TONE.slate, to: "/dashboard/notifications", badge: unread, kw: "inbox alerts messages" },
+      { key: "settings", label: "Settings", icon: Settings, tone: TONE.slate, to: "/dashboard/settings", kw: "pin password security biometric language limit profile" },
+      { key: "support", label: "Support", icon: Headphones, tone: TONE.brand, to: "/dashboard/support", kw: "help chat contact" },
+    ],
+  },
+];
+
+const SidebarContent = ({
+  onNavigate,
+  dark,
+  onToggleTheme,
+  initials,
+  avatarUrl,
+}: {
+  onNavigate?: () => void;
+  dark: boolean;
+  onToggleTheme: () => void;
+  initials: string | null;
+  avatarUrl: string | null;
+}) => {
   const navigate = useNavigate();
   const { signOut } = useAuth();
   const { pathname } = useLocation();
   const { data: profile } = useAccount();
+  const { data: verification } = useVerification();
+  const unread = useUnreadNotifications();
   const frozen = !!(profile as any)?.frozen;
+  const verified = verification?.status === "approved";
+  const fullName =
+    `${(profile as any)?.first_name || ""} ${(profile as any)?.last_name || ""}`.trim() || "Your account";
+
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  // Ctrl/Cmd + K jumps to search
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const handleFrozenNav = (e: React.MouseEvent) => {
     if (frozen) {
@@ -129,116 +216,187 @@ const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
   const sendActive = sendItems.some((i) => pathname.startsWith(i.to));
   const [sendOpen, setSendOpen] = useState(sendActive);
 
-  const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-smooth ${
-      isActive
-        ? "bg-gradient-primary text-primary-foreground shadow-md"
-        : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+  const Tile = ({ tone, icon: Icon }: { tone: string; icon: NavEntry["icon"] }) => (
+    <span
+      className={`relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[10px] text-white shadow-[0_6px_12px_-6px_rgba(0,0,0,0.35)] ring-1 ring-white/20 ${tone}`}
+    >
+      <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+      <Icon className="relative h-4 w-4" />
+    </span>
+  );
+
+  const rowClass = (active: boolean) =>
+    `group flex w-full items-center gap-3 rounded-xl px-2.5 py-1.5 text-[13.5px] transition-colors ${
+      active
+        ? "bg-primary/10 font-semibold text-primary"
+        : "font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
     }`;
 
-  return (
-    <div className="flex h-full flex-col font-sans">
-      {/* Slightly dull header so the light logo stays readable on white/light themes */}
-      <div className="flex h-16 items-center border-b border-sidebar-border bg-slate-200/90 px-5 dark:bg-sidebar">
-        <BrandLogo className="h-9 w-auto object-contain" />
-      </div>
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-        <NavLink to="/dashboard" end onClick={onNavigate} className={linkClass}>
-          <LayoutDashboard className="h-4 w-4" /> Dashboard
-        </NavLink>
+  const Badge = ({ n }: { n: number }) =>
+    n > 0 ? (
+      <span className="ml-auto flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white">
+        {n > 9 ? "9+" : n}
+      </span>
+    ) : null;
 
-        {/* Send Money group */}
-        <Collapsible open={sendOpen} onOpenChange={setSendOpen}>
-          <CollapsibleTrigger
-            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-smooth ${
-              sendActive
-                ? "text-primary"
-                : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-            }`}
-          >
-            <Send className="h-4 w-4" /> Send Money
-            <ChevronDown
-              className={`ml-auto h-4 w-4 transition-transform duration-300 ease-out ${sendOpen ? "rotate-180" : ""}`}
-            />
-          </CollapsibleTrigger>
-          <CollapsibleContent className="overflow-hidden data-[state=open]:animate-[collapsible-down_400ms_cubic-bezier(0.32,0.72,0,1)] data-[state=closed]:animate-[collapsible-up_320ms_cubic-bezier(0.32,0.72,0,1)]">
-            <div className="ml-4 mt-1 space-y-0.5 border-l-2 border-primary/30 pl-3">
-              {sendItems.map((s) => (
-                <NavLink
-                  key={s.to}
-                  to={s.to}
-                  end
-                  onClick={
-                    s.to === "/dashboard/send"
-                      ? () => onNavigate?.()
-                      : handleFrozenNav
-                  }
-                  className={({ isActive }) =>
-                    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200 ${
-                      isActive
-                        ? "bg-primary/10 text-primary"
-                        : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
-                    }`
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      <s.icon
-                        className={`h-4 w-4 shrink-0 ${isActive ? "text-primary" : "text-muted-foreground"}`}
-                      />
-                      <span>{s.label}</span>
-                    </>
-                  )}
-                </NavLink>
-              ))}
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-
-        <NavLink to="/dashboard/local" onClick={handleFrozenNav} className={linkClass}>
-          <Repeat className="h-4 w-4" /> Bank Transfer
-        </NavLink>
-        <NavLink to="/dashboard/wallets" onClick={onNavigate} className={linkClass}>
-          <WalletCards className="h-4 w-4" /> Wallets
-        </NavLink>
-        <NavLink to="/dashboard/convert" onClick={handleFrozenNav} className={linkClass}>
-          <ArrowLeftRight className="h-4 w-4" /> Convert
-        </NavLink>
-        <NavLink to="/dashboard/receive" onClick={onNavigate} className={linkClass}>
-          <Wallet className="h-4 w-4" /> Add money
-        </NavLink>
-        <NavLink to="/dashboard/locks" onClick={handleFrozenNav} className={linkClass}>
-          <Lock className="h-4 w-4" /> Lock funds
-        </NavLink>
-        <NavLink to="/dashboard/loans" onClick={handleFrozenNav} className={linkClass}>
-          <Banknote className="h-4 w-4" /> Quick Loans
-        </NavLink>
-        <NavLink to="/dashboard/cards" onClick={onNavigate} className={linkClass}>
-          <CreditCard className="h-4 w-4" /> Cards
-        </NavLink>
-        <NavLink to="/dashboard/transactions" onClick={onNavigate} className={linkClass}>
-          <Receipt className="h-4 w-4" /> Transactions
-        </NavLink>
+  const renderItem = (item: NavEntry) => {
+    if (item.unavailable) {
+      return (
         <button
+          key={item.key}
           type="button"
           onClick={() => {
             onNavigate?.();
             toast.error("Feature not available", { description: "Please contact support." });
           }}
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-sidebar-foreground/60 transition-smooth hover:bg-sidebar-accent/50"
+          className={`${rowClass(false)} text-sidebar-foreground/70`}
         >
-          <FileText className="h-4 w-4" /> Bill Payment
+          <Tile tone={item.tone} icon={item.icon} />
+          <span className="truncate">{item.label}</span>
+          <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+            Soon
+          </span>
         </button>
-        <NavLink to="/dashboard/financial-services" onClick={handleFrozenNav} className={linkClass}>
-          <Landmark className="h-4 w-4" /> Financial Services
+      );
+    }
+    return (
+      <NavLink
+        key={item.key}
+        to={item.to!}
+        end={item.end}
+        onClick={item.frozenBlocked ? handleFrozenNav : () => onNavigate?.()}
+        className={({ isActive }) => rowClass(isActive)}
+      >
+        <Tile tone={item.tone} icon={item.icon} />
+        <span className="truncate">{item.label}</span>
+        <Badge n={item.badge || 0} />
+      </NavLink>
+    );
+  };
+
+  const q = query.trim().toLowerCase();
+  const sections = sidebarSections(unread);
+  const searchPool: NavEntry[] = [
+    ...sections.flatMap((s) => s.items),
+    { key: "send-digital", label: "Digital Payments", icon: Smartphone, tone: TONE.brand, to: "/dashboard/send", kw: "paypal cash app zelle venmo send money" },
+    { key: "send-wire", label: "Wire Transfer", icon: Building2, tone: TONE.brand, to: "/dashboard/send/wire", frozenBlocked: true, kw: "swift iban international bank send money" },
+    { key: "send-fx", label: "FX Transfer", icon: ArrowRightLeft, tone: TONE.brand, to: "/dashboard/send/fx", frozenBlocked: true, kw: "foreign exchange currency abroad send money" },
+  ];
+  const results = q ? searchPool.filter((i) => `${i.label} ${i.kw || ""}`.toLowerCase().includes(q)) : [];
+
+  return (
+    <div className="flex h-full flex-col font-sans">
+      {/* Profile + light/dark button (no logo up here) */}
+      <div className="flex items-center gap-2 border-b border-sidebar-border px-3 py-3">
+        <NavLink
+          to="/dashboard/profile"
+          onClick={() => onNavigate?.()}
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl bg-muted/60 p-2 transition-colors hover:bg-muted"
+        >
+          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-primary text-sm font-semibold text-primary-foreground">
+            {avatarUrl ? (
+              <>
+                {initials && <span className="absolute inset-0 flex items-center justify-center">{initials}</span>}
+                <img src={avatarUrl} alt="" className="relative h-full w-full object-cover" decoding="sync" />
+              </>
+            ) : (
+              initials || "?"
+            )}
+          </span>
+          <span className="min-w-0">
+            <span className="flex items-center gap-1 text-sm font-semibold text-foreground">
+              <span className="truncate">{fullName}</span>
+              {verified && <BadgeCheck className="h-4 w-4 shrink-0 text-primary" aria-label="Verified" />}
+            </span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {verified ? "Verified account" : "View profile"}
+            </span>
+          </span>
         </NavLink>
-        <NavLink to="/dashboard/settings" onClick={onNavigate} className={linkClass}>
-          <Settings className="h-4 w-4" /> Settings
-        </NavLink>
-        <NavLink to="/dashboard/support" onClick={onNavigate} className={linkClass}>
-          <Headphones className="h-4 w-4" /> Support
-        </NavLink>
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+          title={dark ? "Light mode" : "Dark mode"}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-muted/60 text-foreground transition-colors hover:bg-muted"
+        >
+          {dark ? <Sun className="h-[18px] w-[18px]" /> : <MoonStar className="h-[18px] w-[18px]" />}
+        </button>
+      </div>
+
+      <div className="px-3 pt-3">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            ref={searchRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search"
+            aria-label="Search the menu"
+            className="h-10 w-full rounded-xl border border-border bg-muted/40 pl-9 pr-12 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/30"
+          />
+          <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md border border-border px-1.5 text-[10px] text-muted-foreground">
+            Ctrl K
+          </kbd>
+        </div>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto px-3 pb-3 pt-1">
+        {q ? (
+          <div className="mt-2 space-y-0.5">
+            {results.length === 0 ? (
+              <p className="px-2 py-6 text-center text-sm text-muted-foreground">Nothing matches “{query}”.</p>
+            ) : (
+              results.map((i) => renderItem(i))
+            )}
+          </div>
+        ) : (
+          sections.map((section) => (
+            <div key={section.title}>
+              <p className="px-2.5 pb-1.5 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {section.title}
+              </p>
+              <div className="space-y-0.5">
+                {section.title === "Send and pay" && (
+                  <Collapsible open={sendOpen} onOpenChange={setSendOpen}>
+                    <CollapsibleTrigger className={rowClass(sendActive && !sendOpen)}>
+                      <Tile tone={TONE.brand} icon={Send} />
+                      <span>Send Money</span>
+                      <ChevronDown
+                        className={`ml-auto h-4 w-4 text-muted-foreground transition-transform duration-300 ease-out ${sendOpen ? "rotate-180" : ""}`}
+                      />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="overflow-hidden data-[state=open]:animate-[collapsible-down_400ms_cubic-bezier(0.32,0.72,0,1)] data-[state=closed]:animate-[collapsible-up_320ms_cubic-bezier(0.32,0.72,0,1)]">
+                      <div className="ml-[22px] mt-0.5 space-y-0.5 border-l-2 border-primary/20 pl-3">
+                        {sendItems.map((s) => (
+                          <NavLink
+                            key={s.to}
+                            to={s.to}
+                            end
+                            onClick={s.to === "/dashboard/send" ? () => onNavigate?.() : handleFrozenNav}
+                            className={({ isActive }) =>
+                              `flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                                isActive
+                                  ? "bg-primary/10 text-primary"
+                                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+                              }`
+                            }
+                          >
+                            <s.icon className="h-4 w-4 shrink-0" />
+                            <span>{s.label}</span>
+                          </NavLink>
+                        ))}
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                )}
+                {section.items.map((i) => renderItem(i))}
+              </div>
+            </div>
+          ))
+        )}
       </nav>
+
       <div className="border-t border-sidebar-border p-3">
         <button
           onClick={async () => {
@@ -246,9 +404,9 @@ const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
             await signOut();
             navigate("/login", { replace: true });
           }}
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground transition-smooth hover:bg-destructive/10 hover:text-destructive"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-destructive/10 px-3 py-2.5 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/15"
         >
-          <LogOut className="h-4 w-4" /> Logout
+          <LogOut className="h-4 w-4" /> Log out
         </button>
       </div>
     </div>
@@ -342,7 +500,7 @@ export const DashboardLayout = () => {
       style={{ fontFamily: "'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif" }}
     >
       <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-sidebar-border bg-sidebar lg:block">
-        <SidebarContent />
+        <SidebarContent dark={dark} onToggleTheme={toggleTheme} initials={initials} avatarUrl={avatarUrl} />
       </aside>
 
       <div className="lg:pl-64">
