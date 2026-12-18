@@ -2,13 +2,12 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { BrandLogo } from "@/components/BrandLogo";
-import { useAccount, useVerification } from "@/hooks/useAccount";
+import { useAccount } from "@/hooks/useAccount";
 import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 import { useTier } from "@/hooks/useTier";
 import { TierBadge } from "@/components/SettingsWidgets";
 import {
   Banknote,
-  BadgeCheck,
   Bell,
   ChevronDown,
   CreditCard,
@@ -181,12 +180,10 @@ const SidebarContent = ({
   const { signOut } = useAuth();
   const { pathname } = useLocation();
   const { data: profile } = useAccount();
-  const { data: verification } = useVerification();
   const { data: tierData } = useTier();
   const tier = Math.min(3, Math.max(1, Number(tierData ?? (profile as any)?.tier) || 1));
   const unread = useUnreadNotifications();
   const frozen = !!(profile as any)?.frozen;
-  const verified = verification?.status === "approved";
   const fullName =
     `${(profile as any)?.first_name || ""} ${(profile as any)?.last_name || ""}`.trim() || "Your account";
 
@@ -233,10 +230,10 @@ const SidebarContent = ({
     </span>
   );
 
+  // Labels stay mounted and fade, so the sidebar glides instead of popping.
+  const fade = `transition-opacity duration-200 ${expanded ? "opacity-100 delay-100" : "pointer-events-none opacity-0"}`;
   const rowClass = (active: boolean) =>
-    `group flex w-full items-center rounded-xl py-1.5 text-[13.5px] transition-colors ${
-      expanded ? "gap-3 px-2.5" : "justify-center px-0"
-    } ${
+    `group flex w-full items-center gap-3 overflow-hidden whitespace-nowrap rounded-xl px-2 py-1.5 text-[13.5px] transition-colors ${
       active
         ? "bg-primary/10 font-semibold text-primary"
         : "font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
@@ -244,7 +241,7 @@ const SidebarContent = ({
 
   const Badge = ({ n }: { n: number }) =>
     n > 0 ? (
-      <span className="ml-auto flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white">
+      <span className={`ml-auto flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white ${fade}`}>
         {n > 9 ? "9+" : n}
       </span>
     ) : null;
@@ -264,12 +261,10 @@ const SidebarContent = ({
           className={`${rowClass(false)} text-sidebar-foreground/70`}
         >
           <Tile tone={item.tone} icon={item.icon} />
-          {expanded && <span className="truncate">{item.label}</span>}
-          {expanded && (
-            <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-              Soon
-            </span>
-          )}
+          <span className={`truncate ${fade}`}>{item.label}</span>
+          <span className={`ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground ${fade}`}>
+            Soon
+          </span>
         </button>
       );
     }
@@ -284,8 +279,8 @@ const SidebarContent = ({
         className={({ isActive }) => rowClass(isActive)}
       >
         <Tile tone={item.tone} icon={item.icon} dot={!expanded && (item.badge || 0) > 0} />
-        {expanded && <span className="truncate">{item.label}</span>}
-        {expanded && <Badge n={item.badge || 0} />}
+        <span className={`truncate ${fade}`}>{item.label}</span>
+        <Badge n={item.badge || 0} />
       </NavLink>
     );
   };
@@ -303,21 +298,26 @@ const SidebarContent = ({
 
   return (
     <div className="flex h-full flex-col font-sans">
-      {/* Profile (with tier) + support button, no logo up here */}
+      {/* Profile (name + tier on one line, "View profile" under it) + support button.
+          Absolutely placed so it can glide between the open and collapsed layouts. */}
       <div
-        className={`flex border-b border-sidebar-border px-3 py-3 ${
-          expanded ? "items-center gap-2" : "flex-col items-center gap-2"
+        className={`relative shrink-0 border-b border-sidebar-border transition-[height] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+          expanded ? "h-[68px]" : "h-[120px]"
         }`}
       >
         <NavLink
           to="/dashboard/profile"
           onClick={() => onNavigate?.()}
           title={fullName}
-          className={`flex min-w-0 items-center rounded-2xl transition-colors hover:bg-muted ${
-            expanded ? "flex-1 gap-3 bg-muted/60 p-2" : "justify-center p-0"
+          className={`absolute top-3 flex h-11 items-center overflow-hidden rounded-2xl transition-[left,right,padding,background-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-muted ${
+            expanded ? "left-3 right-[64px] gap-2.5 bg-muted/60 p-1 pr-2" : "left-[14px] right-[14px] gap-0 bg-transparent p-0"
           }`}
         >
-          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-primary text-sm font-semibold text-primary-foreground">
+          <span
+            className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-primary text-sm font-semibold text-primary-foreground transition-[width,height] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+              expanded ? "h-9 w-9" : "h-11 w-11"
+            }`}
+          >
             {avatarUrl ? (
               <>
                 {initials && <span className="absolute inset-0 flex items-center justify-center">{initials}</span>}
@@ -327,15 +327,12 @@ const SidebarContent = ({
               initials || "?"
             )}
           </span>
-          <span className={`min-w-0 ${expanded ? "" : "hidden"}`}>
-            <span className="flex items-center gap-1 text-sm font-semibold text-foreground">
-              <span className="truncate">{fullName}</span>
-              {verified && <BadgeCheck className="h-4 w-4 shrink-0 text-primary" aria-label="Verified" />}
-            </span>
-            <span className="mt-0.5 flex items-center gap-2">
+          <span className={`min-w-0 flex-1 ${fade}`}>
+            <span className="flex items-center gap-1.5 leading-4">
+              <span className="truncate text-[13px] font-semibold text-foreground">{fullName}</span>
               <TierBadge level={tier} />
-              <span className="truncate text-xs text-muted-foreground">View profile</span>
             </span>
+            <span className="block truncate text-[11px] leading-4 text-muted-foreground">View profile</span>
           </span>
         </NavLink>
         <NavLink
@@ -344,9 +341,9 @@ const SidebarContent = ({
           aria-label="Support"
           title="Support"
           className={({ isActive }) =>
-            `flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-colors ${
-              isActive ? "bg-primary/10 text-primary" : "bg-muted/60 text-foreground hover:bg-muted"
-            }`
+            `absolute flex h-11 w-11 items-center justify-center rounded-2xl transition-[right,top,background-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+              expanded ? "right-3 top-3" : "right-[14px] top-[64px]"
+            } ${isActive ? "bg-primary/10 text-primary" : "bg-muted/60 text-foreground hover:bg-muted"}`
           }
         >
           <Headphones className="h-[18px] w-[18px]" />
@@ -354,30 +351,34 @@ const SidebarContent = ({
       </div>
 
       <div className="px-3 pt-3">
-        {!expanded && (
+        <div className="relative h-10">
           <button
             type="button"
             onClick={onExpand}
             aria-label="Search the menu"
             title="Search"
-            className="flex h-10 w-full items-center justify-center rounded-xl border border-border bg-muted/40 text-muted-foreground transition hover:bg-muted"
+            tabIndex={expanded ? -1 : 0}
+            className={`absolute inset-0 flex items-center justify-center rounded-xl border border-border bg-muted/40 text-muted-foreground transition-opacity duration-200 hover:bg-muted ${
+              expanded ? "pointer-events-none opacity-0" : "opacity-100 delay-100"
+            }`}
           >
             <Search className="h-4 w-4" />
           </button>
-        )}
-        <div className={`relative ${expanded ? "" : "hidden"}`}>
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            ref={searchRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search"
-            aria-label="Search the menu"
-            className="h-10 w-full rounded-xl border border-border bg-muted/40 pl-9 pr-12 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/30"
-          />
-          <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md border border-border px-1.5 text-[10px] text-muted-foreground">
-            Ctrl K
-          </kbd>
+          <div className={`absolute inset-0 ${fade}`}>
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search"
+              aria-label="Search the menu"
+              tabIndex={expanded ? 0 : -1}
+              className="h-10 w-full rounded-xl border border-border bg-muted/40 pl-9 pr-12 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/30"
+            />
+            <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md border border-border px-1.5 text-[10px] text-muted-foreground">
+              Ctrl K
+            </kbd>
+          </div>
         </div>
       </div>
 
@@ -393,13 +394,16 @@ const SidebarContent = ({
         ) : (
           sections.map((section) => (
             <div key={section.title}>
-              {expanded ? (
-                <p className="px-2.5 pb-1.5 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="relative mt-1 h-8">
+                <p className={`absolute bottom-1 left-2 whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-muted-foreground ${fade}`}>
                   {section.title}
                 </p>
-              ) : (
-                <div className="mx-3 mb-1.5 mt-3 border-t border-sidebar-border" />
-              )}
+                <div
+                  className={`absolute inset-x-3 top-1/2 border-t border-sidebar-border transition-opacity duration-200 ${
+                    expanded ? "opacity-0" : "opacity-100 delay-100"
+                  }`}
+                />
+              </div>
               <div className="space-y-0.5">
                 {section.title === "Send and pay" && (
                   <Collapsible open={expanded && sendOpen} onOpenChange={setSendOpen}>
@@ -415,12 +419,10 @@ const SidebarContent = ({
                       }}
                     >
                       <Tile tone={TONE.brand} icon={Send} />
-                      {expanded && <span>Send Money</span>}
-                      {expanded && (
-                        <ChevronDown
-                          className={`ml-auto h-4 w-4 text-muted-foreground transition-transform duration-300 ease-out ${sendOpen ? "rotate-180" : ""}`}
-                        />
-                      )}
+                      <span className={fade}>Send Money</span>
+                      <ChevronDown
+                        className={`ml-auto h-4 w-4 text-muted-foreground transition-[transform,opacity] duration-300 ease-out ${fade} ${sendOpen ? "rotate-180" : ""}`}
+                      />
                     </CollapsibleTrigger>
                     <CollapsibleContent className="overflow-hidden data-[state=open]:animate-[collapsible-down_400ms_cubic-bezier(0.32,0.72,0,1)] data-[state=closed]:animate-[collapsible-up_320ms_cubic-bezier(0.32,0.72,0,1)]">
                       <div className="ml-[22px] mt-0.5 space-y-0.5 border-l-2 border-primary/20 pl-3">
@@ -459,9 +461,16 @@ const SidebarContent = ({
           onClick={() => setConfirmLogout(true)}
           title="Log out"
           aria-label="Log out"
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-destructive/10 px-3 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/15"
+          className="flex h-11 w-full items-center justify-center overflow-hidden rounded-xl bg-destructive/10 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/15"
         >
-          <LogOut className="h-4 w-4" /> {expanded && "Log out"}
+          <LogOut className="h-4 w-4 shrink-0" />
+          <span
+            className={`overflow-hidden whitespace-nowrap transition-[max-width,margin,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+              expanded ? "ml-2 max-w-[80px] opacity-100" : "ml-0 max-w-0 opacity-0"
+            }`}
+          >
+            Log out
+          </span>
         </button>
       </div>
 
@@ -525,14 +534,15 @@ const SidebarContent = ({
 
 export const DashboardLayout = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
-  // Desktop rail: icons only (names show as tooltips). The hamburger expands it and the page
-  // slides across; the choice is remembered.
+  // Desktop sidebar: open by default; the menu icon collapses it to an icon rail and back.
+  // The choice is remembered.
   const PIN_KEY = "flexiq:sidebar-open";
   const [pinned, setPinned] = useState(() => {
     try {
-      return localStorage.getItem(PIN_KEY) === "1";
+      // open by default; only a saved "0" keeps it collapsed
+      return localStorage.getItem(PIN_KEY) !== "0";
     } catch {
-      return false;
+      return true;
     }
   });
   useEffect(() => {
@@ -626,7 +636,7 @@ export const DashboardLayout = () => {
       style={{ fontFamily: "'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif" }}
     >
       <aside
-        className={`fixed inset-y-0 left-0 z-50 hidden overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width,box-shadow] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] lg:block ${
+        className={`fixed inset-y-0 left-0 z-50 hidden overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[width] lg:block ${
           railOpen ? "w-64" : "w-[72px]"
         }`}
       >
@@ -638,7 +648,7 @@ export const DashboardLayout = () => {
         />
       </aside>
 
-      <div className={`transition-[padding] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${railOpen ? "lg:pl-64" : "lg:pl-[72px]"}`}>
+      <div className={`transition-[padding] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${railOpen ? "lg:pl-64" : "lg:pl-[72px]"}`}>
         <header className="sticky top-0 z-40 flex h-16 transform-gpu items-center gap-3 border-b border-border/60 bg-background/80 px-4 backdrop-blur sm:px-6">
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
             <Menu className="h-5 w-5" />

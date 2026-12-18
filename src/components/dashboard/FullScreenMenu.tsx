@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
@@ -6,7 +6,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
   ArrowRightLeft,
-  BadgeCheck,
   Banknote,
   Bell,
   Fingerprint,
@@ -39,12 +38,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { useAccount } from "@/hooks/useAccount";
 import { showFrozenToast } from "@/lib/frozenToast";
 import { useTier } from "@/hooks/useTier";
-import { useVerification } from "@/hooks/useAccount";
 import { TierBadge } from "@/components/SettingsWidgets";
 import { supabase } from "@/integrations/supabase/client";
 import { usePref, Toggle, POPULAR_LANGS, MORE_LANGS } from "@/pages/settingsHelpers";
-import { usePasskey } from "@/lib/passkey";
-import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 
 // Full-screen menu for phones and tablets (the desktop sidebar is unchanged).
 // Follows the dashboard theme (light / dark), has a search box, coloured icon tiles,
@@ -133,6 +129,25 @@ const QUICK_ITEMS: Item[] = [
   { key: "support", label: "Support", icon: Headphones, grad: TONE.brand, to: "/dashboard/support", sub: "Chat with our team", kw: "help chat contact" },
 ];
 
+// ── Passkey (biometric login) helpers ──
+// A passkey is bound to this browser/device, so "is it on?" is answered by whether
+// a credential id was saved here for the signed-in user.
+const passkeyStoreKey = (userId?: string) => `passkey:${userId || "anon"}`;
+
+const readPasskey = (userId?: string): boolean => {
+  try {
+    return !!localStorage.getItem(passkeyStoreKey(userId));
+  } catch {
+    return false;
+  }
+};
+
+const toB64Url = (buf: ArrayBuffer) =>
+  btoa(String.fromCharCode(...new Uint8Array(buf)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+
 const IconTile = ({ icon: Icon, grad, size = "md" }: { icon: LucideIcon; grad: string; size?: "md" | "lg" }) => (
   <span
     className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-2xl text-white shadow-[0_8px_16px_-6px_rgba(0,0,0,0.35)] ring-1 ring-white/20 ${grad} ${
@@ -145,28 +160,27 @@ const IconTile = ({ icon: Icon, grad, size = "md" }: { icon: LucideIcon; grad: s
   </span>
 );
 
-// Defined at module level on purpose: when these lived inside FullScreenMenu they were new
-// component types on every render, so React threw the rows away and rebuilt them (the flicker).
 const Chevron = ({ locked }: { locked?: boolean }) => (
   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-primary">
     {locked ? <Lock className="h-3.5 w-3.5 text-muted-foreground" /> : <ChevronRight className="h-4 w-4" strokeWidth={2.4} />}
   </span>
 );
 
-const Row = ({
+// Module level + memo: a row is created once and only re-renders when its own props change,
+// which is what stops the menu flickering while it opens.
+const Row = memo(function Row({
   item,
   nested = false,
   active,
-  frozen,
+  locked,
   onGo,
 }: {
   item: Item;
   nested?: boolean;
   active: boolean;
-  frozen: boolean;
+  locked: boolean;
   onGo: (item: Item) => void;
-}) => {
-  const locked = !!item.frozenBlocked && frozen;
+}) {
   const soon = !!item.unavailable;
   const dim = locked || soon;
   return (
@@ -205,7 +219,7 @@ const Row = ({
       <Chevron locked={locked} />
     </button>
   );
-};
+});
 
 export const FullScreenMenu = ({
   open,
@@ -227,26 +241,159 @@ export const FullScreenMenu = ({
   const { user, signOut } = useAuth();
   const { data: profile } = useAccount();
   const { data: tierData } = useTier();
-  const { data: verification } = useVerification();
   const frozen = !!(profile as any)?.frozen;
   const [query, setQuery] = useState("");
   const [sendOpen, setSendOpen] = useState(pathname.startsWith("/dashboard/send"));
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [biometric, setBiometric] = usePref("biometric", false);
   const [lang] = usePref("lang", "en");
   const dragControls = useDragControls();
 
-  // Biometric login = a passkey on THIS browser (shared with Settings and the PIN page)
-  const passkeyName = `${(profile as any)?.first_name || ""} ${(profile as any)?.last_name || ""}`.trim();
-  const { on: passkeyOn, busy: passkeyBusy, setEnabled: setPasskeyEnabled } = usePasskey(user, passkeyName);
+  // ── passkey state: on only if a passkey was created on THIS browser ──
+  const [passkeyOn, setPasskeyOn] = useState<boolean>(() => readPasskey(user?.id));
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+
+  // Re-check every time the menu opens (or the user changes)
+  useEffect(() => {
+    if (!open) return;
+    const has = readPasskey(user?.id);
+    setPasskeyOn(has);
+    // keep the saved preference in line with what this browser really has
+    if (has !== !!biometric) setBiometric(has);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, user?.id]);
 
   const fullName =
     `${(profile as any)?.first_name || ""} ${(profile as any)?.last_name || ""}`.trim() || "Your account";
   const tier = Math.min(3, Math.max(1, Number(tierData ?? (profile as any)?.tier) || 1));
-  const verified = verification?.status === "approved";
   const langLabel =
     [...POPULAR_LANGS, ...MORE_LANGS].find((l: any) => l.code === lang)?.label || "English";
 
-  const unread = useUnreadNotifications();
+  const onToggleBiometric = async (next: boolean) => {
+    if (passkeyBusy) return;
+
+    // Turning off: forget the passkey on this browser
+    if (!next) {
+      try {
+        localStorage.removeItem(passkeyStoreKey(user?.id));
+      } catch {
+        /* ignore */
+      }
+      setPasskeyOn(false);
+      setBiometric(false);
+      toast.success("Biometric login turned off on this browser");
+      return;
+    }
+
+    // Turning on: if a passkey already exists here, just switch on
+    if (readPasskey(user?.id)) {
+      setPasskeyOn(true);
+      setBiometric(true);
+      return;
+    }
+
+    // Otherwise prompt the device to create a passkey (Face ID / fingerprint / screen lock)
+    try {
+      const supported =
+        typeof window !== "undefined" &&
+        !!window.PublicKeyCredential &&
+        (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?.());
+      if (!supported) {
+        toast.error("Passkeys aren't available here", {
+          description: "This browser or device doesn't support Face ID, fingerprint or screen-lock sign-in.",
+        });
+        return;
+      }
+
+      setPasskeyBusy(true);
+      const challenge = crypto.getRandomValues(new Uint8Array(32));
+      const cred = (await navigator.credentials.create({
+        publicKey: {
+          challenge,
+          rp: { name: "Flexiq", id: window.location.hostname },
+          user: {
+            id: new TextEncoder().encode(user?.id || "user"),
+            name: user?.email || fullName,
+            displayName: fullName,
+          },
+          pubKeyCredParams: [
+            { type: "public-key", alg: -7 },
+            { type: "public-key", alg: -257 },
+          ],
+          authenticatorSelection: {
+            authenticatorAttachment: "platform",
+            userVerification: "required",
+            residentKey: "preferred",
+          },
+          timeout: 60_000,
+          attestation: "none",
+        },
+      })) as PublicKeyCredential | null;
+
+      if (!cred) throw new Error("No credential returned");
+
+      try {
+        localStorage.setItem(passkeyStoreKey(user?.id), toB64Url(cred.rawId));
+      } catch {
+        /* ignore */
+      }
+      setPasskeyOn(true);
+      setBiometric(true);
+      toast.success("Passkey created", { description: "You can now sign in with your biometrics on this browser." });
+    } catch (err: any) {
+      setPasskeyOn(false);
+      setBiometric(false);
+      if (err?.name === "NotAllowedError" || err?.name === "AbortError") {
+        toast("Passkey setup cancelled");
+      } else if (err?.name === "InvalidStateError") {
+        toast.error("A passkey already exists for this account on this device");
+      } else {
+        toast.error("Couldn't create a passkey", { description: "Please try again." });
+      }
+    } finally {
+      setPasskeyBusy(false);
+    }
+  };
+
+  // ── unread badge for Notifications: items newer than the last time the list was opened ──
+  const SEEN_KEY = "menu:notif-seen";
+  const readSeen = () => {
+    try {
+      const raw = localStorage.getItem(SEEN_KEY);
+      if (raw) return Number(raw);
+      localStorage.setItem(SEEN_KEY, String(Date.now())); // first run: start counting from now
+    } catch {
+      /* ignore */
+    }
+    return Date.now();
+  };
+  const [seenAt, setSeenAt] = useState<number>(readSeen);
+  useEffect(() => {
+    if (pathname.startsWith("/dashboard/notifications")) {
+      const now = Date.now();
+      try {
+        localStorage.setItem(SEEN_KEY, String(now));
+      } catch {
+        /* ignore */
+      }
+      setSeenAt(now);
+    }
+  }, [pathname]);
+  const { data: noteTimes = [] } = useQuery<number[]>({
+    queryKey: ["menu-notif-times", user?.id],
+    enabled: !!user,
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data } = await (supabase as any)
+        .from("notifications")
+        .select("created_at")
+        .eq("user_id", user!.id)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      return (data || []).map((n: any) => new Date(n.created_at).getTime());
+    },
+  });
+  const unread = noteTimes.filter((t) => t > seenAt).length;
 
   const SECTIONS = useMemo(() => sections(unread), [unread]);
 
@@ -345,20 +492,44 @@ export const FullScreenMenu = ({
     navigate("/login", { replace: true });
   };
 
+  // Always the same function identity, so memoised rows never re-render because of it
+  const goRef = useRef(go);
+  goRef.current = go;
+  const stableGo = useCallback((item: Item) => goRef.current(item), []);
+  const rowFor = (item: Item, nested = false) => (
+    <Row
+      key={item.key}
+      item={item}
+      nested={nested}
+      active={isActive(item.to)}
+      locked={!!item.frozenBlocked && frozen}
+      onGo={stableGo}
+    />
+  );
+
   const node = (
     <AnimatePresence>
       {open && (
+        <>
+        {/* dim layer behind the panel; the page and header underneath are never touched */}
+        <motion.div
+          key="fullscreen-menu-dim"
+          aria-hidden
+          className="fixed inset-0 z-[79] bg-black/40"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1, transition: { duration: 0.3 } }}
+          exit={{ opacity: 0, transition: { duration: 0.28 } }}
+        />
         <motion.div
           key="fullscreen-menu"
           role="dialog"
           aria-modal="true"
           aria-label="Menu"
-          className="fixed inset-x-0 top-0 z-[80] flex h-[100dvh] flex-col bg-background font-sans text-foreground"
-          style={{ willChange: "transform, opacity" }}
-          initial={{ opacity: 0, y: 28 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 28 }}
-          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          className="fixed inset-0 z-[80] flex transform-gpu flex-col bg-background font-sans text-foreground will-change-transform"
+          // opaque panel that slides, never fades: nothing shows through it
+          initial={{ y: "100%" }}
+          animate={{ y: 0, transition: { duration: 0.42, ease: [0.32, 0.72, 0, 1] } }}
+          exit={{ y: "100%", transition: { duration: 0.3, ease: [0.4, 0, 1, 1] } }}
           // swipe down from the top bar to close
           drag="y"
           dragControls={dragControls}
@@ -397,29 +568,25 @@ export const FullScreenMenu = ({
             </button>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+96px)]">
-            {/* profile card */}
+          <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+24px)]">
+            {/* profile card: avatar, name + tier on one line, "View profile" under it */}
             <button
               type="button"
               onClick={() => leave("/dashboard/profile")}
-              className="relative flex w-full items-center gap-3.5 overflow-hidden rounded-3xl bg-gradient-primary p-4 text-left text-primary-foreground shadow-lg transition-transform active:scale-[0.99]"
+              className="relative flex w-full items-center gap-3 overflow-hidden rounded-3xl bg-gradient-primary p-2.5 pr-3 text-left text-primary-foreground shadow-lg transition active:scale-[0.99]"
             >
-              <span className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10" />
-              <span className="pointer-events-none absolute -bottom-12 right-10 h-28 w-28 rounded-full bg-white/10" />
+              <span className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-white/10" />
               <span className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/20 text-lg font-bold ring-2 ring-white/60">
-                {avatarUrl ? <img src={avatarUrl} alt="" className="h-full w-full object-cover" /> : initials || "•"}
+                {avatarUrl ? <img src={avatarUrl} alt="" className="h-full w-full object-cover" decoding="sync" /> : initials || "•"}
               </span>
               <span className="relative min-w-0 flex-1">
-                <span className="flex items-center gap-1.5">
-                  <span className="truncate font-display text-base font-bold">{fullName}</span>
-                  {verified && <BadgeCheck className="h-[18px] w-[18px] shrink-0 text-white" aria-label="Verified" />}
-                </span>
-                <span className="mt-1 flex items-center gap-2">
+                <span className="flex items-center gap-2">
+                  <span className="truncate font-display text-base font-bold leading-5">{fullName}</span>
                   <TierBadge level={tier} />
-                  <span className="text-xs text-white/80">View profile</span>
                 </span>
+                <span className="block text-xs leading-5 text-white/80">View profile</span>
               </span>
-              <ChevronRight className="relative h-5 w-5 text-white/80" />
+              <ChevronRight className="relative h-5 w-5 shrink-0 text-white/80" />
             </button>
 
             {/* search */}
@@ -441,9 +608,7 @@ export const FullScreenMenu = ({
                   <p className="p-6 text-center text-sm text-muted-foreground">Nothing matches “{query}”.</p>
                 ) : (
                   <div className="divide-y divide-border/60">
-                    {results.map((i) => (
-                      <Row key={i.key} item={i} active={isActive(i.to)} frozen={frozen} onGo={go} />
-                    ))}
+                    {results.map((i) => rowFor(i))}
                   </div>
                 )}
               </div>
@@ -458,7 +623,7 @@ export const FullScreenMenu = ({
                         key={item.key}
                         type="button"
                         onClick={() => go(item)}
-                        className={`relative flex flex-col items-center gap-2 rounded-3xl border border-border/60 bg-card px-2 py-4 shadow-sm transition-transform active:scale-95 ${locked ? "opacity-55" : ""}`}
+                        className={`relative flex flex-col items-center gap-2 rounded-3xl border border-border/60 bg-card px-2 py-4 shadow-sm transition active:scale-95 ${locked ? "opacity-55" : ""}`}
                       >
                         <span className={locked ? "grayscale" : ""}>
                           <IconTile icon={item.icon} grad={item.grad} size="lg" />
@@ -504,15 +669,13 @@ export const FullScreenMenu = ({
                                     transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
                                     className="overflow-hidden bg-muted/30"
                                   >
-                                    {item.children.map((c) => (
-                                      <Row key={c.key} item={c} nested active={isActive(c.to)} frozen={frozen} onGo={go} />
-                                    ))}
+                                    {item.children.map((c) => rowFor(c, true))}
                                   </motion.div>
                                 )}
                               </AnimatePresence>
                             </div>
                           ) : (
-                            <Row key={item.key} item={item} active={isActive(item.to)} frozen={frozen} onGo={go} />
+                            rowFor(item)
                           )
                         )}
                       </div>
@@ -540,7 +703,7 @@ export const FullScreenMenu = ({
                       </span>
                       <Toggle
                         checked={passkeyOn}
-                        onChange={(v: boolean) => void setPasskeyEnabled(v)}
+                        onChange={(v: boolean) => void onToggleBiometric(v)}
                         label="Biometric login"
                       />
                     </div>
@@ -565,7 +728,7 @@ export const FullScreenMenu = ({
                 <button
                   type="button"
                   onClick={() => setConfirmLogout(true)}
-                  className="mt-5 flex w-full items-center gap-3.5 rounded-3xl border border-border/60 bg-card px-4 py-3 text-left shadow-sm transition-transform active:scale-[0.99]"
+                  className="mt-5 flex w-full items-center gap-3.5 rounded-3xl border border-border/60 bg-card px-4 py-3 text-left shadow-sm transition active:scale-[0.99]"
                 >
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
                     <LogOut className="h-5 w-5" strokeWidth={2.1} />
@@ -622,6 +785,7 @@ export const FullScreenMenu = ({
             )}
           </AnimatePresence>
         </motion.div>
+        </>
       )}
     </AnimatePresence>
   );
