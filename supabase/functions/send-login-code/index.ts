@@ -99,6 +99,7 @@ Deno.serve(async (req) => {
       code_hash: await sha256(`${user.id}:${code}`),
       expires_at: new Date(Date.now() + EXPIRES_MINUTES * 60_000).toISOString(),
     });
+    if (insErr) console.error("login_codes insert failed:", insErr.message);
     if (insErr) return json({ ok: false, error: "We couldn't send the code. Please try again." }, 500);
 
     const res = await fetch("https://api.resend.com/emails", {
@@ -111,6 +112,7 @@ Deno.serve(async (req) => {
         html: brandedEmail(firstName, code, EXPIRES_MINUTES),
       }),
     });
+    if (!res.ok) console.error("Resend failed:", res.status, await res.text());
     if (!res.ok) return json({ ok: false, error: "We couldn't send the code. Please try again." }, 502);
 
     return json({ ok: true });
