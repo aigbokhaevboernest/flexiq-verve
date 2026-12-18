@@ -301,22 +301,23 @@ const SidebarContent = ({
       {/* Profile (name + tier on one line, "View profile" under it) + support button.
           Absolutely placed so it can glide between the open and collapsed layouts. */}
       <div
-        className={`relative shrink-0 border-b border-sidebar-border transition-[height] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-          expanded ? "h-[68px]" : "h-[120px]"
-        }`}
+        className={`relative h-[68px] shrink-0 border-b border-sidebar-border`}
       >
+        {/* Collapsed rail: no profile photo, only the support button at the top */}
         <NavLink
           to="/dashboard/profile"
           onClick={() => onNavigate?.()}
           title={fullName}
-          className={`absolute top-3 flex h-11 items-center overflow-hidden rounded-2xl transition-[left,right,padding,background-color] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-muted ${
-            expanded ? "left-3 right-[64px] gap-2.5 bg-muted/60 p-1 pr-2" : "left-[14px] right-[14px] gap-0 bg-transparent p-0"
+          aria-hidden={!expanded}
+          tabIndex={expanded ? 0 : -1}
+          className={`absolute top-3 flex h-11 items-center overflow-hidden rounded-2xl transition-[left,right,padding,background-color,opacity] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-muted ${
+            expanded
+              ? "left-3 right-[64px] gap-2.5 bg-muted/60 p-1 pr-2 opacity-100"
+              : "pointer-events-none left-[14px] right-[14px] gap-0 bg-transparent p-0 opacity-0"
           }`}
         >
           <span
-            className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-primary text-sm font-semibold text-primary-foreground transition-[width,height] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-              expanded ? "h-9 w-9" : "h-11 w-11"
-            }`}
+            className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-primary text-sm font-semibold text-primary-foreground h-9 w-9`}
           >
             {avatarUrl ? (
               <>
@@ -342,7 +343,7 @@ const SidebarContent = ({
           title="Support"
           className={({ isActive }) =>
             `absolute flex h-11 w-11 items-center justify-center rounded-2xl transition-[right,top,background-color] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-              expanded ? "right-3 top-3" : "right-[14px] top-[64px]"
+              expanded ? "right-3 top-3" : "right-[14px] top-3"
             } ${isActive ? "bg-primary/10 text-primary" : "bg-muted/60 text-foreground hover:bg-muted"}`
           }
         >
@@ -350,7 +351,7 @@ const SidebarContent = ({
         </NavLink>
       </div>
 
-      <div className="px-3 pt-3">
+      <div className="relative z-10 shrink-0 border-b border-sidebar-border bg-sidebar px-3 pb-3 pt-3">
         <div className="relative h-10">
           <button
             type="button"
@@ -382,7 +383,7 @@ const SidebarContent = ({
         </div>
       </div>
 
-      <nav className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <nav className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {q ? (
           <div className="mt-2 space-y-0.5">
             {results.length === 0 ? (
@@ -648,6 +649,13 @@ export const DashboardLayout = () => {
       className="min-h-screen bg-muted/40 font-sans"
       style={{ fontFamily: "'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif" }}
     >
+      {/* Hovering the collapsed rail dulls everything outside the menu */}
+      <div
+        aria-hidden
+        className={`pointer-events-none fixed inset-0 z-[45] hidden bg-black/40 transition-opacity duration-200 ease-out lg:block ${
+          hover && !pinned ? "opacity-100" : "opacity-0"
+        }`}
+      />
       <aside
         onMouseEnter={onEnter}
         onMouseLeave={onLeave}
