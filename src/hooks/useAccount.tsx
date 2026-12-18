@@ -116,18 +116,34 @@ export const useIsAdmin = () => {
 
 export const useVerification = () => {
   const { user } = useAuth();
-  return useQuery({
+  return useQuery<any>({
     queryKey: ["id-verification", user?.id],
     enabled: !!user,
-    staleTime: 30_000,
+    staleTime: 0,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("id_verifications")
-        .select("*")
-        .eq("user_id", user!.id)
-        .maybeSingle();
+      // Read ALL rows: maybeSingle() errors when a user has more than one row,
+      // which made an approved user show as "not started".
+      const [{ data: rows, error }, { data: prof }] = await Promise.all([
+        (supabase as any).from("id_verifications").select("*").eq("user_id", user!.id),
+        (supabase as any).from("profiles").select("kyc_status").eq("id", user!.id).maybeSingle(),
+      ]);
       if (error) throw error;
-      return data;
+      const list: any[] = rows ?? [];
+      // Approved always wins, then the most recently submitted row
+      const approved = list.find((r) => r.status === "approved");
+      const latest = [...list].sort(
+        (x, y) => new Date(y.submitted_at ?? 0).getTime() - new Date(x.submitted_at ?? 0).getTime(),
+      )[0];
+      const submitted = list.find((r) => r.status && r.status !== "not_started");
+      const row = approved ?? (latest && latest.status !== "not_started" ? latest : submitted) ?? latest ?? null;
+      // The profile's KYC status also counts, so approved can never fall back to "not started"
+      if (prof?.kyc_status === "approved") return { ...(row ?? {}), status: "approved" };
+      if (row && row.status === "not_started" && prof?.kyc_status && prof.kyc_status !== "not_started") {
+        return { ...row, status: prof.kyc_status };
+      }
+      return row;
     },
   });
 };
