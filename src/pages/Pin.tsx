@@ -601,7 +601,7 @@ const Pin = () => {
         description: "Enter your PIN to log in.",
         duration: 6000,
       });
-    }, 400);
+    }, 150); // straight away (just long enough for the toaster to be ready)
     return () => window.clearTimeout(t);
   }, []);
 
