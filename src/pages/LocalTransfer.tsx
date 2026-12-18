@@ -276,19 +276,36 @@ const LocalTransfer = () => {
       ? `${found.first_name || ""} ${found.last_name || ""}`.trim() || recipient
       : recipient;
 
-    // Save beneficiary (external and Flexiq Verve each have their own list)
-    saveBeneficiary(
-      user.id,
-      (isInternal ? "flexiq" : "local") as any,
-      isInternal
-        ? { name: receiverName, account_number: accNumber }
-        : { name: recipient, account_number: accNumber, routing_number: routing },
-    ).then(() => qc.invalidateQueries({ queryKey: ["beneficiaries"] }));
+    // NOTE: the beneficiary is saved in startTransfer (after the PIN passes),
+    // so a cancelled transfer never saves one and a failed save shows its error.
 
     prepRef.current = { found, fx, receiverName, amt };
     setPinInfo({ amount: formatMoney(amt, currency), recipient: receiverName });
     setSubmitting(false);
     setPinOpen(true);
+  };
+
+  // Save the beneficiary and surface any failure (it used to fail silently)
+  const persistBeneficiary = async (name: string) => {
+    if (!user) return;
+    try {
+      const res: any = await saveBeneficiary(
+        user.id,
+        (isInternal ? "flexiq" : "local") as any,
+        isInternal
+          ? { name, account_number: accNumber }
+          : { name: recipient, account_number: accNumber, routing_number: routing },
+      );
+      if (res?.error) throw res.error;
+      qc.invalidateQueries({ queryKey: ["beneficiaries"] });
+    } catch (err: any) {
+      console.error("saveBeneficiary failed", err);
+      toast({
+        title: "Couldn't save beneficiary",
+        description: err?.message,
+        variant: "destructive",
+      });
+    }
   };
 
   // Step 2: transaction PIN was correct → create the pending transfer and open the CodeGate
@@ -331,6 +348,10 @@ const LocalTransfer = () => {
     setSubmitting(false);
 
     if (error || !tx) return toast({ title: "Failed", description: error?.message, variant: "destructive" });
+
+    // Save the beneficiary in the background (own list per kind: "local" / "flexiq")
+    void persistBeneficiary(receiverName);
+
     verifiedRef.current = false;
     pendingTxRef.current = tx.id;
     setPendingTxId(tx.id);
