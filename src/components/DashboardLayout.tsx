@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { BrandLogo } from "@/components/BrandLogo";
 import { useAccount, useVerification } from "@/hooks/useAccount";
 import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
@@ -185,6 +185,7 @@ const SidebarContent = ({
     `${(profile as any)?.first_name || ""} ${(profile as any)?.last_name || ""}`.trim() || "Your account";
 
   const [query, setQuery] = useState("");
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   // Ctrl/Cmd + K jumps to search
   useEffect(() => {
@@ -346,7 +347,7 @@ const SidebarContent = ({
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 pb-3 pt-1">
+      <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-1 [scrollbar-gutter:stable]">
         {q ? (
           <div className="mt-2 space-y-0.5">
             {results.length === 0 ? (
@@ -402,18 +403,67 @@ const SidebarContent = ({
         )}
       </nav>
 
-      <div className="border-t border-sidebar-border p-3">
+      <div className="shrink-0 border-t border-sidebar-border p-3">
         <button
-          onClick={async () => {
-            onNavigate?.();
-            await signOut();
-            navigate("/login", { replace: true });
-          }}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-destructive/10 px-3 py-2.5 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/15"
+          type="button"
+          onClick={() => setConfirmLogout(true)}
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-destructive/10 px-3 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/15"
         >
           <LogOut className="h-4 w-4" /> Log out
         </button>
       </div>
+
+      <AnimatePresence>
+        {confirmLogout && (
+          <motion.div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setConfirmLogout(false)}
+          >
+            <motion.div
+              role="alertdialog"
+              aria-label="Log out?"
+              className="w-full max-w-sm rounded-3xl bg-card p-5 shadow-2xl"
+              initial={{ y: 16, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 16, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
+                <LogOut className="h-6 w-6" />
+              </span>
+              <h3 className="mt-3 text-center font-display text-lg font-bold">Log out?</h3>
+              <p className="mt-1 text-center text-sm text-muted-foreground">
+                You'll need your details and PIN to sign back in.
+              </p>
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setConfirmLogout(false)}
+                  className="h-11 rounded-2xl bg-muted text-sm font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setConfirmLogout(false);
+                    onNavigate?.();
+                    await signOut();
+                    navigate("/login", { replace: true });
+                  }}
+                  className="h-11 rounded-2xl bg-destructive text-sm font-semibold text-destructive-foreground"
+                >
+                  Log out
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
