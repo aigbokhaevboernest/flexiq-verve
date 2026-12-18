@@ -1,4 +1,5 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { BrandLogo } from "@/components/BrandLogo";
 import { useAccount, useVerification } from "@/hooks/useAccount";
@@ -166,10 +167,15 @@ const SidebarContent = ({
   onNavigate,
   initials,
   avatarUrl,
+  expanded = true,
+  onExpand,
 }: {
   onNavigate?: () => void;
   initials: string | null;
   avatarUrl: string | null;
+  /** false = icon-only rail (desktop). */
+  expanded?: boolean;
+  onExpand?: () => void;
 }) => {
   const navigate = useNavigate();
   const { signOut } = useAuth();
@@ -192,7 +198,8 @@ const SidebarContent = ({
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        searchRef.current?.focus();
+        onExpand?.();
+        window.setTimeout(() => searchRef.current?.focus(), 80);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -216,17 +223,20 @@ const SidebarContent = ({
   const sendActive = sendItems.some((i) => pathname.startsWith(i.to));
   const [sendOpen, setSendOpen] = useState(sendActive);
 
-  const Tile = ({ tone, icon: Icon }: { tone: string; icon: NavEntry["icon"] }) => (
+  const Tile = ({ tone, icon: Icon, dot }: { tone: string; icon: NavEntry["icon"]; dot?: boolean }) => (
     <span
       className={`relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[10px] text-white shadow-[0_6px_12px_-6px_rgba(0,0,0,0.35)] ring-1 ring-white/20 ${tone}`}
     >
       <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
       <Icon className="relative h-4 w-4" />
+      {dot && <span className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-sidebar" />}
     </span>
   );
 
   const rowClass = (active: boolean) =>
-    `group flex w-full items-center gap-3 rounded-xl px-2.5 py-1.5 text-[13.5px] transition-colors ${
+    `group flex w-full items-center rounded-xl py-1.5 text-[13.5px] transition-colors ${
+      expanded ? "gap-3 px-2.5" : "justify-center px-0"
+    } ${
       active
         ? "bg-primary/10 font-semibold text-primary"
         : "font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
@@ -249,13 +259,17 @@ const SidebarContent = ({
             onNavigate?.();
             toast.error("Feature not available", { description: "Please contact support." });
           }}
+          title={item.label}
+          aria-label={item.label}
           className={`${rowClass(false)} text-sidebar-foreground/70`}
         >
           <Tile tone={item.tone} icon={item.icon} />
-          <span className="truncate">{item.label}</span>
-          <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-            Soon
-          </span>
+          {expanded && <span className="truncate">{item.label}</span>}
+          {expanded && (
+            <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+              Soon
+            </span>
+          )}
         </button>
       );
     }
@@ -265,11 +279,13 @@ const SidebarContent = ({
         to={item.to!}
         end={item.end}
         onClick={item.frozenBlocked ? handleFrozenNav : () => onNavigate?.()}
+        title={item.label}
+        aria-label={item.label}
         className={({ isActive }) => rowClass(isActive)}
       >
-        <Tile tone={item.tone} icon={item.icon} />
-        <span className="truncate">{item.label}</span>
-        <Badge n={item.badge || 0} />
+        <Tile tone={item.tone} icon={item.icon} dot={!expanded && (item.badge || 0) > 0} />
+        {expanded && <span className="truncate">{item.label}</span>}
+        {expanded && <Badge n={item.badge || 0} />}
       </NavLink>
     );
   };
@@ -288,11 +304,18 @@ const SidebarContent = ({
   return (
     <div className="flex h-full flex-col font-sans">
       {/* Profile (with tier) + support button, no logo up here */}
-      <div className="flex items-center gap-2 border-b border-sidebar-border px-3 py-3">
+      <div
+        className={`flex border-b border-sidebar-border px-3 py-3 ${
+          expanded ? "items-center gap-2" : "flex-col items-center gap-2"
+        }`}
+      >
         <NavLink
           to="/dashboard/profile"
           onClick={() => onNavigate?.()}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl bg-muted/60 p-2 transition-colors hover:bg-muted"
+          title={fullName}
+          className={`flex min-w-0 items-center rounded-2xl transition-colors hover:bg-muted ${
+            expanded ? "flex-1 gap-3 bg-muted/60 p-2" : "justify-center p-0"
+          }`}
         >
           <span className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-primary text-sm font-semibold text-primary-foreground">
             {avatarUrl ? (
@@ -304,7 +327,7 @@ const SidebarContent = ({
               initials || "?"
             )}
           </span>
-          <span className="min-w-0">
+          <span className={`min-w-0 ${expanded ? "" : "hidden"}`}>
             <span className="flex items-center gap-1 text-sm font-semibold text-foreground">
               <span className="truncate">{fullName}</span>
               {verified && <BadgeCheck className="h-4 w-4 shrink-0 text-primary" aria-label="Verified" />}
@@ -331,7 +354,18 @@ const SidebarContent = ({
       </div>
 
       <div className="px-3 pt-3">
-        <div className="relative">
+        {!expanded && (
+          <button
+            type="button"
+            onClick={onExpand}
+            aria-label="Search the menu"
+            title="Search"
+            className="flex h-10 w-full items-center justify-center rounded-xl border border-border bg-muted/40 text-muted-foreground transition hover:bg-muted"
+          >
+            <Search className="h-4 w-4" />
+          </button>
+        )}
+        <div className={`relative ${expanded ? "" : "hidden"}`}>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             ref={searchRef}
@@ -359,18 +393,34 @@ const SidebarContent = ({
         ) : (
           sections.map((section) => (
             <div key={section.title}>
-              <p className="px-2.5 pb-1.5 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                {section.title}
-              </p>
+              {expanded ? (
+                <p className="px-2.5 pb-1.5 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {section.title}
+                </p>
+              ) : (
+                <div className="mx-3 mb-1.5 mt-3 border-t border-sidebar-border" />
+              )}
               <div className="space-y-0.5">
                 {section.title === "Send and pay" && (
-                  <Collapsible open={sendOpen} onOpenChange={setSendOpen}>
-                    <CollapsibleTrigger className={rowClass(sendActive && !sendOpen)}>
+                  <Collapsible open={expanded && sendOpen} onOpenChange={setSendOpen}>
+                    <CollapsibleTrigger
+                      className={rowClass(sendActive && !(expanded && sendOpen))}
+                      title="Send Money"
+                      aria-label="Send Money"
+                      onClick={() => {
+                        if (!expanded) {
+                          setSendOpen(true);
+                          onExpand?.();
+                        }
+                      }}
+                    >
                       <Tile tone={TONE.brand} icon={Send} />
-                      <span>Send Money</span>
-                      <ChevronDown
-                        className={`ml-auto h-4 w-4 text-muted-foreground transition-transform duration-300 ease-out ${sendOpen ? "rotate-180" : ""}`}
-                      />
+                      {expanded && <span>Send Money</span>}
+                      {expanded && (
+                        <ChevronDown
+                          className={`ml-auto h-4 w-4 text-muted-foreground transition-transform duration-300 ease-out ${sendOpen ? "rotate-180" : ""}`}
+                        />
+                      )}
                     </CollapsibleTrigger>
                     <CollapsibleContent className="overflow-hidden data-[state=open]:animate-[collapsible-down_400ms_cubic-bezier(0.32,0.72,0,1)] data-[state=closed]:animate-[collapsible-up_320ms_cubic-bezier(0.32,0.72,0,1)]">
                       <div className="ml-[22px] mt-0.5 space-y-0.5 border-l-2 border-primary/20 pl-3">
@@ -407,16 +457,19 @@ const SidebarContent = ({
         <button
           type="button"
           onClick={() => setConfirmLogout(true)}
+          title="Log out"
+          aria-label="Log out"
           className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-destructive/10 px-3 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/15"
         >
-          <LogOut className="h-4 w-4" /> Log out
+          <LogOut className="h-4 w-4" /> {expanded && "Log out"}
         </button>
       </div>
 
-      <AnimatePresence>
+      {createPortal(
+<AnimatePresence>
         {confirmLogout && (
           <motion.div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+            className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-4"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -463,13 +516,28 @@ const SidebarContent = ({
             </motion.div>
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+        document.body,
+      )}
     </div>
   );
 };
 
 export const DashboardLayout = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Desktop rail: icons only. Opens on hover, or stays open when the hamburger is clicked.
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const hoverIn = () => {
+    window.clearTimeout(hoverTimer.current);
+    setHovered(true);
+  };
+  const hoverOut = () => {
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => setHovered(false), 150);
+  };
+  const railOpen = pinned || hovered;
   const dark = useIsDark();
   const { user } = useAuth();
   const [initials, setInitials] = useState<string | null>(() => readHeader(user?.id).initials);
@@ -554,13 +622,37 @@ export const DashboardLayout = () => {
       className="min-h-screen bg-muted/40 font-sans"
       style={{ fontFamily: "'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif" }}
     >
-      <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-sidebar-border bg-sidebar lg:block">
-        <SidebarContent initials={initials} avatarUrl={avatarUrl} />
+      <aside
+        onMouseEnter={hoverIn}
+        onMouseLeave={hoverOut}
+        onFocusCapture={hoverIn}
+        onBlurCapture={hoverOut}
+        className={`fixed inset-y-0 left-0 z-50 hidden overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width,box-shadow] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] lg:block ${
+          railOpen ? "w-64" : "w-[72px]"
+        } ${railOpen && !pinned ? "shadow-2xl" : ""}`}
+      >
+        <SidebarContent
+          initials={initials}
+          avatarUrl={avatarUrl}
+          expanded={railOpen}
+          onExpand={() => setPinned(true)}
+        />
       </aside>
 
-      <div className="lg:pl-64">
+      <div className={`transition-[padding] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${pinned ? "lg:pl-64" : "lg:pl-[72px]"}`}>
         <header className="sticky top-0 z-40 flex h-16 transform-gpu items-center gap-3 border-b border-border/60 bg-background/80 px-4 backdrop-blur sm:px-6">
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
+            <Menu className="h-5 w-5" />
+          </Button>
+          {/* Desktop: pin the sidebar open / closed */}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="hidden lg:inline-flex"
+            aria-label={pinned ? "Collapse sidebar" : "Expand sidebar"}
+            aria-pressed={pinned}
+            onClick={() => setPinned((v) => !v)}
+          >
             <Menu className="h-5 w-5" />
           </Button>
           {/* Phones and tablets: the menu opens full screen */}
