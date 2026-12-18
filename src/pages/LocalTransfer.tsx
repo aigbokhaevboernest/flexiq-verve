@@ -80,6 +80,9 @@ const LocalTransfer = () => {
   const [routing, setRouting] = useState(""); // external only
   const [desc, setDesc] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [pressed, setPressed] = useState(false); // Send button press animation before the PIN opens
+  const prepToken = useRef(0);
+  const prepPromise = useRef<Promise<any> | null>(null);
   const [pinOpen, setPinOpen] = useState(false); // transaction PIN step
   const [pinInfo, setPinInfo] = useState({ amount: "", recipient: "" });
   const [gateOpen, setGateOpen] = useState(false);
@@ -206,21 +209,44 @@ const LocalTransfer = () => {
     setLookupState("idle");
   };
 
-  // Step 1: validate, look up the receiver, lock the rate, then ask for the transaction PIN
-  const handleSubmit = async (e: React.FormEvent) => {
+  // Step 1: quick checks, then the button animates and the PIN opens straight away.
+  // The slower work (daily limit, receiver lookup, FX rate) runs while the PIN is being typed.
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !account) return;
+    if (!user || !account || pressed || submitting) return;
     const amt = Number(amount);
     if (!amt || amt <= 0) return toast({ title: "Enter amount", variant: "destructive" });
     // Single shared frozen toast (fires once, Snowflake icon)
     if (account?.frozen) return showFrozenToast();
     if (amt > availableBalance) return toast({ title: "Insufficient funds", variant: "destructive" });
 
-    // Daily sending limit (admin-set per tier): tell the customer now, before PIN / code
-    const dailyLim = await fetchDailyLimit(amt, currency);
-    if (dailyLim && !dailyLim.ok) return toast(dailyLimitToast(dailyLim));
+    setPinInfo({ amount: formatMoney(amt, currency), recipient });
+    prepRef.current = null;
+    const token = ++prepToken.current;
+    prepPromise.current = prepareTransfer(amt, token);
 
-    setSubmitting(true);
+    // Button press animation, then the PIN sheet
+    setPressed(true);
+    window.setTimeout(() => {
+      setPressed(false);
+      setPinOpen(true);
+    }, 180);
+  };
+
+  // Background preparation. Resolves to the prepared data, or null after showing why it failed
+  // (in which case the PIN sheet is closed).
+  const prepareTransfer = async (amt: number, token: number) => {
+    const fail = (t: Parameters<typeof toast>[0]) => {
+      if (token === prepToken.current) {
+        setPinOpen(false);
+        toast(t);
+      }
+      return null;
+    };
+
+    // Daily sending limit (admin-set per tier): tell the customer before PIN / code
+    const dailyLim = await fetchDailyLimit(amt, currency);
+    if (dailyLim && !dailyLim.ok) return fail(dailyLimitToast(dailyLim));
 
     let found: any = null;
     let fx: FxQuote | null = null;
@@ -243,8 +269,7 @@ const LocalTransfer = () => {
           .split(/\s+/)
           .every((part) => fullName.includes(part));
         if (!nameOk) {
-          setSubmitting(false);
-          return toast({
+          return fail({
             title: "Account name doesn't match",
             description: "Check the name on the receiving account.",
             variant: "destructive",
@@ -258,8 +283,7 @@ const LocalTransfer = () => {
               ? fxRate
               : await fetchFxRate(currency, found.currency);
           if (!rate) {
-            setSubmitting(false);
-            return toast({
+            return fail({
               title: "Exchange rate unavailable",
               description: "We couldn't get the exchange rate right now. Please try again in a moment.",
               variant: "destructive",
@@ -276,13 +300,14 @@ const LocalTransfer = () => {
       ? `${found.first_name || ""} ${found.last_name || ""}`.trim() || recipient
       : recipient;
 
-    // NOTE: the beneficiary is saved in startTransfer (after the PIN passes),
-    // so a cancelled transfer never saves one and a failed save shows its error.
-
-    prepRef.current = { found, fx, receiverName, amt };
+    if (token !== prepToken.current) return null; // superseded or cancelled
+    const prep = { found, fx, receiverName, amt };
+    prepRef.current = prep;
     setPinInfo({ amount: formatMoney(amt, currency), recipient: receiverName });
-    setSubmitting(false);
-    setPinOpen(true);
+
+    // Save the beneficiary as soon as the details check out (same as the other transfer pages)
+    void persistBeneficiary(receiverName);
+    return prep;
   };
 
   // Save the beneficiary and surface any failure (it used to fail silently)
@@ -310,8 +335,10 @@ const LocalTransfer = () => {
 
   // Step 2: transaction PIN was correct → create the pending transfer and open the CodeGate
   const startTransfer = async () => {
-    const prep = prepRef.current;
-    if (!user || !prep) return;
+    if (!user) return;
+    // The checks started when Send was pressed; normally they finished long before the PIN was typed
+    const prep = prepRef.current ?? (await prepPromise.current);
+    if (!prep) return;
     const { found, fx, receiverName, amt } = prep;
     fxRef.current = fx;
     setSubmitting(true);
@@ -348,9 +375,6 @@ const LocalTransfer = () => {
     setSubmitting(false);
 
     if (error || !tx) return toast({ title: "Failed", description: error?.message, variant: "destructive" });
-
-    // Save the beneficiary in the background (own list per kind: "local" / "flexiq")
-    void persistBeneficiary(receiverName);
 
     verifiedRef.current = false;
     pendingTxRef.current = tx.id;
@@ -725,7 +749,7 @@ ${footer}`,
               <Textarea className="text-base md:text-sm" value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} />
             </div>
 
-            <Button id="transfer-submit" type="submit" disabled={submitting || rateBlocking} className="h-12 w-full gap-2 rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow">
+            <Button id="transfer-submit" type="submit" disabled={submitting || pressed || rateBlocking} className={`h-12 w-full gap-2 rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow transition-all duration-150 active:scale-[0.97] ${pressed ? "scale-[0.96] brightness-110 shadow-none" : ""}`}>
               {submitting ? "Processing…" : (<><Lock className="h-4 w-4" />Send {sym}{Number(amount || 0).toFixed(2)}<ArrowRight className="h-4 w-4" /></>)}
             </Button>
           </form>
