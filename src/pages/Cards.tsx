@@ -25,7 +25,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { sendEmail } from "@/lib/sendEmail";
-import CardFace from "@/components/cards/CardFace";
 
 /** Current status of a card, derived from the account + card rows. */
 const getCardStatus = (c: any, accountFrozen: boolean) => {
@@ -153,7 +152,9 @@ const Cards = () => {
     const cvv = String(Math.floor(Math.random() * 1000)).padStart(3, "0");
     const exp = `${String(Math.floor(Math.random() * 12) + 1).padStart(2, "0")}/${String(new Date().getFullYear() + 4).slice(-2)}`;
     const firstName = ((profile as any)?.first_name || "").trim();
-    const holder = firstName ? firstName.toUpperCase() : "";
+    const lastName = ((profile as any)?.last_name || "").trim();
+    // The card carries the full name (first + last), not just the first name
+    const holder = `${firstName} ${lastName}`.trim().toUpperCase();
     const { error } = await (supabase as any).from("cards").insert({
       user_id: user.id,
       card_number: num,
@@ -276,7 +277,7 @@ Flexiq Verve Support Team`,
                     <CardFace
                       card={c}
                       index={idx}
-                      holderFallback={(profile as any)?.first_name}
+                      holderFallback={`${(profile as any)?.first_name || ""} ${(profile as any)?.last_name || ""}`.trim()}
                       revealed={isTop && showDetails}
                       balanceText={formatMoney(balance, currency)}
                       inactive={inactive}
