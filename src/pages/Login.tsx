@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, ShieldCheck, ArrowLeft, Loader2, CheckCircle2, User, Lock, MessageCircleMore } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
+import { AuthShowcase } from "@/components/AuthShowcase";
 import { BrandLogo } from "@/components/BrandLogo";
 import { sendEmail } from "@/lib/sendEmail";
 import { recordLoginEvent } from "@/lib/loginEvents";
@@ -649,12 +650,13 @@ const Login = () => {
 
   return (
     <div
-      className="page-enter relative flex min-h-screen items-center justify-center bg-navy bg-cover bg-center px-4 py-8 [@media(max-height:860px)]:py-3"
+      className="page-enter relative flex min-h-screen items-center justify-center bg-navy bg-cover bg-center px-4 py-8 lg:grid lg:grid-cols-2 lg:bg-[#0F1A33] lg:p-0 lg:![background-image:none]"
       style={{ backgroundImage: `url(${LOGIN_BG})` }}
     >
       {/* Dark overlay keeps the photo subtle and the card readable */}
+      <AuthShowcase image={LOGIN_BG} />
       <div
-        className="absolute inset-0"
+        className="absolute inset-0 lg:hidden"
         style={{ background: "linear-gradient(180deg, rgba(8,14,32,0.72) 0%, rgba(8,14,32,0.62) 50%, rgba(8,14,32,0.82) 100%)" }}
       />
 
@@ -668,10 +670,10 @@ const Login = () => {
         <MessageCircleMore className="h-5 w-5" />
       </button>
 
-      <div className="relative z-10 w-full max-w-md animate-fade-in">
-        <Link to="/" className="mb-6 flex items-center justify-center [@media(max-height:860px)]:mb-3">
+      <div className="relative z-10 w-full max-w-md animate-fade-in lg:max-w-[26rem] lg:justify-self-center lg:py-10">
+        <Link to="/" className="mb-6 flex items-center justify-center">
           <BrandLogo
-            className="h-16 w-auto object-contain sm:h-20 [@media(max-height:860px)]:h-11 [@media(max-height:860px)]:sm:h-11"
+            className="h-16 w-auto object-contain sm:h-20"
             style={{
               filter:
                 "drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff)",
@@ -680,15 +682,14 @@ const Login = () => {
         </Link>
 
         <div
-          className="rounded-2xl border border-white/10 p-7 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] sm:p-9 [@media(max-height:860px)]:p-5 [@media(max-height:860px)]:sm:p-6"
-          style={{ backgroundColor: "#17233F" }}
+          className="rounded-2xl border border-white/10 bg-[#17233F] p-7 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] sm:p-9 lg:border-transparent lg:bg-transparent lg:p-0 lg:shadow-none"
         >
-          <div className="mb-7 text-center [@media(max-height:860px)]:mb-3">
+          <div className="mb-7 text-center">
             <h1 className="font-display text-2xl font-bold tracking-tight text-white">Sign in to your account</h1>
             <p className="mt-1.5 text-sm text-white/60">Enter your details to continue.</p>
           </div>
 
-          <form className="space-y-5 [@media(max-height:860px)]:space-y-3 [@media(max-height:860px)]:[&_input]:h-11" onSubmit={handleSubmit}>
+          <form className="space-y-5" onSubmit={handleSubmit}>
             <div className="space-y-2">
               <Label htmlFor="id" className="text-white/90">Email or User ID</Label>
               <div className="relative">
@@ -771,13 +772,13 @@ const Login = () => {
               type="submit"
               size="lg"
               disabled={submitting}
-              className="h-12 [@media(max-height:860px)]:h-11 w-full rounded-xl bg-[hsl(212_72%_50%)] text-base font-semibold text-white shadow-lg shadow-black/30 hover:bg-[hsl(212_72%_45%)]"
+              className="h-12 w-full rounded-xl bg-[hsl(212_72%_50%)] text-base font-semibold text-white shadow-lg shadow-black/30 hover:bg-[hsl(212_72%_45%)]"
             >
               {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : "Sign in"}
             </Button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-white/60 [@media(max-height:860px)]:mt-3">
+          <p className="mt-6 text-center text-sm text-white/60">
             New to Flexiq Verve?{" "}
             <Link to="/signup" className="font-medium text-[hsl(205_80%_72%)] hover:underline">
               Open an account
@@ -785,7 +786,7 @@ const Login = () => {
           </p>
         </div>
 
-        <div className="mt-5 flex items-center justify-center gap-2 text-xs text-white/55 [@media(max-height:860px)]:mt-3">
+        <div className="mt-5 flex items-center justify-center gap-2 text-xs text-white/55">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
           Secured with 256-bit encryption
         </div>
