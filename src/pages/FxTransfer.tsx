@@ -337,7 +337,7 @@ Flexiq Verve Support Team`,
             <div className="grid gap-3 rounded-2xl bg-muted/40 p-4 text-sm sm:grid-cols-3">
               <div><p className="text-xs text-muted-foreground">Exchange rate</p><p className="font-display font-bold">1 {from} = {rate.toFixed(4)} {to}</p></div>
               <div><p className="text-xs text-muted-foreground">Fee (0.5%)</p><p className="font-display font-bold">{fee} {from}</p></div>
-              <div><p className="text-xs text-muted-foreground">Arrives in</p><p className="font-display font-bold">~ 2 hours</p></div>
+              <div><p className="text-xs text-muted-foreground">Arrives in</p><p className="font-display font-bold">~ 2-3 business days</p></div>
             </div>
           </div>
 
@@ -376,7 +376,7 @@ Flexiq Verve Support Team`,
             <div className="flex items-center gap-2"><Zap className="h-4 w-4 text-warning" /><p className="text-sm font-semibold">Why Flexiq Verve FX?</p></div>
             <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
               <li>•  mid-market rates</li>
-              <li>• Transfers arrive in under 2 hours</li>
+              <li>• Transfers arrive in 2-3 business days</li>
             </ul>
           </Card>
           <Card className="rounded-3xl border-border/60 p-6 shadow-card">
