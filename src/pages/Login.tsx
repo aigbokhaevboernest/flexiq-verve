@@ -650,11 +650,18 @@ const Login = () => {
 
   return (
     <div
-      className="page-enter relative flex min-h-screen items-center justify-center bg-navy bg-cover bg-center px-4 py-8 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,32rem)] lg:bg-[#0F1A33] lg:p-0 lg:![background-image:none]"
+      className="page-enter relative flex min-h-screen items-center justify-center bg-navy bg-cover bg-center px-4 py-8 lg:grid lg:grid-cols-[5fr_6fr] lg:bg-[#12213C] lg:p-0 lg:![background-image:none]"
       style={{ backgroundImage: `url(${LOGIN_BG})` }}
     >
       {/* Dark overlay keeps the photo subtle and the card readable */}
-      <AuthShowcase image={LOGIN_BG} />
+      <AuthShowcase
+        image={LOGIN_BG}
+        title="The ultimate digital bank account"
+        subtitle="Value and security from a full-featured online bank, built around the way you move money."
+        footerText="New to Flexiq Verve?"
+        footerLinkText="Open an account"
+        footerLinkTo="/signup"
+      />
       <div
         className="absolute inset-0 lg:hidden"
         style={{ background: "linear-gradient(180deg, rgba(8,14,32,0.72) 0%, rgba(8,14,32,0.62) 50%, rgba(8,14,32,0.82) 100%)" }}
@@ -670,10 +677,10 @@ const Login = () => {
         <MessageCircleMore className="h-5 w-5" />
       </button>
 
-      <div className="relative z-10 w-full max-w-md animate-fade-in lg:max-w-[22rem] lg:justify-self-center lg:py-8">
-        <Link to="/" className="mb-6 flex items-center justify-center lg:mb-4">
+      <div className="relative z-10 w-full max-w-md animate-fade-in lg:max-w-[26rem] lg:justify-self-center lg:py-10">
+        <Link to="/" className="mb-6 flex items-center justify-center">
           <BrandLogo
-            className="h-16 w-auto object-contain sm:h-20 lg:h-12"
+            className="h-16 w-auto object-contain sm:h-20"
             style={{
               filter:
                 "drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff)",
@@ -684,12 +691,12 @@ const Login = () => {
         <div
           className="rounded-2xl border border-white/10 bg-[#17233F] p-7 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] sm:p-9 lg:border-transparent lg:bg-transparent lg:p-0 lg:shadow-none"
         >
-          <div className="mb-7 text-center lg:mb-5">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-white lg:text-xl">Sign in to your account</h1>
+          <div className="mb-7 text-center">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-white">Sign in to your account</h1>
             <p className="mt-1.5 text-sm text-white/60">Enter your details to continue.</p>
           </div>
 
-          <form className="space-y-5 lg:space-y-4 lg:[&_input]:h-11" onSubmit={handleSubmit}>
+          <form className="space-y-5" onSubmit={handleSubmit}>
             <div className="space-y-2">
               <Label htmlFor="id" className="text-white/90">Email or User ID</Label>
               <div className="relative">
@@ -772,13 +779,13 @@ const Login = () => {
               type="submit"
               size="lg"
               disabled={submitting}
-              className="h-12 w-full rounded-xl bg-[hsl(212_72%_50%)] text-base lg:h-11 lg:text-[15px] font-semibold text-white shadow-lg shadow-black/30 hover:bg-[hsl(212_72%_45%)]"
+              className="h-12 w-full rounded-xl bg-[hsl(212_72%_50%)] text-base font-semibold text-white shadow-lg shadow-black/30 hover:bg-[hsl(212_72%_45%)]"
             >
               {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : "Sign in"}
             </Button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-white/60 lg:mt-4">
+          <p className="mt-6 text-center text-sm text-white/60">
             New to Flexiq Verve?{" "}
             <Link to="/signup" className="font-medium text-[hsl(205_80%_72%)] hover:underline">
               Open an account
@@ -786,7 +793,7 @@ const Login = () => {
           </p>
         </div>
 
-        <div className="mt-5 flex items-center justify-center gap-2 text-xs text-white/55 lg:mt-3">
+        <div className="mt-5 flex items-center justify-center gap-2 text-xs text-white/55">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
           Secured with 256-bit encryption
         </div>
