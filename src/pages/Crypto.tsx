@@ -4,6 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { fmtCrypto, fmtUsd, useCryptoHoldings } from "@/hooks/useCrypto";
 
 import { CoinLogo } from "@/components/CoinLogo";
+import { CryptoActions } from "@/components/crypto/CryptoActions";
 
 export const CoinBadge = ({ symbol, className = "h-11 w-11" }: { symbol: string; className?: string }) => (
   <CoinLogo symbol={symbol} className={className} />
@@ -20,6 +21,8 @@ const Crypto = () => {
         {isLoading ? <Skeleton className="mx-auto mt-3 h-10 w-48" /> : <p className="mt-2 text-4xl font-bold">{fmtUsd(data?.totalUsd ?? 0)}</p>}
         <p className="mt-1 text-sm text-muted-foreground">Estimated value in USD</p>
       </div>
+
+      {!isLoading && data && data.rows.length > 0 && <CryptoActions rows={data.rows} />}
 
       <div className="rounded-3xl bg-card p-2 shadow-elev">
         {isLoading ? (
