@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { ChevronRight, Coins } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fmtCrypto, fmtUsd, useCryptoHoldings } from "@/hooks/useCrypto";
+import { useAccount } from "@/hooks/useAccount";
 
 import { CoinLogo } from "@/components/CoinLogo";
 import { CryptoActions } from "@/components/crypto/CryptoActions";
@@ -13,6 +14,12 @@ export const CoinBadge = ({ symbol, className = "h-11 w-11" }: { symbol: string;
 const Crypto = () => {
   const navigate = useNavigate();
   const { data, isLoading } = useCryptoHoldings();
+  const { data: account } = useAccount();
+  const cur: string = account?.currency || "USD";
+  const fiat = (() => {
+    try { return (Number(account?.balance) || 0).toLocaleString(undefined, { style: "currency", currency: cur }); }
+    catch { return `${(Number(account?.balance) || 0).toFixed(2)} ${cur}`; }
+  })();
 
   return (
     <div className="mx-auto w-full max-w-md space-y-5 pb-28 animate-in fade-in slide-in-from-bottom-2 duration-300">
@@ -20,6 +27,13 @@ const Crypto = () => {
         <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Crypto balance</p>
         {isLoading ? <Skeleton className="mx-auto mt-3 h-10 w-48" /> : <p className="mt-2 text-4xl font-bold">{fmtUsd(data?.totalUsd ?? 0)}</p>}
         <p className="mt-1 text-sm text-muted-foreground">Estimated value in USD</p>
+        <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl bg-muted/60 px-4 py-3 text-left">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Fiat balance</p>
+            <p className="truncate text-lg font-bold tabular-nums">{fiat}</p>
+          </div>
+          <p className="max-w-[140px] text-right text-[11px] leading-snug text-muted-foreground">Sales land here. Use it to buy crypto.</p>
+        </div>
       </div>
 
       {!isLoading && data && data.rows.length > 0 && <CryptoActions rows={data.rows} />}

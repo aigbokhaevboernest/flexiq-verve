@@ -10,6 +10,7 @@ import {
   ArrowUpDown,
   ArrowUpRight,
   Check,
+  ChevronDown,
   ClipboardPaste,
   Copy,
   ExternalLink,
@@ -18,6 +19,7 @@ import {
   Tag,
   TriangleAlert,
 } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { CoinLogo } from "@/components/CoinLogo";
 import { supabase } from "@/integrations/supabase/client";
@@ -37,12 +39,12 @@ const SWAP_FEE = 0.005; // 0.5%
 const SELL_FEE = 0.01; // 1%
 const EASE = [0.32, 0.72, 0, 1] as const;
 
-const ACTIONS: { mode: Mode; label: string; icon: typeof ArrowUpRight }[] = [
-  { mode: "send", label: "Send", icon: ArrowUpRight },
-  { mode: "receive", label: "Receive", icon: ArrowDownLeft },
-  { mode: "buy", label: "Buy", icon: ShoppingCart },
-  { mode: "swap", label: "Swap", icon: ArrowRightLeft },
-  { mode: "sell", label: "Sell", icon: Tag },
+const ACTIONS: { mode: Mode; label: string; icon: typeof ArrowUpRight; tint: string }[] = [
+  { mode: "send", label: "Send", icon: ArrowUpRight, tint: "from-sky-400 to-blue-600" },
+  { mode: "receive", label: "Receive", icon: ArrowDownLeft, tint: "from-emerald-400 to-green-600" },
+  { mode: "buy", label: "Buy", icon: ShoppingCart, tint: "from-violet-400 to-purple-600" },
+  { mode: "swap", label: "Swap", icon: ArrowRightLeft, tint: "from-amber-400 to-orange-500" },
+  { mode: "sell", label: "Sell", icon: Tag, tint: "from-rose-400 to-red-500" },
 ];
 
 const cleanAmount = (v: string) => {
@@ -114,28 +116,67 @@ const CoinHeader = ({ row }: { row: CryptoRow }) => (
   </div>
 );
 
+/** Custom coin dropdown with logos (full = shows name and balance; compact = logo and symbol). */
+const CoinDropdown = ({
+  rows, value, onChange, compact = false,
+}: { rows: CryptoRow[]; value: string; onChange: (s: string) => void; compact?: boolean }) => {
+  const [open, setOpen] = useState(false);
+  const cur = rows.find((r) => r.asset.symbol === value) ?? rows[0];
+  if (!cur) return null;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className={`flex items-center gap-2.5 rounded-xl border border-border bg-background text-left transition-all duration-200 hover:bg-muted/50 focus:outline-none focus:ring-4 focus:ring-primary/15 ${
+            compact ? "h-11 shrink-0 px-2.5" : "h-14 w-full px-3"
+          } ${open ? "border-primary ring-4 ring-primary/15" : ""}`}
+        >
+          <CoinLogo symbol={cur.asset.symbol} className={compact ? "h-6 w-6" : "h-8 w-8"} />
+          {compact ? (
+            <span className="text-sm font-semibold">{cur.asset.symbol}</span>
+          ) : (
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold leading-4">{cur.asset.name}</span>
+              <span className="block truncate text-xs text-muted-foreground">{cur.asset.symbol} · {fmtCrypto(cur.balance, cur.asset.symbol, 6)}</span>
+            </span>
+          )}
+          <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" sideOffset={6} className="z-[60] w-[var(--radix-popover-trigger-width)] min-w-[220px] rounded-2xl p-1.5">
+        <ul role="listbox" className="max-h-64 space-y-0.5 overflow-y-auto">
+          {rows.map((r) => {
+            const on = r.asset.symbol === cur.asset.symbol;
+            return (
+              <li key={r.asset.symbol}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={on}
+                  onClick={() => { onChange(r.asset.symbol); setOpen(false); }}
+                  className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors ${on ? "bg-primary/10" : "hover:bg-muted"}`}
+                >
+                  <CoinLogo symbol={r.asset.symbol} className="h-8 w-8" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold leading-4">{r.asset.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{r.asset.symbol} · {fmtCrypto(r.balance, r.asset.symbol, 6)}</span>
+                  </span>
+                  {on && <Check className="h-4 w-4 text-primary" />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+};
+
 const CoinSelect = ({ rows, value, onChange, label }: { rows: CryptoRow[]; value: string; onChange: (s: string) => void; label?: string }) => (
   <div>
     {label && <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>}
-    <div className="grid grid-cols-2 gap-2">
-      {rows.map((r) => {
-        const on = r.asset.symbol === value;
-        return (
-          <button
-            key={r.asset.symbol}
-            type="button"
-            onClick={() => onChange(r.asset.symbol)}
-            className={`flex items-center gap-2.5 rounded-2xl border-2 p-2.5 text-left transition-all duration-200 ${on ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50"}`}
-          >
-            <CoinLogo symbol={r.asset.symbol} className="h-8 w-8" />
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold leading-4">{r.asset.symbol}</span>
-              <span className="block truncate text-[11px] text-muted-foreground">{fmtCrypto(r.balance, r.asset.symbol, 6)}</span>
-            </span>
-          </button>
-        );
-      })}
-    </div>
+    <CoinDropdown rows={rows} value={value} onChange={onChange} />
   </div>
 );
 
@@ -464,9 +505,7 @@ const SwapFlow = ({ c }: { c: Ctx }) => {
             {c.locked ? (
               <span className="flex h-11 items-center gap-2 rounded-xl border border-border bg-background px-3 text-sm font-semibold"><CoinLogo symbol={from} className="h-5 w-5" />{from}</span>
             ) : (
-              <select value={from} onChange={(e) => { const v = e.target.value; setFrom(v); if (v === to) setTo(c.rows.find((r) => r.asset.symbol !== v)?.asset.symbol ?? v); setAmt(""); }} className="h-11 rounded-xl border border-border bg-background px-3 text-sm font-semibold">
-                {c.rows.map((r) => <option key={r.asset.symbol} value={r.asset.symbol}>{r.asset.symbol}</option>)}
-              </select>
+              <CoinDropdown compact rows={c.rows} value={from} onChange={(v) => { setFrom(v); if (v === to) setTo(c.rows.find((r) => r.asset.symbol !== v)?.asset.symbol ?? v); setAmt("");  }} />
             )}
             <input className="h-11 min-w-0 flex-1 bg-transparent text-right text-2xl font-bold outline-none" inputMode="decimal" value={amt} onChange={(e) => setAmt(cleanAmount(e.target.value))} placeholder="0" />
           </div>
@@ -485,9 +524,7 @@ const SwapFlow = ({ c }: { c: Ctx }) => {
         <div className="rounded-2xl bg-muted/50 p-4">
           <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">To (estimated)</div>
           <div className="mt-2 flex items-center gap-3">
-            <select value={to} onChange={(e) => setTo(e.target.value)} className="h-11 rounded-xl border border-border bg-background px-3 text-sm font-semibold">
-              {targets.map((r) => <option key={r.asset.symbol} value={r.asset.symbol}>{r.asset.symbol}</option>)}
-            </select>
+            <CoinDropdown compact rows={targets} value={to} onChange={setTo} />
             <p className="min-w-0 flex-1 truncate text-right text-2xl font-bold tabular-nums">{out ? out.toLocaleString(undefined, { maximumFractionDigits: 6 }) : "0"}</p>
           </div>
           <p className="mt-1 text-right text-xs text-muted-foreground">1 {from} = {rate.toLocaleString(undefined, { maximumFractionDigits: 6 })} {to}</p>
@@ -632,19 +669,19 @@ export const CryptoActions = ({ rows, locked }: { rows: CryptoRow[]; locked?: st
 
   return (
     <>
-      <div className="grid grid-cols-5 gap-2">
-        {ACTIONS.map(({ mode: m, label, icon: Icon }) => (
+      <div className="grid grid-cols-5 gap-2.5">
+        {ACTIONS.map(({ mode: m, label, icon: Icon, tint }) => (
           <button
             key={m}
             type="button"
             onClick={() => open(m)}
             disabled={rows.length === 0}
-            className="group flex flex-col items-center gap-1.5 rounded-2xl bg-card py-3 shadow-elev transition-all duration-200 active:scale-95 disabled:opacity-50"
+            className="group flex flex-col items-center gap-2 rounded-2xl border border-border/60 bg-card px-1 py-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-elev active:translate-y-0 active:scale-95 disabled:opacity-50"
           >
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary transition-all duration-200 group-hover:bg-primary group-hover:text-primary-foreground">
-              <Icon className="h-5 w-5" />
+            <span className={`flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br ${tint} text-white shadow-md ring-1 ring-black/5 transition-transform duration-200 group-hover:scale-105`}>
+              <Icon className="h-5 w-5" strokeWidth={2.4} />
             </span>
-            <span className="text-xs font-semibold">{label}</span>
+            <span className="text-[11px] font-semibold tracking-wide sm:text-xs">{label}</span>
           </button>
         ))}
       </div>
