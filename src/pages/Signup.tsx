@@ -434,7 +434,7 @@ Flexiq Verve Support Team`,
   };
 
   return (
-    <div className="page-enter relative min-h-screen bg-navy px-4 pb-32 pt-8 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,32rem)] lg:bg-[#0F1A33] lg:p-0">
+    <div className="page-enter relative min-h-screen bg-navy px-4 pb-32 pt-8 lg:grid lg:grid-cols-[5fr_6fr] lg:bg-[#0F1A33] lg:p-0">
       {/* Fixed photo + dark overlay so the background stays put while the form scrolls */}
       <AuthShowcase
         image={BG_IMAGE}
@@ -460,10 +460,10 @@ Flexiq Verve Support Team`,
         <MessageCircleMore className="h-5 w-5" />
       </button>
 
-      <div className="relative z-10 mx-auto w-full max-w-2xl animate-fade-in lg:max-w-[28rem] lg:px-8 lg:py-8">
+      <div className="relative z-10 mx-auto w-full max-w-2xl animate-fade-in lg:max-w-xl lg:px-10 lg:py-12">
         <Link to="/" className="mb-6 flex items-center justify-center">
           <BrandLogo
-            className="h-16 w-auto object-contain sm:h-20 lg:h-12"
+            className="h-16 w-auto object-contain sm:h-20"
             style={{
               filter:
                 "drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff)",
