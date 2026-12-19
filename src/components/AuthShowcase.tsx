@@ -17,23 +17,21 @@ export const AuthShowcase = ({
   subtitle?: string;
 }) => (
   <aside
-    className="relative hidden overflow-hidden bg-navy bg-cover bg-center lg:sticky lg:top-0 lg:flex lg:self-start lg:h-screen lg:flex-col lg:justify-end"
+    className="relative hidden overflow-hidden bg-navy bg-cover bg-center lg:sticky lg:top-0 lg:flex lg:self-start lg:h-screen lg:flex-col lg:justify-end border-r border-white/10"
     style={{ backgroundImage: `url(${image})` }}
   >
     <div
       className="absolute inset-0"
       style={{
         background:
-          "linear-gradient(180deg, rgba(8,14,32,0.15) 0%, rgba(8,14,32,0.35) 45%, rgba(8,14,32,0.92) 100%)",
+          "linear-gradient(180deg, rgba(10,18,40,0.55) 0%, rgba(10,18,40,0.62) 50%, rgba(10,18,40,0.9) 100%)",
       }}
     />
-    {/* Soft blend into the form panel: no hard line, no overlap with the form */}
-    <div className="pointer-events-none absolute inset-y-0 right-0 w-40 bg-gradient-to-r from-transparent to-[#0F1A33]" />
     <div className="relative z-10 max-w-lg p-12 xl:p-16">
       <span className="mb-5 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-white/85 backdrop-blur">
         <BadgeCheck className="h-4 w-4 text-emerald-400" /> Trusted digital banking
       </span>
-      <h2 className="font-display text-4xl font-bold leading-tight tracking-tight text-white xl:text-5xl">{title}</h2>
+      <h2 className="font-display text-3xl font-bold leading-tight tracking-tight text-white xl:text-4xl">{title}</h2>
       <p className="mt-3 text-base text-white/70">{subtitle}</p>
       <ul className="mt-8 space-y-3">
         {POINTS.map((p) => (

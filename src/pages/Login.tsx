@@ -650,7 +650,7 @@ const Login = () => {
 
   return (
     <div
-      className="page-enter relative flex min-h-screen items-center justify-center bg-navy bg-cover bg-center px-4 py-8 lg:grid lg:grid-cols-2 lg:bg-[#0F1A33] lg:p-0 lg:![background-image:none]"
+      className="page-enter relative flex min-h-screen items-center justify-center bg-navy bg-cover bg-center px-4 py-8 lg:grid lg:grid-cols-[5fr_6fr] lg:bg-[#0F1A33] lg:p-0 lg:![background-image:none]"
       style={{ backgroundImage: `url(${LOGIN_BG})` }}
     >
       {/* Dark overlay keeps the photo subtle and the card readable */}

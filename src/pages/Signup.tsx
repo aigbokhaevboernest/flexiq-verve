@@ -434,7 +434,7 @@ Flexiq Verve Support Team`,
   };
 
   return (
-    <div className="page-enter relative min-h-screen bg-navy px-4 pb-32 pt-8 lg:grid lg:grid-cols-2 lg:bg-[#0F1A33] lg:p-0">
+    <div className="page-enter relative min-h-screen bg-navy px-4 pb-32 pt-8 lg:grid lg:grid-cols-[5fr_6fr] lg:bg-[#0F1A33] lg:p-0">
       {/* Fixed photo + dark overlay so the background stays put while the form scrolls */}
       <AuthShowcase
         image={BG_IMAGE}
