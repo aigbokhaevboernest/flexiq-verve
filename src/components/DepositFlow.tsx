@@ -40,6 +40,8 @@ type Props = {
   onExit: () => void; // Back from the first step
   // Return an error message to show, or null on success (parent navigates away)
   onSubmit: (data: DepositSubmit) => Promise<string | null>;
+  initialAmount?: number; // prefilled amount (e.g. a loan repayment)
+  banner?: string; // short note shown under the title
 };
 
 // Chatwoot helpers (dashboard pages normally hide the widget via html.chat-hidden)
@@ -126,7 +128,7 @@ const ASSETS: Record<
 
 const ASSET_ORDER: Asset[] = ["BTC", "ETH", "USDT"];
 
-const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) => {
+const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit, initialAmount, banner }: Props) => {
   const { data: settings, isLoading } = useAppSettings();
   const { toast } = useToast();
   const { user } = useAuth();
@@ -135,7 +137,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
   const [method, setMethod] = useState<Choice>("crypto");
   // The signed-in user's own Flexiq account (nothing hard coded)
   const [account, setAccount] = useState<{ name: string; number: string; email: string } | null>(null);
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(initialAmount && initialAmount > 0 ? String(initialAmount) : "");
   const [crypto, setCrypto] = useState<Asset>("BTC");
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -321,6 +323,9 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit }: Props) =
       </button>
 
       <h1 className="font-display text-2xl font-bold">{title}</h1>
+      {banner && (
+        <p className="rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-foreground">{banner}</p>
+      )}
 
       {/* ---------- STEP 1: choose method + amount ---------- */}
       {(step === "choose" || step === "bank" || step === "flexiq") && (
