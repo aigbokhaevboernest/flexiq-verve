@@ -53,6 +53,7 @@ import CurrencyWallets from "./pages/CurrencyWallets.tsx";
 import CurrencyWalletDetail from "./pages/CurrencyWalletDetail.tsx";
 import Convert from "./pages/Convert.tsx";
 import WalletDeposit from "./pages/WalletDeposit.tsx";
+import WalletActivityPage from "./pages/WalletActivityPage.tsx";
 import LockedSavings from "./components/dashboard/LockedSavings.tsx";
 import { SplashScreen } from "./components/SplashScreen";
 import { useSessionTimeout } from "./hooks/useSessionTimeout";
@@ -177,6 +178,7 @@ const App = () => (
                     <Route path="convert" element={<Convert />} />
                     <Route path="wallets/:currency" element={<CurrencyWalletDetail />} />
                     <Route path="wallets/:currency/deposit" element={<WalletDeposit />} />
+                    <Route path="wallets/:currency/activity" element={<WalletActivityPage />} />
                     <Route path="locks" element={<LockedSavings />} />
                     <Route path="loans" element={<Loans />} />
                     <Route path="cards" element={<Cards />} />

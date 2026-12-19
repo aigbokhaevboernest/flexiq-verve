@@ -10,11 +10,12 @@ import { TX_STATUS, txStatusKey } from "@/lib/txStatus";
 import { TransactionDetailsDialog } from "@/components/TransactionDetailsDialog";
 
 /** Every transaction made in one wallet's currency: deposits, sends, withdrawals, conversions, fees. */
-export const WalletActivity = ({ currency }: { currency: string }) => {
+export const WalletActivity = ({ currency, showAll: alwaysAll = false }: { currency: string; showAll?: boolean }) => {
   const { user } = useAuth();
   const qc = useQueryClient();
   const [selected, setSelected] = useState<any | null>(null);
-  const [showAll, setShowAll] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const showAll = alwaysAll || expanded;
 
   const { data: rows = [], isLoading } = useQuery<any[]>({
     queryKey: ["wallet-activity", user?.id, currency],
@@ -51,7 +52,7 @@ export const WalletActivity = ({ currency }: { currency: string }) => {
   return (
     <section className="rounded-3xl bg-card p-4 shadow-elev">
       <div className="mb-2 flex items-center justify-between px-1">
-        <h2 className="text-base font-semibold">Activity</h2>
+        <h2 className="text-base font-semibold">{alwaysAll ? "All transactions" : "Activity"}</h2>
         <span className="text-xs text-muted-foreground">{rows.length} total</span>
       </div>
 
@@ -105,10 +106,10 @@ export const WalletActivity = ({ currency }: { currency: string }) => {
         </ul>
       )}
 
-      {rows.length > 8 && (
+      {!alwaysAll && rows.length > 8 && (
         <button
           type="button"
-          onClick={() => setShowAll((v) => !v)}
+          onClick={() => setExpanded((v) => !v)}
           className="mt-2 w-full rounded-xl py-2 text-sm font-semibold text-primary hover:bg-muted"
         >
           {showAll ? "Show less" : `View all ${rows.length}`}

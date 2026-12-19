@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, ArrowLeft, ArrowLeftRight, ArrowUpRight, Gauge, Plus, Send, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowLeftRight, ArrowUpRight, Gauge, History, Plus, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
@@ -22,7 +22,6 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { WalletActivity } from "@/components/WalletActivity";
 import { CodeGate } from "@/components/CodeGate";
 import { TransactionPinDialog } from "@/components/TransactionPinDialog";
 import { PinSheet } from "@/components/PinModals";
@@ -719,14 +718,24 @@ Flexiq Verve Support Team`,
         >
           <ArrowLeft className="h-4 w-4" /> Back
         </button>
-        <button
-          type="button"
-          onClick={() => setLimitOpen(true)}
-          aria-label="View daily limit"
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-border/60 bg-card text-primary transition-transform hover:bg-muted active:scale-90"
-        >
-          <Gauge className="h-5 w-5" />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate(`/dashboard/wallets/${currency}/activity`)}
+            aria-label="View activity"
+            className="flex h-10 items-center gap-1.5 rounded-full border border-border/60 bg-card px-3.5 text-sm font-semibold text-primary transition-transform hover:bg-muted active:scale-90"
+          >
+            <History className="h-4 w-4" /> Activity
+          </button>
+          <button
+            type="button"
+            onClick={() => setLimitOpen(true)}
+            aria-label="View daily limit"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-border/60 bg-card text-primary transition-transform hover:bg-muted active:scale-90"
+          >
+            <Gauge className="h-5 w-5" />
+          </button>
+        </div>
       </div>
 
       <div className="rounded-3xl bg-card p-6 text-center shadow-elev">
@@ -1143,7 +1152,6 @@ Flexiq Verve Support Team`,
         </>
       )}
 
-      <WalletActivity currency={currency} />
     </div>
   );
 };
