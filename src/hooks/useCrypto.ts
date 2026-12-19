@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 
-export type CryptoAsset = { symbol: string; name: string; network: string; decimals: number; price_usd: number; enabled: boolean; sort: number };
+export type CryptoAsset = { symbol: string; name: string; network: string; decimals: number; price_usd: number; enabled: boolean; sort: number; default_address?: string | null };
 export type CryptoWallet = { id: string; symbol: string; balance: number; deposit_address: string | null };
 
 /** Amounts keep up to 8 decimals, trimmed (0.00120000 -> 0.0012). */
