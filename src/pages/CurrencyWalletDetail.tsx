@@ -22,6 +22,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { WalletActivity } from "@/components/WalletActivity";
 import { CodeGate } from "@/components/CodeGate";
 import { TransactionPinDialog } from "@/components/TransactionPinDialog";
 import { PinSheet } from "@/components/PinModals";
@@ -1141,6 +1142,8 @@ Flexiq Verve Support Team`,
           <CodeGate open={gateOpen} onOpenChange={setGateOpen} onVerified={onWithdrawVerified} />
         </>
       )}
+
+      <WalletActivity currency={currency} />
     </div>
   );
 };
