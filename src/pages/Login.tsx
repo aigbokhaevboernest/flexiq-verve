@@ -658,6 +658,9 @@ const Login = () => {
         image={LOGIN_BG}
         title="The ultimate digital bank account"
         subtitle="Value and security from a full-featured online bank, built around the way you move money."
+        footerText="New to Flexiq Verve?"
+        footerLinkText="Open an account"
+        footerLinkTo="/signup"
       />
       <div
         className="absolute inset-0 lg:hidden"
@@ -782,7 +785,7 @@ const Login = () => {
             </Button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-white/60">
+          <p className="mt-6 text-center text-sm text-white/60 lg:hidden">
             New to Flexiq Verve?{" "}
             <Link to="/signup" className="font-medium text-[hsl(205_80%_72%)] hover:underline">
               Open an account

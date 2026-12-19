@@ -440,6 +440,9 @@ Flexiq Verve Support Team`,
         image={BG_IMAGE}
         title="Open your account in minutes"
         subtitle="Set up once, then send, convert and save from one place."
+        footerText="Already activated online access?"
+        footerLinkText="Login here"
+        footerLinkTo="/login"
       />
       <div
         className="fixed inset-0 bg-cover bg-center lg:hidden"
@@ -644,7 +647,7 @@ Flexiq Verve Support Team`,
             </Button>
           </form>
 
-          <p className="mt-5 text-center text-sm text-white/60">
+          <p className="mt-5 text-center text-sm text-white/60 lg:hidden">
             Already have an account?{" "}
             <Link to="/login" className="font-medium text-[hsl(205_80%_72%)] hover:underline">Sign in</Link>
           </p>
