@@ -10,7 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ArrowDownUp, TrendingUp, Lock, Zap } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { formatMoney } from "@/hooks/useAccount";
-import { useTotalBalance, planDeduction } from "@/hooks/useTotalBalance";
+import { planDeduction } from "@/hooks/useTotalBalance";
+import { useSendFrom } from "@/hooks/useSendFrom";
+import { SendFromPicker } from "@/components/SendFromPicker";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
@@ -44,7 +46,7 @@ const FxTransfer = () => {
   const { toast } = useToast();
   const { user } = useAuth();
   // total = primary + every opened secondary account (same as the dashboard)
-  const { account, total: availableBalance } = useTotalBalance();
+  const { account, available: availableBalance, sources, source, setSource } = useSendFrom();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const baseCurrency = account?.currency || "USD";
@@ -200,7 +202,7 @@ const FxTransfer = () => {
     await (supabase as any).from("transactions").update({ status: "pending" }).eq("id", txId);
 
     // Take the amount out of the combined balance exactly once.
-    const plan = planDeduction(account, fromInBase);
+    const plan = planDeduction(account, fromInBase, source);
     if (!plan.ok) {
       await (supabase as any).from("transactions").update({ status: "failed" }).eq("id", txId);
       qc.invalidateQueries({ queryKey: ["transactions"] });
@@ -295,6 +297,7 @@ Flexiq Verve Support Team`,
       <div className="grid gap-6 lg:grid-cols-[1.4fr,1fr]">
         <Card className="rounded-3xl border-border/60 p-6 shadow-card sm:p-8">
           <div className="space-y-4">
+            <SendFromPicker sources={sources} value={source} onChange={setSource} currency={baseCurrency} />
             <div className="rounded-2xl border border-border bg-muted/40 p-5">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>You send</span>

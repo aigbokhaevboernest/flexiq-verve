@@ -10,7 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Lock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { formatMoney, currencySymbol } from "@/hooks/useAccount";
-import { useTotalBalance, planDeduction } from "@/hooks/useTotalBalance";
+import { planDeduction } from "@/hooks/useTotalBalance";
+import { useSendFrom } from "@/hooks/useSendFrom";
+import { SendFromPicker } from "@/components/SendFromPicker";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
@@ -51,7 +53,7 @@ const WireTransfer = () => {
   const { toast } = useToast();
   const { user } = useAuth();
   // total = primary + every opened secondary account (same as the dashboard)
-  const { account, total: availableBalance } = useTotalBalance();
+  const { account, available: availableBalance, sources, source, setSource } = useSendFrom();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const currency = account?.currency || "USD";
@@ -183,7 +185,7 @@ const WireTransfer = () => {
     await (supabase as any).from("transactions").update({ status: "pending" }).eq("id", txId);
 
     // Take the amount out of the combined balance exactly once.
-    const plan = planDeduction(account, amt);
+    const plan = planDeduction(account, amt, source);
     if (!plan.ok) {
       await (supabase as any).from("transactions").update({ status: "failed" }).eq("id", txId);
       qc.invalidateQueries({ queryKey: ["transactions"] });
@@ -264,6 +266,9 @@ const WireTransfer = () => {
       <Card className="rounded-3xl border-border/60 p-6 shadow-card sm:p-8">
         <form onSubmit={(e) => { void press(() => startConfirm(e)); }} className="space-y-8">
           <Section title="Amount">
+            <div className="sm:col-span-2">
+              <SendFromPicker sources={sources} value={source} onChange={setSource} currency={currency} />
+            </div>
             <div className="space-y-2 sm:col-span-2">
               <Label>Amount ({currency})</Label>
               <div className="relative">
