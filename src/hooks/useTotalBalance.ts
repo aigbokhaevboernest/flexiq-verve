@@ -34,7 +34,16 @@ export function getBalanceBreakdown(profile: any) {
  * exactly `amount`. Order: primary, then checking, savings, retirement.
  * Returns the profile columns to update, or ok:false if funds are short.
  */
-export function planDeduction(profile: any, amount: number) {
+export function planDeduction(profile: any, amount: number, column?: string) {
+  // A chosen "send from" account: the whole amount must come out of that one account.
+  if (column) {
+    const have = column === "balance" ? Math.max(num(profile?.balance), 0) : num(profile?.[column]);
+    const opened = column === "balance" || profile?.[column.replace("_balance", "_opened")] === true;
+    if (!opened || !(amount > 0) || amount > have + 0.000001) {
+      return { ok: false as const, patch: {} as Record<string, number> };
+    }
+    return { ok: true as const, patch: { [column]: round2(num(profile?.[column]) - amount) } as Record<string, number> };
+  }
   const b = getBalanceBreakdown(profile);
   if (!(amount > 0) || amount > b.total + 0.000001) {
     return { ok: false as const, patch: {} as Record<string, number> };

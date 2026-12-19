@@ -19,7 +19,9 @@ import { ConfirmTransferDialog } from "@/components/ConfirmTransferDialog";
 import { TransactionPinDialog } from "@/components/TransactionPinDialog";
 import { CodeGate } from "@/components/CodeGate";
 import { formatMoney } from "@/hooks/useAccount";
-import { useTotalBalance, getBalanceBreakdown, planDeduction } from "@/hooks/useTotalBalance";
+import { planDeduction } from "@/hooks/useTotalBalance";
+import { useSendFrom } from "@/hooks/useSendFrom";
+import { SendFromPicker } from "@/components/SendFromPicker";
 import { EmptyState } from "@/components/EmptyState";
 import { PulseLoader } from "@/components/PulseLoader";
 import { saveBeneficiary } from "@/lib/beneficiaries";
@@ -98,7 +100,7 @@ const SendMoney = () => {
   const queryClient = useQueryClient();
 
   // Available balance = primary + opened secondary accounts (same as the dashboard).
-  const { account, total: availableBalance } = useTotalBalance();
+  const { account, available: availableBalance, sources, source, setSource } = useSendFrom();
   const currency: string = account?.currency || "USD";
 
   const [selected, setSelected] = useState<Platform | null>(null);
@@ -222,12 +224,12 @@ const SendMoney = () => {
     // Re-read the balance now so a stale screen can never overdraw the account.
     const { data: fresh } = await (supabase as any)
       .from("profiles").select("*").eq("id", user.id).maybeSingle();
-    const plan = planDeduction(fresh, pendingAmount);
+    const plan = planDeduction(fresh, pendingAmount, source);
     if (!fresh || !plan.ok) {
       setBusy(false);
       return toast({
         title: "Insufficient balance",
-        description: `Available: ${formatMoney(getBalanceBreakdown(fresh).total, currency)}`,
+        description: `Available: ${formatMoney(availableBalance, currency)}`,
         variant: "destructive",
       });
     }
@@ -310,6 +312,8 @@ const SendMoney = () => {
           Available balance: <span className="font-bold">{formatMoney(availableBalance, currency)}</span>
         </p>
       </div>
+
+      <SendFromPicker sources={sources} value={source} onChange={setSource} currency={currency} />
 
       <div className="grid grid-cols-3 gap-3 sm:gap-4 md:grid-cols-4">
         {platforms.map((p) => (

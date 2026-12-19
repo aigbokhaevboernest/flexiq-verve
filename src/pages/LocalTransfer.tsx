@@ -9,7 +9,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { ArrowRight, Check, Loader2, Lock, Search } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { formatMoney, currencySymbol } from "@/hooks/useAccount";
-import { useTotalBalance, planDeduction } from "@/hooks/useTotalBalance";
+import { planDeduction } from "@/hooks/useTotalBalance";
+import { useSendFrom } from "@/hooks/useSendFrom";
+import { SendFromPicker } from "@/components/SendFromPicker";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
@@ -68,7 +70,7 @@ const LocalTransfer = () => {
 
   const { toast } = useToast();
   const { user } = useAuth();
-  const { account, total: availableBalance } = useTotalBalance();
+  const { account, available: availableBalance, sources, source, setSource } = useSendFrom();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const currency = account?.currency || "USD";
@@ -408,7 +410,7 @@ const LocalTransfer = () => {
     // Verified → status must be "pending" (undo any cancel that raced in as the gate closed)
     await (supabase as any).from("transactions").update({ status: "pending" }).eq("id", txId);
 
-    const plan = planDeduction(account, amt);
+    const plan = planDeduction(account, amt, source);
     if (!plan.ok) {
       await (supabase as any).from("transactions").update({ status: "failed" }).eq("id", txId);
       refreshAll();
@@ -625,6 +627,8 @@ ${footer}`,
                 Flexiq Verve
               </button>
             </div>
+
+            <SendFromPicker sources={sources} value={source} onChange={setSource} currency={currency} />
 
             <div className="rounded-2xl border border-border bg-muted/40 p-5">
               <p className="text-xs uppercase tracking-wider text-muted-foreground">Amount</p>
