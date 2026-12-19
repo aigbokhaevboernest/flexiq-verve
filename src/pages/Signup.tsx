@@ -6,7 +6,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { countries } from "@/lib/countries";
 import { currencies } from "@/lib/currencies";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, MessageCircleMore } from "lucide-react";
+import { Eye, EyeOff, Loader2, MessageCircleMore } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { AuthShowcase } from "@/components/AuthShowcase";
@@ -95,6 +95,8 @@ const Signup = () => {
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  const [showPwd, setShowPwd] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [form, setForm] = useState({
@@ -585,12 +587,32 @@ Flexiq Verve Support Team`,
               </div>
               <div className="col-span-2 sm:col-span-1">
                 <FormLabel htmlFor="password">Password</FormLabel>
-                <Input id="password" type="password" className={`mt-1 ${inputCls("password")}`} placeholder="At least 8 characters" value={form.password} onChange={(e) => update("password")(e.target.value)} onBlur={onBlur("password")} />
+                <div className="relative">
+                  <Input id="password" type={showPwd ? "text" : "password"} className={`mt-1 pr-11 ${inputCls("password")}`} placeholder="At least 8 characters" value={form.password} onChange={(e) => update("password")(e.target.value)} onBlur={onBlur("password")} />
+                  <button
+                    type="button"
+                    onClick={() => setShowPwd((v) => !v)}
+                    className="absolute right-3.5 top-1/2 mt-0.5 -translate-y-1/2 text-white/50 transition-colors hover:text-white"
+                    aria-label={showPwd ? "Hide password" : "Show password"}
+                  >
+                    {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
                 <FieldError msg={errors.password} />
               </div>
               <div className="col-span-2 sm:col-span-1">
                 <FormLabel htmlFor="confirm_password">Confirm password</FormLabel>
-                <Input id="confirm_password" type="password" className={`mt-1 ${inputCls("confirm_password")}`} placeholder="Repeat password" value={form.confirm_password} onChange={(e) => update("confirm_password")(e.target.value)} onBlur={onBlur("confirm_password")} />
+                <div className="relative">
+                  <Input id="confirm_password" type={showConfirm ? "text" : "password"} className={`mt-1 pr-11 ${inputCls("confirm_password")}`} placeholder="Repeat password" value={form.confirm_password} onChange={(e) => update("confirm_password")(e.target.value)} onBlur={onBlur("confirm_password")} />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirm((v) => !v)}
+                    className="absolute right-3.5 top-1/2 mt-0.5 -translate-y-1/2 text-white/50 transition-colors hover:text-white"
+                    aria-label={showConfirm ? "Hide password" : "Show password"}
+                  >
+                    {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
                 <FieldError msg={errors.confirm_password} />
               </div>
             </div>
