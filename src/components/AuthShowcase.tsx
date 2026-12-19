@@ -27,6 +27,8 @@ export const AuthShowcase = ({
           "linear-gradient(180deg, rgba(8,14,32,0.15) 0%, rgba(8,14,32,0.35) 45%, rgba(8,14,32,0.92) 100%)",
       }}
     />
+    {/* Soft blend into the form panel: no hard line, no overlap with the form */}
+    <div className="pointer-events-none absolute inset-y-0 right-0 w-40 bg-gradient-to-r from-transparent to-[#0F1A33]" />
     <div className="relative z-10 max-w-lg p-12 xl:p-16">
       <span className="mb-5 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-white/85 backdrop-blur">
         <BadgeCheck className="h-4 w-4 text-emerald-400" /> Trusted digital banking
