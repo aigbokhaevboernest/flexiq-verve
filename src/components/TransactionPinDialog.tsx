@@ -14,6 +14,19 @@ import { clearTxFails, readTxFails, registerTxFail, verifyTransactionPin } from 
 // Label reads "You're sending {amount} to recipient."
 // `amount` / `recipient` are optional: if missing, they're read from `details` (labels containing "amount" / "to", "recipient", "name").
 
+// Desktop = wide screen with a mouse. Phones and tablets keep the bottom sheet with the keypad.
+const DESKTOP_Q = "(min-width: 768px) and (pointer: fine)";
+const useDesktop = () => {
+  const [d, setD] = useState(() => typeof window !== "undefined" && window.matchMedia(DESKTOP_Q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(DESKTOP_Q);
+    const f = () => setD(m.matches);
+    m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, []);
+  return d;
+};
+
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 const CLOSE_MS = 280;
 
@@ -50,6 +63,7 @@ export const TransactionPinDialog = ({
   details?: { label: string; value: string }[];
 }) => {
   const { user } = useAuth();
+  const desktop = useDesktop();
   const [value, setValue] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -147,6 +161,20 @@ export const TransactionPinDialog = ({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, press, back, busy, onOpenChange]);
 
+  // Desktop: pasting a 4-digit PIN works too
+  useEffect(() => {
+    if (!open || !desktop) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const digits = (e.clipboardData?.getData("text") || "").replace(/\D/g, "").slice(0, 4);
+      if (digits && !disabled) {
+        setErr("");
+        setValue(digits);
+      }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [open, desktop, disabled]);
+
   const openForgot = async () => {
     if (!user) return;
     const { data } = await (supabase as any).from("profiles").select("first_name,email").eq("id", user.id).maybeSingle();
@@ -167,13 +195,102 @@ export const TransactionPinDialog = ({
     <>
       {mounted && typeof document !== "undefined" &&
         createPortal(
-          <div className="fixed inset-0 z-[100] flex items-end justify-center">
+          <div className={`fixed inset-0 z-[100] flex justify-center ${desktop ? "items-center p-6" : "items-end"}`}>
             <div
               className={["absolute inset-0 bg-black/60 transition-opacity duration-280 ease-out", closing ? "opacity-0" : "opacity-100"].join(" ")}
               style={{ transitionDuration: `${CLOSE_MS}ms` }}
               onClick={() => !busy && !closing && onOpenChange(false)}
             />
 
+            {desktop ? (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={title}
+                className={`relative w-full max-w-[380px] rounded-3xl border border-border bg-card p-7 text-foreground shadow-2xl transition-all duration-200 ease-out ${
+                  closing ? "translate-y-2 scale-95 opacity-0" : "translate-y-0 scale-100 opacity-100 animate-in fade-in zoom-in-95 duration-200"
+                }`}
+              >
+                <button
+                  type="button"
+                  aria-label="Close"
+                  disabled={busy || closing}
+                  onClick={() => onOpenChange(false)}
+                  className="absolute right-4 top-4 rounded-full p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-40"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+
+                <div className="text-center">
+                  <h2 className="font-display text-xl font-bold leading-tight">{title}</h2>
+                  <p className="mt-1.5 text-sm text-muted-foreground">{label}</p>
+                </div>
+
+                <div className="mt-6 flex justify-center gap-3" aria-label="PIN" role="group">
+                  {[0, 1, 2, 3].map((i) => {
+                    const filled = i < value.length;
+                    const active = i === value.length && !disabled;
+                    return (
+                      <div
+                        key={i}
+                        className={[
+                          "flex h-14 w-14 items-center justify-center rounded-2xl border-2 bg-background transition-all duration-150",
+                          err ? "border-red-500 bg-red-500/10" : active ? "border-primary ring-4 ring-primary/15" : filled ? "border-foreground/30" : "border-border",
+                        ].join(" ")}
+                      >
+                        {filled && <span className="h-3 w-3 rounded-full bg-foreground" />}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <p role="alert" className="mt-3 min-h-[18px] text-center text-xs font-medium text-red-500">
+                  {lockLeft > 0 ? `Locked. Try again in ${lockLeft}s.` : err}
+                </p>
+
+                {/* on-screen keys (the keyboard works too) */}
+                <div className="mx-auto mt-4 grid max-w-[280px] grid-cols-3 gap-2 border-t border-border pt-5">
+                  {KEYS.map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => press(d)}
+                      className="h-12 rounded-xl bg-muted text-lg font-semibold transition hover:bg-muted-foreground/15 active:scale-95 disabled:opacity-40"
+                    >
+                      {d}
+                    </button>
+                  ))}
+                  <div />
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => press("0")}
+                    className="h-12 rounded-xl bg-muted text-lg font-semibold transition hover:bg-muted-foreground/15 active:scale-95 disabled:opacity-40"
+                  >
+                    0
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Delete"
+                    disabled={disabled}
+                    onClick={back}
+                    className="flex h-12 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted active:scale-95 disabled:opacity-40"
+                  >
+                    {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Delete className="h-5 w-5" />}
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void openForgot()}
+                  className="mx-auto mt-5 block text-sm font-medium text-primary transition hover:opacity-80 disabled:opacity-40"
+                >
+                  Forgot PIN?
+                </button>
+              </div>
+            ) : (
             <div
               role="dialog"
               aria-modal="true"
@@ -258,6 +375,7 @@ export const TransactionPinDialog = ({
                 Forgot PIN?
               </button>
             </div>
+            )}
           </div>,
           document.body,
         )}
