@@ -308,9 +308,6 @@ const SendMoney = () => {
       <div>
         <h1 className="font-display text-2xl font-bold sm:text-3xl">Digital Payments</h1>
         <p className="mt-1 text-sm text-muted-foreground">Send to any wallet or payment platform.</p>
-        <p className="mt-2 text-sm font-medium">
-          Available balance: <span className="font-bold">{formatMoney(availableBalance, currency)}</span>
-        </p>
       </div>
 
       <SendFromPicker sources={sources} value={source} onChange={setSource} currency={currency} />
