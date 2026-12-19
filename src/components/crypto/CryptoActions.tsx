@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
+import { AnimatePresence, motion } from "framer-motion";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownLeft,
   ArrowLeft,
@@ -8,6 +10,7 @@ import {
   ArrowUpDown,
   ArrowUpRight,
   Check,
+  ClipboardPaste,
   Copy,
   ExternalLink,
   Loader2,
@@ -17,17 +20,22 @@ import {
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { CoinLogo } from "@/components/CoinLogo";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { useAccount } from "@/hooks/useAccount";
+import { sendEmail } from "@/lib/sendEmail";
 import { fmtCrypto, fmtUsd, type CryptoAsset, type CryptoWallet } from "@/hooks/useCrypto";
 
-// All of this is front-end only: nothing here moves money or changes a balance.
+// Send / swap / sell / buy all go through the `crypto_action` database function, which moves the
+// balances for real (prices are read on the server). Every successful action also emails the user.
 
 export type CryptoRow = { asset: CryptoAsset; wallet?: CryptoWallet; balance: number; usd: number };
 type Mode = "send" | "receive" | "buy" | "swap" | "sell";
 
 const BITCOIN_COM = "https://www.bitcoin.com/";
-const SEND_FEE_USD = 1.5;
 const SWAP_FEE = 0.005; // 0.5%
 const SELL_FEE = 0.01; // 1%
+const EASE = [0.32, 0.72, 0, 1] as const;
 
 const ACTIONS: { mode: Mode; label: string; icon: typeof ArrowUpRight }[] = [
   { mode: "send", label: "Send", icon: ArrowUpRight },
@@ -37,15 +45,74 @@ const ACTIONS: { mode: Mode; label: string; icon: typeof ArrowUpRight }[] = [
   { mode: "sell", label: "Sell", icon: Tag },
 ];
 
-const TITLES: Record<Mode, string> = { send: "Send crypto", receive: "Receive crypto", buy: "Buy crypto", swap: "Swap crypto", sell: "Sell crypto" };
-
 const cleanAmount = (v: string) => {
   const s = v.replace(/[^0-9.]/g, "");
   const [a, ...rest] = s.split(".");
   return rest.length ? `${a}.${rest.join("").slice(0, 8)}` : a;
 };
 
+const money = (n: number, currency: string) => {
+  try {
+    return (Number(n) || 0).toLocaleString(undefined, { style: "currency", currency });
+  } catch {
+    return `${(Number(n) || 0).toFixed(2)} ${currency}`;
+  }
+};
+
+/* ---------- shared state for every flow ---------- */
+
+type Ctx = {
+  rows: CryptoRow[];
+  locked?: string; // the coin page we're on: every action is for this coin only
+  currency: string;
+  fiatBalance: number;
+  fx: number; // 1 USD = fx account-currency units
+  onClose: () => void;
+  run: (args: { action: Mode; symbol: string; amount: number; toSymbol?: string; address?: string }) => Promise<any>;
+};
+
+const useFx = (currency: string) =>
+  useQuery<number>({
+    queryKey: ["fx-usd", currency],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      if (currency === "USD") return 1;
+      const { data } = await (supabase as any)
+        .from("fx_rates").select("rate").eq("base_currency", "USD").eq("quote_currency", currency).maybeSingle();
+      return Number(data?.rate) || 1;
+    },
+  });
+
 /* ---------- small shared pieces ---------- */
+
+// Soft slide + fade between steps
+const Stage = ({ k, children }: { k: string; children: React.ReactNode }) => (
+  <AnimatePresence mode="wait" initial={false}>
+    <motion.div
+      key={k}
+      initial={{ opacity: 0, x: 18 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: -18 }}
+      transition={{ duration: 0.2, ease: EASE }}
+    >
+      {children}
+    </motion.div>
+  </AnimatePresence>
+);
+
+const CoinHeader = ({ row }: { row: CryptoRow }) => (
+  <div className="flex items-center gap-3 rounded-2xl bg-muted/50 p-3">
+    <CoinLogo symbol={row.asset.symbol} className="h-10 w-10" />
+    <div className="min-w-0 flex-1">
+      <p className="text-sm font-semibold leading-4">{row.asset.name}</p>
+      <p className="text-xs text-muted-foreground">{row.asset.network}</p>
+    </div>
+    <div className="text-right">
+      <p className="text-sm font-semibold tabular-nums">{fmtCrypto(row.balance, row.asset.symbol, 6)}</p>
+      <p className="text-xs text-muted-foreground tabular-nums">{fmtUsd(row.usd)}</p>
+    </div>
+  </div>
+);
 
 const CoinSelect = ({ rows, value, onChange, label }: { rows: CryptoRow[]; value: string; onChange: (s: string) => void; label?: string }) => (
   <div>
@@ -58,7 +125,7 @@ const CoinSelect = ({ rows, value, onChange, label }: { rows: CryptoRow[]; value
             key={r.asset.symbol}
             type="button"
             onClick={() => onChange(r.asset.symbol)}
-            className={`flex items-center gap-2.5 rounded-2xl border-2 p-2.5 text-left transition ${on ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50"}`}
+            className={`flex items-center gap-2.5 rounded-2xl border-2 p-2.5 text-left transition-all duration-200 ${on ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50"}`}
           >
             <CoinLogo symbol={r.asset.symbol} className="h-8 w-8" />
             <span className="min-w-0">
@@ -72,6 +139,15 @@ const CoinSelect = ({ rows, value, onChange, label }: { rows: CryptoRow[]; value
   </div>
 );
 
+/** The coin picker, or just the coin's header when we're on a coin page. */
+const CoinPick = ({ c, value, onChange, label }: { c: Ctx; value: string; onChange: (s: string) => void; label: string }) => {
+  if (c.locked) {
+    const r = c.rows.find((x) => x.asset.symbol === c.locked);
+    return r ? <CoinHeader row={r} /> : null;
+  }
+  return <CoinSelect rows={c.rows} value={value} onChange={onChange} label={label} />;
+};
+
 const Field = ({ label, children, hint }: { label: string; children: React.ReactNode; hint?: React.ReactNode }) => (
   <label className="block">
     <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
@@ -81,15 +157,21 @@ const Field = ({ label, children, hint }: { label: string; children: React.React
 );
 
 const inputCls =
-  "h-12 w-full rounded-xl border border-border bg-background px-3.5 text-base outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/15";
+  "h-12 w-full rounded-xl border border-border bg-background px-3.5 text-base outline-none transition-all duration-200 focus:border-primary focus:ring-4 focus:ring-primary/15";
 
 const Primary = ({ children, disabled, onClick }: { children: React.ReactNode; disabled?: boolean; onClick: () => void }) => (
   <button
     type="button"
     disabled={disabled}
     onClick={onClick}
-    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-primary text-sm font-semibold text-primary-foreground shadow-sm transition active:scale-[0.99] disabled:opacity-45"
+    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-primary text-sm font-semibold text-primary-foreground shadow-sm transition-all duration-200 active:scale-[0.98] disabled:opacity-45"
   >
+    {children}
+  </button>
+);
+
+const Secondary = ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => (
+  <button type="button" onClick={onClick} className="h-12 w-full rounded-xl border border-border text-sm font-semibold transition-all duration-200 hover:bg-muted active:scale-[0.98]">
     {children}
   </button>
 );
@@ -112,13 +194,19 @@ const Processing = ({ text }: { text: string }) => (
   </div>
 );
 
-const Done = ({ title, text, onClose }: { title: string; text: string; onClose: () => void }) => (
-  <div className="flex flex-col items-center gap-3 py-8 text-center animate-in fade-in zoom-in-95 duration-300">
-    <span className="flex h-16 w-16 items-center justify-center rounded-full bg-success/15 text-success">
+const Done = ({ title, text, onClose, reference }: { title: string; text: string; onClose: () => void; reference?: string }) => (
+  <div className="flex flex-col items-center gap-3 py-8 text-center">
+    <motion.span
+      initial={{ scale: 0.4, opacity: 0 }}
+      animate={{ scale: 1, opacity: 1 }}
+      transition={{ type: "spring", stiffness: 380, damping: 18 }}
+      className="flex h-16 w-16 items-center justify-center rounded-full bg-success/15 text-success"
+    >
       <Check className="h-8 w-8" strokeWidth={3} />
-    </span>
+    </motion.span>
     <h3 className="font-display text-xl font-bold">{title}</h3>
     <p className="max-w-xs text-sm text-muted-foreground">{text}</p>
+    {reference && <p className="text-xs text-muted-foreground">Ref {reference} · a confirmation was emailed to you</p>}
     <div className="mt-3 w-full">
       <Primary onClick={onClose}>Done</Primary>
     </div>
@@ -127,12 +215,30 @@ const Done = ({ title, text, onClose }: { title: string; text: string; onClose: 
 
 /* ---------- the flows ---------- */
 
-type FlowProps = { rows: CryptoRow[]; initial: string; onClose: () => void };
+type Step = "form" | "review" | "work" | "done";
 
-const ReceiveFlow = ({ rows, initial }: FlowProps) => {
-  const [sym, setSym] = useState(initial);
+const useFlow = (c: Ctx, action: Mode, workText: string) => {
+  const [step, setStep] = useState<Step>("form");
+  const [result, setResult] = useState<any>(null);
+  const submit = async (args: { symbol: string; amount: number; toSymbol?: string; address?: string }) => {
+    setStep("work");
+    try {
+      const r = await c.run({ action, ...args });
+      setResult(r);
+      setStep("done");
+    } catch (e: any) {
+      toast.error(e?.message || "Something went wrong. Try again.");
+      setStep("review");
+    }
+  };
+  return { step, setStep, result, submit, workText };
+};
+
+const ReceiveFlow = ({ c }: { c: Ctx }) => {
+  const first = c.locked ?? c.rows[0]?.asset.symbol ?? "BTC";
+  const [sym, setSym] = useState(first);
   const [copied, setCopied] = useState(false);
-  const row = rows.find((r) => r.asset.symbol === sym) ?? rows[0];
+  const row = c.rows.find((r) => r.asset.symbol === sym) ?? c.rows[0];
   const address = row?.wallet?.deposit_address || row?.asset.default_address || "";
   const copy = async () => {
     try {
@@ -145,14 +251,14 @@ const ReceiveFlow = ({ rows, initial }: FlowProps) => {
   };
   return (
     <div className="space-y-5">
-      <CoinSelect rows={rows} value={sym} onChange={setSym} label="Choose coin" />
+      <CoinPick c={c} value={sym} onChange={setSym} label="Choose coin" />
       {address ? (
         <div className="flex flex-col items-center gap-3 rounded-2xl bg-muted/50 p-5">
           <div className="rounded-2xl bg-white p-3">
             <QRCodeSVG value={address} size={168} />
           </div>
           <p className="break-all text-center font-mono text-xs text-muted-foreground">{address}</p>
-          <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2 text-sm font-semibold hover:bg-muted">
+          <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2 text-sm font-semibold transition hover:bg-muted active:scale-95">
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? "Copied" : "Copy address"}
           </button>
         </div>
@@ -167,149 +273,172 @@ const ReceiveFlow = ({ rows, initial }: FlowProps) => {
   );
 };
 
-const SendFlow = ({ rows, initial, onClose }: FlowProps) => {
-  const [step, setStep] = useState<"form" | "review" | "work" | "done">("form");
-  const [sym, setSym] = useState(initial);
+const SendFlow = ({ c }: { c: Ctx }) => {
+  const f = useFlow(c, "send", "Sending…");
+  const [sym, setSym] = useState(c.locked ?? c.rows[0]?.asset.symbol ?? "BTC");
   const [to, setTo] = useState("");
   const [amt, setAmt] = useState("");
-  const row = rows.find((r) => r.asset.symbol === sym) ?? rows[0];
+  const row = c.rows.find((r) => r.asset.symbol === sym) ?? c.rows[0];
   const n = Number(amt) || 0;
   const usd = n * (row?.asset.price_usd ?? 0);
   const addrOk = to.trim().length >= 14;
   const err = n > (row?.balance ?? 0) ? "More than your balance" : !addrOk && to ? "Enter a valid wallet address" : "";
   const valid = n > 0 && n <= (row?.balance ?? 0) && addrOk;
 
-  useEffect(() => {
-    if (step !== "work") return;
-    const t = setTimeout(() => setStep("done"), 1800);
-    return () => clearTimeout(t);
-  }, [step]);
+  const paste = async () => {
+    try {
+      const t = (await navigator.clipboard.readText()).trim();
+      if (t) setTo(t);
+      else toast.error("Your clipboard is empty");
+    } catch {
+      toast.error("Couldn't read the clipboard. Paste with Ctrl+V instead.");
+    }
+  };
 
-  if (step === "work") return <Processing text="Broadcasting your transaction…" />;
-  if (step === "done")
-    return <Done title="Transaction sent" text={`${fmtCrypto(n, sym)} is on its way to ${to.slice(0, 8)}…${to.slice(-6)}.`} onClose={onClose} />;
-  if (step === "review")
-    return (
+  let body: React.ReactNode;
+  if (f.step === "work") body = <Processing text="Sending your transaction…" />;
+  else if (f.step === "done")
+    body = <Done title="Transaction sent" reference={f.result?.reference} text={`${fmtCrypto(n, sym)} is on its way to ${to.trim().slice(0, 8)}…${to.trim().slice(-6)}.`} onClose={c.onClose} />;
+  else if (f.step === "review")
+    body = (
       <div className="space-y-5">
         <div className="text-center">
           <CoinLogo symbol={sym} className="mx-auto h-12 w-12" />
           <p className="mt-3 font-display text-3xl font-bold tabular-nums">{fmtCrypto(n, sym)}</p>
           <p className="text-sm text-muted-foreground">≈ {fmtUsd(usd)}</p>
         </div>
-        <Summary
-          rows={[
-            ["To", to.trim()],
-            ["Network", row.asset.network],
-            ["Network fee", fmtUsd(SEND_FEE_USD)],
-            ["Total", `${fmtCrypto(n, sym)} + fee`],
-          ]}
-        />
+        <Summary rows={[["To", to.trim()], ["Network", row.asset.network], ["Network fee", "Free"], ["Total", fmtCrypto(n, sym)]]} />
         <div className="grid grid-cols-2 gap-3">
-          <button type="button" onClick={() => setStep("form")} className="h-12 rounded-xl border border-border text-sm font-semibold hover:bg-muted">
-            Edit
-          </button>
-          <Primary onClick={() => setStep("work")}>Confirm send</Primary>
+          <Secondary onClick={() => f.setStep("form")}>Edit</Secondary>
+          <Primary onClick={() => f.submit({ symbol: sym, amount: n, address: to.trim() })}>Confirm send</Primary>
         </div>
       </div>
     );
-  return (
-    <div className="space-y-5">
-      <CoinSelect rows={rows} value={sym} onChange={(s) => { setSym(s); setAmt(""); }} label="Coin" />
-      <Field label="Recipient address">
-        <input className={`${inputCls} font-mono text-sm`} value={to} onChange={(e) => setTo(e.target.value)} placeholder={`Paste ${sym} address`} spellCheck={false} autoComplete="off" />
-      </Field>
-      <Field label="Amount" hint={<>≈ {fmtUsd(usd)} · Available {fmtCrypto(row?.balance ?? 0, sym, 6)}</>}>
-        <div className="relative">
-          <input className={`${inputCls} pr-16`} inputMode="decimal" value={amt} onChange={(e) => setAmt(cleanAmount(e.target.value))} placeholder="0.00" />
-          <button type="button" onClick={() => setAmt(String(row?.balance ?? 0))} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-muted px-2.5 py-1 text-xs font-bold text-primary hover:bg-muted/70">
-            MAX
-          </button>
-        </div>
-      </Field>
-      {err && <p className="-mt-2 text-xs font-medium text-destructive">{err}</p>}
-      <Primary disabled={!valid} onClick={() => setStep("review")}>
-        Review
-      </Primary>
-    </div>
-  );
+  else
+    body = (
+      <div className="space-y-5">
+        <CoinPick c={c} value={sym} onChange={(s) => { setSym(s); setAmt(""); }} label="Coin" />
+        <Field label="Recipient address">
+          <div className="relative">
+            <input className={`${inputCls} pr-24 font-mono text-sm`} value={to} onChange={(e) => setTo(e.target.value)} placeholder={`${sym} address`} spellCheck={false} autoComplete="off" />
+            <button type="button" onClick={paste} className="absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-lg bg-muted px-2.5 py-1.5 text-xs font-bold text-primary transition hover:bg-muted/70 active:scale-95">
+              <ClipboardPaste className="h-3.5 w-3.5" /> Paste
+            </button>
+          </div>
+        </Field>
+        <Field label="Amount" hint={<>≈ {fmtUsd(usd)} · Available {fmtCrypto(row?.balance ?? 0, sym, 6)}</>}>
+          <div className="relative">
+            <input className={`${inputCls} pr-16`} inputMode="decimal" value={amt} onChange={(e) => setAmt(cleanAmount(e.target.value))} placeholder="0.00" />
+            <button type="button" onClick={() => setAmt(String(row?.balance ?? 0))} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-muted px-2.5 py-1.5 text-xs font-bold text-primary transition hover:bg-muted/70 active:scale-95">MAX</button>
+          </div>
+        </Field>
+        {err && <p className="-mt-2 text-xs font-medium text-destructive">{err}</p>}
+        <Primary disabled={!valid} onClick={() => f.setStep("review")}>Review</Primary>
+      </div>
+    );
+  return <Stage k={f.step}>{body}</Stage>;
 };
 
-const BuyFlow = ({ rows, initial }: FlowProps) => {
-  const [step, setStep] = useState<"form" | "redirect">("form");
-  const [sym, setSym] = useState(initial);
-  const [usd, setUsd] = useState("100");
-  const row = rows.find((r) => r.asset.symbol === sym) ?? rows[0];
-  const n = Number(usd) || 0;
-  const get = row?.asset.price_usd ? n / row.asset.price_usd : 0;
+const BuyFlow = ({ c }: { c: Ctx }) => {
+  const f = useFlow(c, "buy", "Buying…");
+  const [via, setVia] = useState<"wallet" | "bitcoincom">("wallet");
+  const [redirected, setRedirected] = useState(false);
+  const [sym, setSym] = useState(c.locked ?? c.rows[0]?.asset.symbol ?? "BTC");
+  const [amt, setAmt] = useState("100");
+  const row = c.rows.find((r) => r.asset.symbol === sym) ?? c.rows[0];
+  const n = Number(amt) || 0; // account currency
+  const price = row?.asset.price_usd ?? 0;
+  const get = price > 0 ? n / c.fx / price : 0;
+  const enough = n <= c.fiatBalance;
 
-  const go = () => {
-    setStep("redirect");
-    window.open(BITCOIN_COM, "_blank", "noopener,noreferrer");
-  };
-
-  if (step === "redirect")
-    return (
-      <div className="flex flex-col items-center gap-3 py-8 text-center animate-in fade-in duration-300">
-        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <ExternalLink className="h-7 w-7" />
-        </span>
+  let body: React.ReactNode;
+  if (f.step === "work") body = <Processing text="Buying…" />;
+  else if (f.step === "done")
+    body = <Done title="Purchase complete" reference={f.result?.reference} text={`${fmtCrypto(Number(f.result?.amount ?? get), sym, 8)} added to your ${sym} wallet.`} onClose={c.onClose} />;
+  else if (redirected)
+    body = (
+      <div className="flex flex-col items-center gap-3 py-8 text-center">
+        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 text-primary"><ExternalLink className="h-7 w-7" /></span>
         <h3 className="font-display text-xl font-bold">Continue on Bitcoin.com</h3>
-        <p className="max-w-xs text-sm text-muted-foreground">
-          We opened Bitcoin.com in a new tab to finish buying {fmtCrypto(get, sym, 6)}. If it didn't open, use the button below.
-        </p>
+        <p className="max-w-xs text-sm text-muted-foreground">We opened Bitcoin.com in a new tab. If it didn't open, use the button below.</p>
         <a href={BITCOIN_COM} target="_blank" rel="noopener noreferrer" className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-primary text-sm font-semibold text-primary-foreground">
           Open Bitcoin.com <ExternalLink className="h-4 w-4" />
         </a>
       </div>
     );
-  return (
-    <div className="space-y-5">
-      <CoinSelect rows={rows} value={sym} onChange={setSym} label="Coin to buy" />
-      <Field label="Amount (USD)">
-        <div className="relative">
-          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-          <input className={`${inputCls} pl-8`} inputMode="decimal" value={usd} onChange={(e) => setUsd(cleanAmount(e.target.value))} placeholder="0" />
+  else if (f.step === "review")
+    body = (
+      <div className="space-y-5">
+        <div className="text-center">
+          <CoinLogo symbol={sym} className="mx-auto h-12 w-12" />
+          <p className="mt-3 font-display text-3xl font-bold tabular-nums">{fmtCrypto(get, sym, 8)}</p>
+          <p className="text-sm text-muted-foreground">for {money(n, c.currency)}</p>
         </div>
-      </Field>
-      <div className="grid grid-cols-4 gap-2">
-        {[50, 100, 250, 500].map((v) => (
-          <button key={v} type="button" onClick={() => setUsd(String(v))} className={`h-10 rounded-xl text-sm font-semibold transition ${Number(usd) === v ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-muted/70"}`}>
-            ${v}
-          </button>
-        ))}
+        <Summary rows={[["Pay from", "Main balance"], ["Rate", `1 ${sym} = ${fmtUsd(price)}`], ["Fee", "Free"], ["You pay", money(n, c.currency)]]} />
+        <div className="grid grid-cols-2 gap-3">
+          <Secondary onClick={() => f.setStep("form")}>Edit</Secondary>
+          <Primary onClick={() => f.submit({ symbol: sym, amount: n })}>Confirm purchase</Primary>
+        </div>
       </div>
-      <Summary rows={[["You get (approx.)", fmtCrypto(get, sym, 6)], ["Rate", `1 ${sym} = ${fmtUsd(row?.asset.price_usd ?? 0)}`], ["Provider", "Bitcoin.com"]]} />
-      <Primary disabled={n < 10} onClick={go}>
-        Continue to Bitcoin.com <ExternalLink className="h-4 w-4" />
-      </Primary>
-      {n > 0 && n < 10 && <p className="-mt-2 text-center text-xs text-muted-foreground">Minimum purchase is $10.</p>}
-    </div>
-  );
+    );
+  else
+    body = (
+      <div className="space-y-5">
+        <CoinPick c={c} value={sym} onChange={setSym} label="Coin to buy" />
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 text-sm font-semibold">
+          {([["wallet", "Pay with balance"], ["bitcoincom", "Bitcoin.com"]] as const).map(([k, l]) => (
+            <button key={k} type="button" onClick={() => setVia(k)} className={`h-9 rounded-lg transition-all duration-200 ${via === k ? "bg-card shadow" : "text-muted-foreground"}`}>{l}</button>
+          ))}
+        </div>
+        <Field label={`Amount (${c.currency})`} hint={via === "wallet" ? <>Available {money(c.fiatBalance, c.currency)}</> : undefined}>
+          <div className="relative">
+            <input className={`${inputCls} pr-16`} inputMode="decimal" value={amt} onChange={(e) => setAmt(cleanAmount(e.target.value))} placeholder="0" />
+            {via === "wallet" && (
+              <button type="button" onClick={() => setAmt(String(Math.floor(c.fiatBalance * 100) / 100))} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-muted px-2.5 py-1.5 text-xs font-bold text-primary transition hover:bg-muted/70 active:scale-95">MAX</button>
+            )}
+          </div>
+        </Field>
+        <div className="grid grid-cols-4 gap-2">
+          {[50, 100, 250, 500].map((v) => (
+            <button key={v} type="button" onClick={() => setAmt(String(v))} className={`h-10 rounded-xl text-sm font-semibold transition-all duration-200 ${Number(amt) === v ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-muted/70"}`}>{v}</button>
+          ))}
+        </div>
+        <Summary rows={[["You get (approx.)", fmtCrypto(get, sym, 6)], ["Rate", `1 ${sym} = ${fmtUsd(price)}`]]} />
+        {via === "wallet" ? (
+          <>
+            {!enough && n > 0 && <p className="-mt-2 text-xs font-medium text-destructive">More than your available balance</p>}
+            {price <= 0 && <p className="-mt-2 text-xs font-medium text-destructive">Price isn't available yet</p>}
+            <Primary disabled={n <= 0 || !enough || price <= 0} onClick={() => f.setStep("review")}>Review</Primary>
+          </>
+        ) : (
+          <Primary disabled={n <= 0} onClick={() => { setRedirected(true); window.open(BITCOIN_COM, "_blank", "noopener,noreferrer"); }}>
+            Continue to Bitcoin.com <ExternalLink className="h-4 w-4" />
+          </Primary>
+        )}
+      </div>
+    );
+  return <Stage k={redirected ? "redirect" : f.step}>{body}</Stage>;
 };
 
-const SwapFlow = ({ rows, initial, onClose }: FlowProps) => {
-  const [step, setStep] = useState<"form" | "review" | "work" | "done">("form");
-  const other = rows.find((r) => r.asset.symbol !== initial)?.asset.symbol ?? initial;
-  const [from, setFrom] = useState(initial);
-  const [to, setTo] = useState(other);
+const SwapFlow = ({ c }: { c: Ctx }) => {
+  const f = useFlow(c, "swap", "Swapping…");
+  const [from, setFrom] = useState(c.locked ?? c.rows[0]?.asset.symbol ?? "BTC");
+  const [to, setTo] = useState(c.rows.find((r) => r.asset.symbol !== (c.locked ?? c.rows[0]?.asset.symbol))?.asset.symbol ?? from);
   const [amt, setAmt] = useState("");
-  const a = rows.find((r) => r.asset.symbol === from);
-  const b = rows.find((r) => r.asset.symbol === to);
+  const a = c.rows.find((r) => r.asset.symbol === from);
+  const b = c.rows.find((r) => r.asset.symbol === to);
   const n = Number(amt) || 0;
-  const rate = a && b && b.asset.price_usd ? a.asset.price_usd / b.asset.price_usd : 0;
+  const rate = a && b && b.asset.price_usd > 0 ? a.asset.price_usd / b.asset.price_usd : 0;
   const out = n * rate * (1 - SWAP_FEE);
-  const valid = n > 0 && n <= (a?.balance ?? 0) && from !== to;
+  const valid = n > 0 && n <= (a?.balance ?? 0) && from !== to && rate > 0;
+  const targets = c.rows.filter((r) => r.asset.symbol !== from);
 
-  useEffect(() => {
-    if (step !== "work") return;
-    const t = setTimeout(() => setStep("done"), 1600);
-    return () => clearTimeout(t);
-  }, [step]);
-
-  if (step === "work") return <Processing text="Swapping…" />;
-  if (step === "done") return <Done title="Swap complete" text={`${fmtCrypto(n, from)} swapped for ${fmtCrypto(out, to, 6)}.`} onClose={onClose} />;
-  if (step === "review")
-    return (
+  let body: React.ReactNode;
+  if (f.step === "work") body = <Processing text="Swapping…" />;
+  else if (f.step === "done")
+    body = <Done title="Swap complete" reference={f.result?.reference} text={`${fmtCrypto(n, from)} swapped for ${fmtCrypto(Number(f.result?.to_amount ?? out), to, 6)}.`} onClose={c.onClose} />;
+  else if (f.step === "review")
+    body = (
       <div className="space-y-5">
         <div className="flex items-center justify-center gap-4 text-center">
           <div><CoinLogo symbol={from} className="mx-auto h-11 w-11" /><p className="mt-2 text-sm font-semibold tabular-nums">{fmtCrypto(n, from)}</p></div>
@@ -318,126 +447,186 @@ const SwapFlow = ({ rows, initial, onClose }: FlowProps) => {
         </div>
         <Summary rows={[["Rate", `1 ${from} = ${rate.toLocaleString(undefined, { maximumFractionDigits: 6 })} ${to}`], ["Fee (0.5%)", fmtCrypto(n * rate * SWAP_FEE, to, 6)], ["You receive", fmtCrypto(out, to, 6)]]} />
         <div className="grid grid-cols-2 gap-3">
-          <button type="button" onClick={() => setStep("form")} className="h-12 rounded-xl border border-border text-sm font-semibold hover:bg-muted">Edit</button>
-          <Primary onClick={() => setStep("work")}>Confirm swap</Primary>
+          <Secondary onClick={() => f.setStep("form")}>Edit</Secondary>
+          <Primary onClick={() => f.submit({ symbol: from, amount: n, toSymbol: to })}>Confirm swap</Primary>
         </div>
       </div>
     );
-  return (
-    <div className="space-y-3">
-      <div className="rounded-2xl bg-muted/50 p-4">
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span className="font-semibold uppercase tracking-wide">From</span>
-          <span>Balance {fmtCrypto(a?.balance ?? 0, from, 6)}</span>
+  else
+    body = (
+      <div className="space-y-3">
+        <div className="rounded-2xl bg-muted/50 p-4">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="font-semibold uppercase tracking-wide">From</span>
+            <span>Balance {fmtCrypto(a?.balance ?? 0, from, 6)}</span>
+          </div>
+          <div className="mt-2 flex items-center gap-3">
+            {c.locked ? (
+              <span className="flex h-11 items-center gap-2 rounded-xl border border-border bg-background px-3 text-sm font-semibold"><CoinLogo symbol={from} className="h-5 w-5" />{from}</span>
+            ) : (
+              <select value={from} onChange={(e) => { const v = e.target.value; setFrom(v); if (v === to) setTo(c.rows.find((r) => r.asset.symbol !== v)?.asset.symbol ?? v); setAmt(""); }} className="h-11 rounded-xl border border-border bg-background px-3 text-sm font-semibold">
+                {c.rows.map((r) => <option key={r.asset.symbol} value={r.asset.symbol}>{r.asset.symbol}</option>)}
+              </select>
+            )}
+            <input className="h-11 min-w-0 flex-1 bg-transparent text-right text-2xl font-bold outline-none" inputMode="decimal" value={amt} onChange={(e) => setAmt(cleanAmount(e.target.value))} placeholder="0" />
+          </div>
+          <div className="mt-1 flex justify-between text-xs text-muted-foreground">
+            <button type="button" className="font-bold text-primary" onClick={() => setAmt(String(a?.balance ?? 0))}>MAX</button>
+            <span>≈ {fmtUsd(n * (a?.asset.price_usd ?? 0))}</span>
+          </div>
         </div>
-        <div className="mt-2 flex items-center gap-3">
-          <select value={from} onChange={(e) => { setFrom(e.target.value); setAmt(""); }} className="h-11 rounded-xl border border-border bg-background px-3 text-sm font-semibold">
-            {rows.map((r) => <option key={r.asset.symbol} value={r.asset.symbol}>{r.asset.symbol}</option>)}
-          </select>
-          <input className="h-11 min-w-0 flex-1 bg-transparent text-right text-2xl font-bold outline-none" inputMode="decimal" value={amt} onChange={(e) => setAmt(cleanAmount(e.target.value))} placeholder="0" />
-        </div>
-        <div className="mt-1 flex justify-between text-xs text-muted-foreground">
-          <button type="button" className="font-bold text-primary" onClick={() => setAmt(String(a?.balance ?? 0))}>MAX</button>
-          <span>≈ {fmtUsd(n * (a?.asset.price_usd ?? 0))}</span>
-        </div>
-      </div>
 
-      <div className="relative flex justify-center">
-        <button
-          type="button"
-          aria-label="Switch coins"
-          onClick={() => { setFrom(to); setTo(from); setAmt(""); }}
-          className="-my-5 z-10 flex h-10 w-10 items-center justify-center rounded-full border-4 border-background bg-card text-primary shadow transition hover:rotate-180 duration-300"
-        >
-          <ArrowUpDown className="h-4 w-4" />
-        </button>
-      </div>
-
-      <div className="rounded-2xl bg-muted/50 p-4">
-        <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">To (estimated)</div>
-        <div className="mt-2 flex items-center gap-3">
-          <select value={to} onChange={(e) => setTo(e.target.value)} className="h-11 rounded-xl border border-border bg-background px-3 text-sm font-semibold">
-            {rows.map((r) => <option key={r.asset.symbol} value={r.asset.symbol}>{r.asset.symbol}</option>)}
-          </select>
-          <p className="min-w-0 flex-1 truncate text-right text-2xl font-bold tabular-nums">{out ? out.toLocaleString(undefined, { maximumFractionDigits: 6 }) : "0"}</p>
+        <div className="relative flex justify-center">
+          <span className="z-10 -my-5 flex h-10 w-10 items-center justify-center rounded-full border-4 border-background bg-card text-primary shadow">
+            <ArrowUpDown className="h-4 w-4" />
+          </span>
         </div>
-        <p className="mt-1 text-right text-xs text-muted-foreground">1 {from} = {rate.toLocaleString(undefined, { maximumFractionDigits: 6 })} {to}</p>
-      </div>
 
-      {n > (a?.balance ?? 0) && <p className="text-xs font-medium text-destructive">More than your balance</p>}
-      {from === to && <p className="text-xs font-medium text-destructive">Pick two different coins</p>}
-      <div className="pt-2">
-        <Primary disabled={!valid} onClick={() => setStep("review")}>Review swap</Primary>
+        <div className="rounded-2xl bg-muted/50 p-4">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">To (estimated)</div>
+          <div className="mt-2 flex items-center gap-3">
+            <select value={to} onChange={(e) => setTo(e.target.value)} className="h-11 rounded-xl border border-border bg-background px-3 text-sm font-semibold">
+              {targets.map((r) => <option key={r.asset.symbol} value={r.asset.symbol}>{r.asset.symbol}</option>)}
+            </select>
+            <p className="min-w-0 flex-1 truncate text-right text-2xl font-bold tabular-nums">{out ? out.toLocaleString(undefined, { maximumFractionDigits: 6 }) : "0"}</p>
+          </div>
+          <p className="mt-1 text-right text-xs text-muted-foreground">1 {from} = {rate.toLocaleString(undefined, { maximumFractionDigits: 6 })} {to}</p>
+        </div>
+
+        {n > (a?.balance ?? 0) && <p className="text-xs font-medium text-destructive">More than your balance</p>}
+        {rate <= 0 && <p className="text-xs font-medium text-destructive">Price isn't available yet</p>}
+        <div className="pt-2">
+          <Primary disabled={!valid} onClick={() => f.setStep("review")}>Review swap</Primary>
+        </div>
       </div>
-    </div>
-  );
+    );
+  return <Stage k={f.step}>{body}</Stage>;
 };
 
-const SellFlow = ({ rows, initial, onClose }: FlowProps) => {
-  const [step, setStep] = useState<"form" | "review" | "work" | "done">("form");
-  const [sym, setSym] = useState(initial);
+const SellFlow = ({ c }: { c: Ctx }) => {
+  const f = useFlow(c, "sell", "Selling…");
+  const [sym, setSym] = useState(c.locked ?? c.rows[0]?.asset.symbol ?? "BTC");
   const [amt, setAmt] = useState("");
-  const row = rows.find((r) => r.asset.symbol === sym) ?? rows[0];
+  const row = c.rows.find((r) => r.asset.symbol === sym) ?? c.rows[0];
   const n = Number(amt) || 0;
-  const gross = n * (row?.asset.price_usd ?? 0);
-  const fee = gross * SELL_FEE;
-  const net = gross - fee;
-  const valid = n > 0 && n <= (row?.balance ?? 0);
+  const price = row?.asset.price_usd ?? 0;
+  const grossUsd = n * price;
+  const feeUsd = grossUsd * SELL_FEE;
+  const net = (grossUsd - feeUsd) * c.fx; // account currency
+  const valid = n > 0 && n <= (row?.balance ?? 0) && price > 0;
 
-  useEffect(() => {
-    if (step !== "work") return;
-    const t = setTimeout(() => setStep("done"), 1600);
-    return () => clearTimeout(t);
-  }, [step]);
-
-  if (step === "work") return <Processing text="Selling…" />;
-  if (step === "done") return <Done title="Sale complete" text={`${fmtCrypto(n, sym)} sold for ${fmtUsd(net)}.`} onClose={onClose} />;
-  if (step === "review")
-    return (
+  let body: React.ReactNode;
+  if (f.step === "work") body = <Processing text="Selling…" />;
+  else if (f.step === "done")
+    body = <Done title="Sale complete" reference={f.result?.reference} text={`${fmtCrypto(n, sym)} sold. ${money(Number(f.result?.fiat ?? net), c.currency)} is now in your main balance, ready to spend or buy again.`} onClose={c.onClose} />;
+  else if (f.step === "review")
+    body = (
       <div className="space-y-5">
         <div className="text-center">
           <CoinLogo symbol={sym} className="mx-auto h-12 w-12" />
-          <p className="mt-3 font-display text-3xl font-bold tabular-nums">{fmtUsd(net)}</p>
+          <p className="mt-3 font-display text-3xl font-bold tabular-nums">{money(net, c.currency)}</p>
           <p className="text-sm text-muted-foreground">for {fmtCrypto(n, sym)}</p>
         </div>
-        <Summary rows={[["Price", fmtUsd(row.asset.price_usd)], ["Value", fmtUsd(gross)], ["Fee (1%)", fmtUsd(fee)], ["You receive", fmtUsd(net)]]} />
+        <Summary rows={[["Price", fmtUsd(price)], ["Value", money(grossUsd * c.fx, c.currency)], ["Fee (1%)", money(feeUsd * c.fx, c.currency)], ["Credited to", "Main balance"], ["You receive", money(net, c.currency)]]} />
         <div className="grid grid-cols-2 gap-3">
-          <button type="button" onClick={() => setStep("form")} className="h-12 rounded-xl border border-border text-sm font-semibold hover:bg-muted">Edit</button>
-          <Primary onClick={() => setStep("work")}>Confirm sale</Primary>
+          <Secondary onClick={() => f.setStep("form")}>Edit</Secondary>
+          <Primary onClick={() => f.submit({ symbol: sym, amount: n })}>Confirm sale</Primary>
         </div>
       </div>
     );
-  return (
-    <div className="space-y-5">
-      <CoinSelect rows={rows} value={sym} onChange={(s) => { setSym(s); setAmt(""); }} label="Coin to sell" />
-      <Field label="Amount" hint={<>You receive ≈ {fmtUsd(net)} · Available {fmtCrypto(row?.balance ?? 0, sym, 6)}</>}>
-        <div className="relative">
-          <input className={`${inputCls} pr-16`} inputMode="decimal" value={amt} onChange={(e) => setAmt(cleanAmount(e.target.value))} placeholder="0.00" />
-          <button type="button" onClick={() => setAmt(String(row?.balance ?? 0))} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-muted px-2.5 py-1 text-xs font-bold text-primary hover:bg-muted/70">MAX</button>
-        </div>
-      </Field>
-      {n > (row?.balance ?? 0) && <p className="-mt-2 text-xs font-medium text-destructive">More than your balance</p>}
-      <Primary disabled={!valid} onClick={() => setStep("review")}>Review</Primary>
-    </div>
-  );
+  else
+    body = (
+      <div className="space-y-5">
+        <CoinPick c={c} value={sym} onChange={(s) => { setSym(s); setAmt(""); }} label="Coin to sell" />
+        <Field label="Amount" hint={<>You receive ≈ {money(net, c.currency)} in your main balance · Available {fmtCrypto(row?.balance ?? 0, sym, 6)}</>}>
+          <div className="relative">
+            <input className={`${inputCls} pr-16`} inputMode="decimal" value={amt} onChange={(e) => setAmt(cleanAmount(e.target.value))} placeholder="0.00" />
+            <button type="button" onClick={() => setAmt(String(row?.balance ?? 0))} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-muted px-2.5 py-1.5 text-xs font-bold text-primary transition hover:bg-muted/70 active:scale-95">MAX</button>
+          </div>
+        </Field>
+        {n > (row?.balance ?? 0) && <p className="-mt-2 text-xs font-medium text-destructive">More than your balance</p>}
+        {price <= 0 && <p className="-mt-2 text-xs font-medium text-destructive">Price isn't available yet</p>}
+        <Primary disabled={!valid} onClick={() => f.setStep("review")}>Review</Primary>
+      </div>
+    );
+  return <Stage k={f.step}>{body}</Stage>;
 };
 
 /* ---------- the button row + dialog ---------- */
 
-export const CryptoActions = ({ rows, defaultSymbol }: { rows: CryptoRow[]; defaultSymbol?: string }) => {
+const TITLES = (locked?: string): Record<Mode, string> => ({
+  send: `Send ${locked ?? "crypto"}`,
+  receive: `Receive ${locked ?? "crypto"}`,
+  buy: `Buy ${locked ?? "crypto"}`,
+  swap: `Swap ${locked ?? "crypto"}`,
+  sell: `Sell ${locked ?? "crypto"}`,
+});
+
+export const CryptoActions = ({ rows, locked }: { rows: CryptoRow[]; locked?: string }) => {
+  const { user } = useAuth();
+  const { data: profile } = useAccount();
+  const qc = useQueryClient();
+  const currency: string = profile?.currency || "USD";
+  const { data: fx = 1 } = useFx(currency);
   const [mode, setMode] = useState<Mode | null>(null);
-  // keep the dialog mounted per open so every flow starts fresh
   const [runId, setRunId] = useState(0);
-  const initial = useMemo(() => {
-    if (defaultSymbol && rows.some((r) => r.asset.symbol === defaultSymbol)) return defaultSymbol;
-    return [...rows].sort((a, b) => b.usd - a.usd)[0]?.asset.symbol ?? "BTC";
-  }, [rows, defaultSymbol]);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
 
   const open = (m: Mode) => {
     setRunId((x) => x + 1);
     setMode(m);
   };
   const close = () => setMode(null);
+
+  const run: Ctx["run"] = async ({ action, symbol, amount, toSymbol, address }) => {
+    const { data, error } = await (supabase as any).rpc("crypto_action", {
+      p_action: action,
+      p_symbol: symbol,
+      p_amount: amount,
+      p_to_symbol: toSymbol ?? null,
+      p_address: address ?? null,
+    });
+    if (error) throw new Error(error.message);
+
+    // refresh balances and activity everywhere
+    qc.invalidateQueries({ queryKey: ["crypto-holdings"] });
+    qc.invalidateQueries({ queryKey: ["crypto-tx"] });
+    qc.invalidateQueries({ queryKey: ["profile"] });
+    qc.invalidateQueries({ queryKey: ["transactions"] });
+
+    // every action emails the user (best effort: never blocks the result)
+    const p = profileRef.current;
+    const email = p?.email || user?.email;
+    if (email) {
+      const ref = data?.reference ? `\n\nReference: ${data.reference}` : "";
+      const lines: Record<Mode, [string, string]> = {
+        send: ["Crypto sent", `You sent ${fmtCrypto(amount, symbol)} to ${address}.`],
+        swap: ["Crypto swap complete", `You swapped ${fmtCrypto(amount, symbol)} for ${fmtCrypto(Number(data?.to_amount), toSymbol || "", 6)}.`],
+        sell: ["Crypto sold", `You sold ${fmtCrypto(amount, symbol)} for ${money(Number(data?.fiat), currency)}. The money is in your main balance.`],
+        buy: ["Crypto purchased", `You bought ${fmtCrypto(Number(data?.amount), symbol)} for ${money(Number(data?.fiat ?? amount), currency)} from your main balance.`],
+        receive: ["", ""],
+      };
+      const [subject, text] = lines[action as Mode];
+      void sendEmail({
+        email,
+        first_name: p?.first_name || "there",
+        subject: `${subject} - Flexiq Verve`,
+        message: `${text}${ref}\n\nIf this wasn't you, contact support right away.`,
+      }).catch(() => {});
+    }
+    return data;
+  };
+
+  const ctx: Ctx = {
+    rows: useMemo(() => rows, [rows]),
+    locked,
+    currency,
+    fiatBalance: Number(profile?.balance) || 0,
+    fx,
+    onClose: close,
+    run,
+  };
 
   const Flow = mode === "send" ? SendFlow : mode === "receive" ? ReceiveFlow : mode === "buy" ? BuyFlow : mode === "swap" ? SwapFlow : SellFlow;
 
@@ -450,9 +639,9 @@ export const CryptoActions = ({ rows, defaultSymbol }: { rows: CryptoRow[]; defa
             type="button"
             onClick={() => open(m)}
             disabled={rows.length === 0}
-            className="group flex flex-col items-center gap-1.5 rounded-2xl bg-card py-3 shadow-elev transition active:scale-95 disabled:opacity-50"
+            className="group flex flex-col items-center gap-1.5 rounded-2xl bg-card py-3 shadow-elev transition-all duration-200 active:scale-95 disabled:opacity-50"
           >
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary transition-all duration-200 group-hover:bg-primary group-hover:text-primary-foreground">
               <Icon className="h-5 w-5" />
             </span>
             <span className="text-xs font-semibold">{label}</span>
@@ -461,15 +650,15 @@ export const CryptoActions = ({ rows, defaultSymbol }: { rows: CryptoRow[]; defa
       </div>
 
       <Dialog open={mode !== null} onOpenChange={(o) => !o && close()}>
-        <DialogContent className="max-h-[92vh] overflow-y-auto rounded-3xl p-6 sm:max-w-md">
+        <DialogContent className="max-h-[92vh] overflow-y-auto overflow-x-hidden rounded-3xl p-6 sm:max-w-md">
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Back" onClick={close} className="-ml-1 rounded-full p-1.5 text-muted-foreground hover:bg-muted sm:hidden">
               <ArrowLeft className="h-5 w-5" />
             </button>
-            <DialogTitle className="font-display text-xl font-bold">{mode ? TITLES[mode] : ""}</DialogTitle>
+            <DialogTitle className="font-display text-xl font-bold">{mode ? TITLES(locked)[mode] : ""}</DialogTitle>
           </div>
           <DialogDescription className="sr-only">Crypto {mode}</DialogDescription>
-          {mode && <Flow key={`${mode}-${runId}`} rows={rows} initial={initial} onClose={close} />}
+          {mode && <Flow key={`${mode}-${runId}`} c={ctx} />}
         </DialogContent>
       </Dialog>
     </>

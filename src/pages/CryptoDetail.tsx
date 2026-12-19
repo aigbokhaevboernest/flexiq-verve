@@ -63,7 +63,7 @@ const CryptoDetail = () => {
             <p className="mt-1 text-sm text-muted-foreground">≈ {fmtUsd(row.usd)}</p>
           </div>
 
-          <CryptoActions rows={data!.rows} defaultSymbol={symbol} />
+          <CryptoActions rows={data!.rows} locked={symbol} />
 
           <div className="rounded-3xl bg-card p-5 shadow-elev">
             <h2 className="text-base font-semibold">Receive {symbol}</h2>
