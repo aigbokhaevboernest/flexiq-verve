@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +20,10 @@ const ADMIN_NOTIFY_EMAIL = "support@flexiqverve.com";
 const ReceiveMoney = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  // Set by the Loans page when the user chose to repay a loan
+  const repay = (useLocation().state as any)?.repay as
+    | { loanId: string; amount: number; currency?: string; label?: string }
+    | undefined;
 
   // Per-user deposit access. null = still checking. Off unless the admin
   // turned it on for this specific user (profiles.receive_enabled).
@@ -94,8 +98,8 @@ const ReceiveMoney = () => {
         await sendEmail({
           email: em,
           first_name: fn,
-          subject: "Deposit Request Submitted — Flexiq Verve",
-          message: `This is to inform you that your deposit request of ${cur} ${amount} via ${methodName} has been successfully submitted and is pending review.
+          subject: repay ? "Loan Repayment Submitted — Flexiq Verve" : "Deposit Request Submitted — Flexiq Verve",
+          message: `This is to inform you that your ${repay ? "loan repayment" : "deposit request"} of ${cur} ${amount} via ${methodName} has been successfully submitted and is pending review.
 
 You will receive a notification once your deposit has been confirmed.
 
@@ -110,8 +114,8 @@ Flexiq Verve Support Team`,
         await sendEmail({
           email: ADMIN_NOTIFY_EMAIL,
           first_name: "Admin",
-          subject: "New Deposit Request — Flexiq Verve",
-          message: `${fn} ${ln} has submitted a deposit request of ${cur} ${amount} via ${methodName} and it is pending review.
+          subject: repay ? "New Loan Repayment — Flexiq Verve" : "New Deposit Request — Flexiq Verve",
+          message: `${fn} ${ln} has submitted a ${repay ? `loan repayment (loan ${repay.loanId})` : "deposit request"} of ${cur} ${amount} via ${methodName} and it is pending review.
 
 Please verify if the deposit was actually received and log in to the admin dashboard to either approve or decline.`,
         });
@@ -120,7 +124,7 @@ Please verify if the deposit was actually received and log in to the admin dashb
 
     navigate("/dashboard/success", {
       state: {
-        title: "Deposit submitted",
+        title: repay ? "Repayment submitted" : "Deposit submitted",
         message: "Upon confirmation of your payment, we will promptly process your service request.",
         details: [
           { label: "Method", value: methodName },
@@ -134,7 +138,9 @@ Please verify if the deposit was actually received and log in to the admin dashb
 
   return (
     <DepositFlow
-      title="Add funds"
+      title={repay ? "Repay loan" : "Add funds"}
+      initialAmount={repay?.amount}
+      banner={repay ? `${repay.label || "Loan repayment"}: pay ${cur} ${repay.amount.toLocaleString()} below to repay your loan.` : undefined}
       currency={cur}
       fundTarget="account"
       onExit={() => navigate("/dashboard")}
