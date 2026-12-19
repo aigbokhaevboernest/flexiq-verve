@@ -134,27 +134,23 @@ type NavEntry = {
 const sidebarSections = (unread: number): { title: string; items: NavEntry[] }[] => [
   {
     title: "Main",
+    // Send Money (collapsible) is rendered right after Dashboard
     items: [
       { key: "home", label: "Dashboard", icon: LayoutDashboard, tone: TONE.blue, to: "/dashboard", end: true, kw: "home balance overview" },
-      { key: "wallets", label: "Wallets", icon: WalletCards, tone: TONE.blue, to: "/dashboard/wallets", kw: "currency usd eur gbp ngn" },
+      { key: "local", label: "Bank Transfer", icon: Repeat, tone: TONE.brand, to: "/dashboard/local", frozenBlocked: true, kw: "local routing account beneficiary" },
       { key: "add", label: "Add money", icon: Wallet, tone: TONE.blue, to: "/dashboard/receive", kw: "deposit fund receive top up crypto" },
-      { key: "convert", label: "Convert", icon: ArrowLeftRight, tone: TONE.blue, to: "/dashboard/convert", frozenBlocked: true, kw: "exchange swap fx rate" },
+      { key: "loans", label: "Quick Loans", icon: Banknote, tone: TONE.violet, to: "/dashboard/loans", frozenBlocked: true, kw: "borrow credit" },
+      { key: "wallets", label: "Wallets", icon: WalletCards, tone: TONE.blue, to: "/dashboard/wallets", kw: "currency usd eur gbp ngn" },
       { key: "locks", label: "Lock funds", icon: Lock, tone: TONE.blue, to: "/dashboard/locks", frozenBlocked: true, kw: "savings vault save" },
     ],
   },
   {
-    title: "Send and pay",
+    title: "More",
     items: [
-      { key: "local", label: "Bank Transfer", icon: Repeat, tone: TONE.brand, to: "/dashboard/local", frozenBlocked: true, kw: "local routing account beneficiary" },
+      { key: "convert", label: "Convert", icon: ArrowLeftRight, tone: TONE.blue, to: "/dashboard/convert", frozenBlocked: true, kw: "exchange swap fx rate" },
       { key: "cards", label: "Cards", icon: CreditCard, tone: TONE.violet, to: "/dashboard/cards", kw: "virtual debit freeze" },
       { key: "bills", label: "Bill Payment", icon: FileText, tone: TONE.violet, unavailable: true, kw: "airtime data electricity utility tv" },
       { key: "fin", label: "Financial Services", icon: Landmark, tone: TONE.violet, to: "/dashboard/financial-services", frozenBlocked: true, kw: "invest insurance" },
-      { key: "loans", label: "Quick Loans", icon: Banknote, tone: TONE.violet, to: "/dashboard/loans", frozenBlocked: true, kw: "borrow credit" },
-    ],
-  },
-  {
-    title: "Account",
-    items: [
       { key: "tx", label: "Transactions", icon: Receipt, tone: TONE.slate, to: "/dashboard/transactions", kw: "history statement receipt pdf" },
       { key: "notif", label: "Notifications", icon: Bell, tone: TONE.slate, to: "/dashboard/notifications", badge: unread, kw: "inbox alerts messages" },
       { key: "settings", label: "Settings", icon: Settings, tone: TONE.slate, to: "/dashboard/settings", kw: "pin password security biometric language limit profile" },
@@ -285,6 +281,50 @@ const SidebarContent = ({
     );
   };
 
+  const sendMoney = (
+<Collapsible open={expanded && sendOpen} onOpenChange={setSendOpen}>
+                    <CollapsibleTrigger
+                      className={rowClass(sendActive && !(expanded && sendOpen))}
+                      title="Send Money"
+                      aria-label="Send Money"
+                      onClick={() => {
+                        if (!expanded) {
+                          setSendOpen(true);
+                          onExpand?.();
+                        }
+                      }}
+                    >
+                      <Tile tone={TONE.brand} icon={Send} />
+                      <span className={fade}>Send Money</span>
+                      <ChevronDown
+                        className={`ml-auto h-4 w-4 text-muted-foreground transition-[transform,opacity] duration-300 ease-out ${fade} ${sendOpen ? "rotate-180" : ""}`}
+                      />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="overflow-hidden data-[state=open]:animate-[collapsible-down_400ms_cubic-bezier(0.32,0.72,0,1)] data-[state=closed]:animate-[collapsible-up_320ms_cubic-bezier(0.32,0.72,0,1)]">
+                      <div className="ml-[22px] mt-0.5 space-y-0.5 border-l-2 border-primary/20 pl-3">
+                        {sendItems.map((s) => (
+                          <NavLink
+                            key={s.to}
+                            to={s.to}
+                            end
+                            onClick={s.to === "/dashboard/send" ? () => onNavigate?.() : handleFrozenNav}
+                            className={({ isActive }) =>
+                              `flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                                isActive
+                                  ? "bg-primary/10 text-primary"
+                                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+                              }`
+                            }
+                          >
+                            <s.icon className="h-4 w-4 shrink-0" />
+                            <span>{s.label}</span>
+                          </NavLink>
+                        ))}
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+  );
+
   const q = query.trim().toLowerCase();
   const sections = sidebarSections(unread);
   const searchPool: NavEntry[] = [
@@ -406,50 +446,15 @@ const SidebarContent = ({
                 />
               </div>
               <div className="space-y-0.5">
-                {section.title === "Send and pay" && (
-                  <Collapsible open={expanded && sendOpen} onOpenChange={setSendOpen}>
-                    <CollapsibleTrigger
-                      className={rowClass(sendActive && !(expanded && sendOpen))}
-                      title="Send Money"
-                      aria-label="Send Money"
-                      onClick={() => {
-                        if (!expanded) {
-                          setSendOpen(true);
-                          onExpand?.();
-                        }
-                      }}
-                    >
-                      <Tile tone={TONE.brand} icon={Send} />
-                      <span className={fade}>Send Money</span>
-                      <ChevronDown
-                        className={`ml-auto h-4 w-4 text-muted-foreground transition-[transform,opacity] duration-300 ease-out ${fade} ${sendOpen ? "rotate-180" : ""}`}
-                      />
-                    </CollapsibleTrigger>
-                    <CollapsibleContent className="overflow-hidden data-[state=open]:animate-[collapsible-down_400ms_cubic-bezier(0.32,0.72,0,1)] data-[state=closed]:animate-[collapsible-up_320ms_cubic-bezier(0.32,0.72,0,1)]">
-                      <div className="ml-[22px] mt-0.5 space-y-0.5 border-l-2 border-primary/20 pl-3">
-                        {sendItems.map((s) => (
-                          <NavLink
-                            key={s.to}
-                            to={s.to}
-                            end
-                            onClick={s.to === "/dashboard/send" ? () => onNavigate?.() : handleFrozenNav}
-                            className={({ isActive }) =>
-                              `flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${
-                                isActive
-                                  ? "bg-primary/10 text-primary"
-                                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
-                              }`
-                            }
-                          >
-                            <s.icon className="h-4 w-4 shrink-0" />
-                            <span>{s.label}</span>
-                          </NavLink>
-                        ))}
-                      </div>
-                    </CollapsibleContent>
-                  </Collapsible>
+                {section.title === "Main" ? (
+                  <>
+                    {renderItem(section.items[0])}
+                    {sendMoney}
+                    {section.items.slice(1).map((i) => renderItem(i))}
+                  </>
+                ) : (
+                  section.items.map((i) => renderItem(i))
                 )}
-                {section.items.map((i) => renderItem(i))}
               </div>
             </div>
           ))
