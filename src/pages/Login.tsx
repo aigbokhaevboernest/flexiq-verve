@@ -658,9 +658,6 @@ const Login = () => {
         image={LOGIN_BG}
         title="The ultimate digital bank account"
         subtitle="Value and security from a full-featured online bank, built around the way you move money."
-        footerText="New to Flexiq Verve?"
-        footerLinkText="Open an account"
-        footerLinkTo="/signup"
       />
       <div
         className="absolute inset-0 lg:hidden"

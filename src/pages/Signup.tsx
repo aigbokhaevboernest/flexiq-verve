@@ -440,9 +440,6 @@ Flexiq Verve Support Team`,
         image={BG_IMAGE}
         title="Open your account in minutes"
         subtitle="Set up once, then send, convert and save from one place."
-        footerText="Already activated online access?"
-        footerLinkText="Login here"
-        footerLinkTo="/login"
       />
       <div
         className="fixed inset-0 bg-cover bg-center lg:hidden"
