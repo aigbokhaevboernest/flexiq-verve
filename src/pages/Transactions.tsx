@@ -58,7 +58,7 @@ const Transactions = () => {
  }, [txs, q, type, status, range]);
 
  // Always count from ALL transactions regardless of filter
- const { inSum: totalIn, outSum: totalOut } = sumTransactions(txs as any[]);
+ const { inSum: totalIn, outSum: totalOut } = sumTransactions(txs as any[], (txs[0] as any)?.currency || null);
  const currency = txs[0]?.currency || "USD";
 
  const exportCsv = () => {

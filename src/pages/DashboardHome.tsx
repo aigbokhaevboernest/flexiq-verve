@@ -178,6 +178,16 @@ const DashboardHome = () => {
         () => {
           try { localStorage.removeItem(cacheKey); } catch {}
           queryClient.invalidateQueries({ queryKey: ["profile", user.id] });
+          queryClient.invalidateQueries({ queryKey: ["stats", user.id] });
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "transactions", filter: `user_id=eq.${user.id}` },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ["stats", user.id] });
+          queryClient.invalidateQueries({ queryKey: ["recent-tx", user.id] });
+          queryClient.invalidateQueries({ queryKey: ["transactions", user.id] });
         }
       )
       .subscribe();
@@ -212,18 +222,23 @@ const DashboardHome = () => {
     },
   });
 
-  const { data: stats, isLoading: statsLoading } = useQuery({
+  const { data: statRows, isLoading: statsLoading } = useQuery({
     queryKey: ["stats", user?.id],
     enabled: !!user,
     queryFn: async () => {
       const { data } = await supabase
         .from("transactions")
-        .select("amount,type,status")
+        .select("amount,type,status,currency")
         .eq("user_id", user!.id);
 
-      return sumTransactions((data || []) as any[]);
+      return (data || []) as any[];
     },
   });
+
+  const stats = useMemo(
+    () => (statRows ? sumTransactions(statRows, (profile as any)?.currency || null) : undefined),
+    [statRows, profile],
+  );
 
   const profileReady = !!profile && !profLoading;
   const firstName = (profile as any)?.first_name?.trim() || "";
