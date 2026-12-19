@@ -36,7 +36,7 @@ export function getBalanceBreakdown(profile: any) {
  */
 export function planDeduction(profile: any, amount: number, column?: string) {
   // A chosen "send from" account: the whole amount must come out of that one account.
-  if (column) {
+  if (column && column !== "combined") {
     const have = column === "balance" ? Math.max(num(profile?.balance), 0) : num(profile?.[column]);
     const opened = column === "balance" || profile?.[column.replace("_balance", "_opened")] === true;
     if (!opened || !(amount > 0) || amount > have + 0.000001) {
