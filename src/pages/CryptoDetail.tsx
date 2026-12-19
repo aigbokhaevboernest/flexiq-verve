@@ -19,7 +19,7 @@ const CryptoDetail = () => {
   const [copied, setCopied] = useState(false);
 
   const row = data?.rows.find((r) => r.asset.symbol === symbol);
-  const address = row?.wallet?.deposit_address || "";
+  const address = row?.wallet?.deposit_address || row?.asset.default_address || "";
 
   const { data: txs = [], isLoading: txLoading } = useQuery<any[]>({
     queryKey: ["crypto-tx", user?.id, symbol],
@@ -56,7 +56,7 @@ const CryptoDetail = () => {
       ) : (
         <>
           <div className="rounded-3xl bg-card p-6 text-center shadow-elev">
-            <CoinBadge symbol={symbol} className="mx-auto h-16 w-16 text-sm" />
+            <CoinBadge symbol={symbol} className="mx-auto h-16 w-16" />
             <p className="mt-3 text-xs font-bold uppercase tracking-widest text-muted-foreground">{row.asset.name} · {row.asset.network}</p>
             <p className="mt-2 text-4xl font-bold tabular-nums">{fmtCrypto(row.balance, symbol)}</p>
             <p className="mt-1 text-sm text-muted-foreground">≈ {fmtUsd(row.usd)}</p>

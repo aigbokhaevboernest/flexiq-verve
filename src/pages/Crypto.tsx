@@ -3,14 +3,10 @@ import { ChevronRight, Coins } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fmtCrypto, fmtUsd, useCryptoHoldings } from "@/hooks/useCrypto";
 
-const COLORS: Record<string, string> = {
-  BTC: "bg-orange-500", ETH: "bg-indigo-500", USDT: "bg-emerald-500", USDC: "bg-blue-500",
-};
+import { CoinLogo } from "@/components/CoinLogo";
 
 export const CoinBadge = ({ symbol, className = "h-11 w-11" }: { symbol: string; className?: string }) => (
-  <span className={`flex shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${COLORS[symbol] || "bg-slate-500"} ${className}`}>
-    {symbol.slice(0, 4)}
-  </span>
+  <CoinLogo symbol={symbol} className={className} />
 );
 
 const Crypto = () => {
