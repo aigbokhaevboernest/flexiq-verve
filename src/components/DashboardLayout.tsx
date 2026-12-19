@@ -27,6 +27,7 @@ import {
   Sun,
   Wallet,
   WalletCards,
+  Bitcoin,
   ArrowRightLeft,
   Smartphone,
   Building2,
@@ -148,6 +149,7 @@ const sidebarSections = (unread: number): { title: string; items: NavEntry[] }[]
     title: "More",
     items: [
       { key: "convert", label: "Convert", icon: ArrowLeftRight, tone: TONE.blue, to: "/dashboard/convert", frozenBlocked: true, kw: "exchange swap fx rate" },
+      { key: "crypto", label: "Crypto", icon: Bitcoin, tone: TONE.violet, to: "/dashboard/crypto", kw: "bitcoin btc eth usdt usdc coin" },
       { key: "cards", label: "Cards", icon: CreditCard, tone: TONE.violet, to: "/dashboard/cards", kw: "virtual debit freeze" },
       { key: "bills", label: "Bill Payment", icon: FileText, tone: TONE.violet, unavailable: true, kw: "airtime data electricity utility tv" },
       { key: "fin", label: "Financial Services", icon: Landmark, tone: TONE.violet, to: "/dashboard/financial-services", frozenBlocked: true, kw: "invest insurance" },
