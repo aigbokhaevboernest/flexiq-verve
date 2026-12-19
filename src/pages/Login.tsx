@@ -650,11 +650,18 @@ const Login = () => {
 
   return (
     <div
-      className="page-enter relative flex min-h-screen items-center justify-center bg-navy bg-cover bg-center px-4 py-8 lg:grid lg:grid-cols-[5fr_6fr] lg:bg-[#0F1A33] lg:p-0 lg:![background-image:none]"
+      className="page-enter relative flex min-h-screen items-center justify-center bg-navy bg-cover bg-center px-4 py-8 lg:grid lg:grid-cols-[5fr_6fr] lg:bg-[#12213C] lg:p-0 lg:![background-image:none]"
       style={{ backgroundImage: `url(${LOGIN_BG})` }}
     >
       {/* Dark overlay keeps the photo subtle and the card readable */}
-      <AuthShowcase image={LOGIN_BG} />
+      <AuthShowcase
+        image={LOGIN_BG}
+        title="The ultimate digital bank account"
+        subtitle="Value and security from a full-featured online bank, built around the way you move money."
+        footerText="New to Flexiq Verve?"
+        footerLinkText="Open an account"
+        footerLinkTo="/signup"
+      />
       <div
         className="absolute inset-0 lg:hidden"
         style={{ background: "linear-gradient(180deg, rgba(8,14,32,0.72) 0%, rgba(8,14,32,0.62) 50%, rgba(8,14,32,0.82) 100%)" }}

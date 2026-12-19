@@ -434,12 +434,15 @@ Flexiq Verve Support Team`,
   };
 
   return (
-    <div className="page-enter relative min-h-screen bg-navy px-4 pb-32 pt-8 lg:grid lg:grid-cols-[5fr_6fr] lg:bg-[#0F1A33] lg:p-0">
+    <div className="page-enter relative min-h-screen bg-navy px-4 pb-32 pt-8 lg:grid lg:grid-cols-[5fr_6fr] lg:bg-[#12213C] lg:p-0">
       {/* Fixed photo + dark overlay so the background stays put while the form scrolls */}
       <AuthShowcase
         image={BG_IMAGE}
-        title="Open your account in minutes."
+        title="Open your account in minutes"
         subtitle="Set up once, then send, convert and save from one place."
+        footerText="Already activated online access?"
+        footerLinkText="Login here"
+        footerLinkTo="/login"
       />
       <div
         className="fixed inset-0 bg-cover bg-center lg:hidden"
