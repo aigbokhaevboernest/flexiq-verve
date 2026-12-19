@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, ShieldCheck, ArrowLeft, Loader2, CheckCircle2, User, Lock, MessageCircleMore } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
+import { AuthShowcase } from "@/components/AuthShowcase";
 import { BrandLogo } from "@/components/BrandLogo";
 import { sendEmail } from "@/lib/sendEmail";
 import { recordLoginEvent } from "@/lib/loginEvents";
@@ -649,12 +650,13 @@ const Login = () => {
 
   return (
     <div
-      className="page-enter relative flex min-h-screen items-center justify-center bg-navy bg-cover bg-center px-4 py-8"
+      className="page-enter relative flex min-h-screen items-center justify-center bg-navy bg-cover bg-center px-4 py-8 lg:grid lg:grid-cols-2 lg:bg-[#0F1A33] lg:p-0 lg:![background-image:none]"
       style={{ backgroundImage: `url(${LOGIN_BG})` }}
     >
       {/* Dark overlay keeps the photo subtle and the card readable */}
+      <AuthShowcase image={LOGIN_BG} />
       <div
-        className="absolute inset-0"
+        className="absolute inset-0 lg:hidden"
         style={{ background: "linear-gradient(180deg, rgba(8,14,32,0.72) 0%, rgba(8,14,32,0.62) 50%, rgba(8,14,32,0.82) 100%)" }}
       />
 
@@ -668,7 +670,7 @@ const Login = () => {
         <MessageCircleMore className="h-5 w-5" />
       </button>
 
-      <div className="relative z-10 w-full max-w-md animate-fade-in">
+      <div className="relative z-10 w-full max-w-md animate-fade-in lg:max-w-[26rem] lg:justify-self-center lg:py-10">
         <Link to="/" className="mb-6 flex items-center justify-center">
           <BrandLogo
             className="h-16 w-auto object-contain sm:h-20"
@@ -680,8 +682,7 @@ const Login = () => {
         </Link>
 
         <div
-          className="rounded-2xl border border-white/10 p-7 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] sm:p-9"
-          style={{ backgroundColor: "#17233F" }}
+          className="rounded-2xl border border-white/10 bg-[#17233F] p-7 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] sm:p-9 lg:border-transparent lg:bg-transparent lg:p-0 lg:shadow-none"
         >
           <div className="mb-7 text-center">
             <h1 className="font-display text-2xl font-bold tracking-tight text-white">Sign in to your account</h1>

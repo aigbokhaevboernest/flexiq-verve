@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, MessageCircleMore } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
+import { AuthShowcase } from "@/components/AuthShowcase";
 import { BrandLogo } from "@/components/BrandLogo";
 import { sendEmail } from "@/lib/sendEmail";
 import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
@@ -433,14 +434,19 @@ Flexiq Verve Support Team`,
   };
 
   return (
-    <div className="page-enter relative min-h-screen bg-navy px-4 pb-32 pt-8">
+    <div className="page-enter relative min-h-screen bg-navy px-4 pb-32 pt-8 lg:grid lg:grid-cols-2 lg:bg-[#0F1A33] lg:p-0">
       {/* Fixed photo + dark overlay so the background stays put while the form scrolls */}
+      <AuthShowcase
+        image={BG_IMAGE}
+        title="Open your account in minutes."
+        subtitle="Set up once, then send, convert and save from one place."
+      />
       <div
-        className="fixed inset-0 bg-cover bg-center"
+        className="fixed inset-0 bg-cover bg-center lg:hidden"
         style={{ backgroundImage: `url(${BG_IMAGE})` }}
       />
       <div
-        className="fixed inset-0"
+        className="fixed inset-0 lg:hidden"
         style={{ background: "linear-gradient(180deg, rgba(8,14,32,0.72) 0%, rgba(8,14,32,0.62) 50%, rgba(8,14,32,0.82) 100%)" }}
       />
 
@@ -454,7 +460,7 @@ Flexiq Verve Support Team`,
         <MessageCircleMore className="h-5 w-5" />
       </button>
 
-      <div className="relative z-10 mx-auto w-full max-w-2xl animate-fade-in">
+      <div className="relative z-10 mx-auto w-full max-w-2xl animate-fade-in lg:max-w-xl lg:px-10 lg:py-12">
         <Link to="/" className="mb-6 flex items-center justify-center">
           <BrandLogo
             className="h-16 w-auto object-contain sm:h-20"
@@ -466,8 +472,7 @@ Flexiq Verve Support Team`,
         </Link>
 
         <div
-          className="rounded-2xl border border-white/10 p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] sm:p-10"
-          style={{ backgroundColor: "#17233F" }}
+          className="rounded-2xl border border-white/10 bg-[#17233F] p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] sm:p-10 lg:border-transparent lg:bg-transparent lg:p-0 lg:shadow-none"
         >
           <div className="mb-6 text-center">
             <h1 className="font-display text-2xl font-bold tracking-tight text-white">Create your account</h1>
