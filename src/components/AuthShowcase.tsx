@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+
 /**
  * Left photo panel for sign in / sign up on desktop (hidden on phones and tablets).
  * The photo is tinted navy, its right edge leans (slanted) with a faint lighter sliver beside
@@ -8,10 +10,16 @@ export const AuthShowcase = ({
   image,
   title,
   subtitle,
+  footerText,
+  footerLinkText,
+  footerLinkTo,
 }: {
   image: string;
   title: string;
   subtitle: string;
+  footerText: string;
+  footerLinkText: string;
+  footerLinkTo: string;
 }) => (
   <aside className="relative hidden lg:sticky lg:top-0 lg:block lg:h-screen lg:self-start">
     {/* Faint lighter sliver that follows the slant */}
@@ -35,6 +43,12 @@ export const AuthShowcase = ({
           {title}
         </h2>
         <p className="mt-3 text-sm text-white/85 xl:text-base">{subtitle}</p>
+        <p className="mt-8 text-sm text-white/90">
+          {footerText}{" "}
+          <Link to={footerLinkTo} className="font-medium text-[hsl(205_90%_62%)] hover:underline">
+            {footerLinkText}
+          </Link>
+        </p>
       </div>
     </div>
   </aside>
