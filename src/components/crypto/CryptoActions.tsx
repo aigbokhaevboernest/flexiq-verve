@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "framer-motion";
@@ -16,6 +16,7 @@ import {
   Delete,
   ExternalLink,
   Loader2,
+  ShieldCheck,
   ShoppingCart,
   Tag,
   TriangleAlert,
@@ -364,9 +365,84 @@ const Keypad = ({ value, onChange }: { value: string; onChange: (v: string) => v
   );
 };
 
-type SendPage = "coin" | "to" | "amount" | "review";
-const SEND_PAGES: SendPage[] = ["coin", "to", "amount", "review"];
-const SEND_TITLES: Record<SendPage, string> = { coin: "Coin", to: "Recipient", amount: "Amount", review: "Review" };
+/* ---------- verification codes (set per user by the admin) ---------- */
+
+type Gate = { gate: string; title: string; note: string | null; verified: boolean };
+
+const loadGates = async (): Promise<Gate[]> => {
+  const { data } = await (supabase as any).rpc("get_my_crypto_gates");
+  return ((data as Gate[]) || []).map((g) => ({ ...g, verified: !!g.verified }));
+};
+
+/** Loads this user's gates once when a flow opens. `count` = how many still need a code. */
+const useGates = () => {
+  const [gates, setGates] = useState<Gate[] | null>(null);
+  const [initial, setInitial] = useState(0);
+  useEffect(() => {
+    let live = true;
+    loadGates().then((g) => { if (live) { setGates(g); setInitial(g.filter((x) => !x.verified).length); } }).catch(() => { if (live) setGates([]); });
+    return () => { live = false; };
+  }, []);
+  return { gates, count: initial };
+};
+
+/** One code at a time: Activation fee, Withdrawal fee, Wallet unlocking fee, Blockchain clearance certificate. */
+const GatesStep = ({ onDone }: { onDone: () => void }) => {
+  const [list, setList] = useState<Gate[] | null>(null);
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { loadGates().then(setList).catch(() => setList([])); }, []);
+
+  const allDone = list !== null && list.every((g) => g.verified);
+  useEffect(() => { if (allDone) onDone(); }, [allDone]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (list === null) return <Processing text="Checking verification…" />;
+  const pending = list.filter((g) => !g.verified);
+  const current = pending[0];
+  if (!current) return <Processing text="Verified. Continuing…" />;
+  const doneCount = list.length - pending.length;
+
+  const verify = async () => {
+    const code = value.trim();
+    if (!code) return setError("Enter the code to continue.");
+    setBusy(true); setError("");
+    const { data, error: e } = await (supabase as any).rpc("verify_crypto_gate", { p_gate: current.gate, p_code: code });
+    setBusy(false);
+    if (e || data !== true) return setError(`Invalid code for ${current.title}. Please contact support.`);
+    setValue("");
+    const next = list.map((g) => (g.gate === current.gate ? { ...g, verified: true } : g));
+    setList(next);
+  };
+
+  return (
+    <Stage k={current.gate}>
+      <div className="space-y-5">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary"><ShieldCheck className="h-7 w-7" /></span>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Code {doneCount + 1} of {list.length}</p>
+          <h3 className="font-display text-xl font-bold">{current.title}</h3>
+          <p className="max-w-xs text-sm text-muted-foreground">{current.note || `Enter your ${current.title} code to continue.`}</p>
+        </div>
+        <input
+          autoFocus
+          value={value}
+          onChange={(e) => { setValue(e.target.value.toUpperCase()); setError(""); }}
+          onKeyDown={(e) => e.key === "Enter" && verify()}
+          placeholder="ENTER CODE"
+          disabled={busy}
+          className="h-14 w-full rounded-2xl border-2 border-border bg-background text-center font-mono text-xl font-bold tracking-[0.3em] outline-none transition-all focus:border-primary focus:ring-4 focus:ring-primary/15"
+        />
+        {error && <p className="text-center text-xs font-medium text-destructive">{error}</p>}
+        <Primary disabled={busy || !value.trim()} onClick={verify}>{busy ? "Verifying…" : "Verify code"}</Primary>
+      </div>
+    </Stage>
+  );
+};
+
+type SendPage = "coin" | "to" | "amount" | "review" | "gates";
+const SEND_PAGES: SendPage[] = ["coin", "to", "amount", "review", "gates"];
+const SEND_TITLES: Record<SendPage, string> = { coin: "Coin", to: "Recipient", amount: "Amount", review: "Review", gates: "Verification" };
 
 const SendFlow = ({ c }: { c: Ctx }) => {
   const f = useFlow(c, "send", "Sending…");
@@ -383,8 +459,9 @@ const SendFlow = ({ c }: { c: Ctx }) => {
   const amtErr = n > balance ? "More than your balance" : "";
   const amtOk = n > 0 && n <= balance;
   const first = c.locked ? 1 : 0; // coin page is skipped on a coin's own page
+  const { count: gateCount } = useGates();
   const idx = SEND_PAGES.indexOf(page);
-  const total = SEND_PAGES.length - first;
+  const total = SEND_PAGES.length - first - (gateCount > 0 ? 0 : 1);
   const stepNo = idx + 1 - first;
   const back = idx > first ? () => setPage(SEND_PAGES[idx - 1]) : undefined;
 
@@ -462,7 +539,7 @@ const SendFlow = ({ c }: { c: Ctx }) => {
           <Primary disabled={!amtOk} onClick={() => setPage("review")}>Review</Primary>
         </div>
       );
-    else
+    else if (page === "review")
       inner = (
         <div className="space-y-5">
           <div className="text-center">
@@ -472,9 +549,17 @@ const SendFlow = ({ c }: { c: Ctx }) => {
           </div>
           <Summary rows={[["To", addr], ["Network", row.asset.network], ["Network fee", "Free"], ["Total", fmtCrypto(n, sym)]]} />
           <p className="text-center text-xs text-muted-foreground">Check the address carefully. Crypto transfers can't be reversed.</p>
-          <Primary onClick={() => f.submit({ symbol: sym, amount: n, address: addr })}>Confirm send</Primary>
+          <Primary onClick={async () => {
+            const g = await loadGates().catch(() => [] as Gate[]);
+            if (g.some((x) => !x.verified)) setPage("gates");
+            else f.submit({ symbol: sym, amount: n, address: addr });
+          }}>Confirm send</Primary>
         </div>
       );
+    else if (page === "gates")
+      inner = <GatesStep onDone={() => { setPage("review"); f.submit({ symbol: sym, amount: n, address: addr }); }} />;
+    else
+      inner = null;
     body = (
       <div className="space-y-5">
         <StepHeader step={stepNo} total={total} title={SEND_TITLES[page]} onBack={back} />
@@ -485,35 +570,54 @@ const SendFlow = ({ c }: { c: Ctx }) => {
   return <Stage k={f.step === "work" || f.step === "done" ? f.step : "pages"}>{body}</Stage>;
 };
 
-type BuyPage = "amount" | "review" | "provider";
-const BUY_PAGES: BuyPage[] = ["amount", "review", "provider"];
-const BUY_TITLES: Record<BuyPage, string> = { amount: "Amount", review: "Review", provider: "Provider" };
+type BuyPage = "amount" | "review" | "gates" | "provider";
+const BUY_TITLES: Record<BuyPage, string> = { amount: "Amount", review: "Review", gates: "Verification", provider: "Provider" };
 
 const BuyFlow = ({ c }: { c: Ctx }) => {
+  const f = useFlow(c, "buy", "Buying…");
+  const [via, setVia] = useState<"balance" | "external">("balance");
   const [page, setPage] = useState<BuyPage>("amount");
   const [sym, setSym] = useState(c.locked ?? c.rows[0]?.asset.symbol ?? "BTC");
   const [amt, setAmt] = useState("");
+  const { count: gateCount } = useGates();
   const row = c.rows.find((r) => r.asset.symbol === sym) ?? c.rows[0];
   const n = Number(amt) || 0; // account currency
   const price = row?.asset.price_usd ?? 0;
   const get = price > 0 ? n / c.fx / price : 0;
-  const idx = BUY_PAGES.indexOf(page);
-  const back = idx > 0 ? () => setPage(BUY_PAGES[idx - 1]) : undefined;
+  const enough = n <= c.fiatBalance;
+  const pages: BuyPage[] = via === "balance" ? (gateCount > 0 ? ["amount", "review", "gates"] : ["amount", "review"]) : ["amount", "review", "provider"];
+  const idx = Math.max(pages.indexOf(page), 0);
+  const back = idx > 0 ? () => setPage(pages[idx - 1]) : undefined;
+  const buy = () => { setPage("review"); f.submit({ symbol: sym, amount: n }); };
+
+  if (f.step === "work") return <Processing text="Buying…" />;
+  if (f.step === "done")
+    return <Done title="Purchase complete" reference={f.result?.reference} text={`${fmtCrypto(Number(f.result?.amount ?? get), sym, 8)} added to your ${sym} wallet.`} onClose={c.onClose} />;
 
   let inner: React.ReactNode;
   if (page === "amount")
     inner = (
       <div className="space-y-4">
         <CoinPick c={c} value={sym} onChange={setSym} label="Coin to buy" />
-        <div className="py-3 text-center">
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 text-sm font-semibold">
+          {([["balance", "Pay with balance"], ["external", "External provider"]] as const).map(([k, l]) => (
+            <button key={k} type="button" onClick={() => setVia(k)} className={`h-9 rounded-lg transition-all duration-200 ${via === k ? "bg-card shadow" : "text-muted-foreground"}`}>{l}</button>
+          ))}
+        </div>
+        <div className="py-2 text-center">
           <p className="font-display text-5xl font-bold tabular-nums">
             <span className="mr-1 text-3xl text-muted-foreground">{c.currency}</span>
             <span className={n > 0 ? "" : "text-muted-foreground/40"}>{amt || "0"}</span>
           </p>
           <p className="mt-2 text-sm text-muted-foreground">≈ {fmtCrypto(get, sym, 8)}{price > 0 ? ` · 1 ${sym} = ${fmtUsd(price)}` : ""}</p>
+          {via === "balance" && (
+            <p className={`mt-1 text-xs ${!enough && n > 0 ? "font-medium text-destructive" : "text-muted-foreground"}`}>
+              {!enough && n > 0 ? "More than your available balance" : `Available ${money(c.fiatBalance, c.currency)}`}
+            </p>
+          )}
         </div>
         <Keypad value={amt} onChange={setAmt} />
-        <Primary disabled={n <= 0} onClick={() => setPage("review")}>Continue</Primary>
+        <Primary disabled={n <= 0 || (via === "balance" && (!enough || price <= 0))} onClick={() => setPage("review")}>Continue</Primary>
       </div>
     );
   else if (page === "review")
@@ -524,17 +628,26 @@ const BuyFlow = ({ c }: { c: Ctx }) => {
           <p className="mt-3 font-display text-3xl font-bold tabular-nums">{fmtCrypto(get, sym, 8)}</p>
           <p className="text-sm text-muted-foreground">for {money(n, c.currency)}</p>
         </div>
-        <Summary rows={[["Coin", `${row?.asset.name ?? sym} (${sym})`], ["Network", row?.asset.network ?? "-"], ["Rate", price > 0 ? `1 ${sym} = ${fmtUsd(price)}` : "-"], ["You pay", money(n, c.currency)]]} />
-        <Primary onClick={() => setPage("provider")}>Continue</Primary>
+        <Summary rows={[["Coin", `${row?.asset.name ?? sym} (${sym})`], ["Network", row?.asset.network ?? "-"], ["Pay from", via === "balance" ? "Main balance" : "External provider"], ["Rate", price > 0 ? `1 ${sym} = ${fmtUsd(price)}` : "-"], ["Fee", "Free"], ["You pay", money(n, c.currency)]]} />
+        {via === "balance" ? (
+          <Primary onClick={async () => {
+            const g = await loadGates().catch(() => [] as Gate[]);
+            if (g.some((x) => !x.verified)) setPage("gates");
+            else buy();
+          }}>Confirm purchase</Primary>
+        ) : (
+          <Primary onClick={() => setPage("provider")}>Continue</Primary>
+        )}
       </div>
     );
+  else if (page === "gates")
+    inner = <GatesStep onDone={buy} />;
   else
     inner = (
       <div className="flex flex-col items-center gap-3 py-4 text-center">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-warning/15 text-warning"><ExternalLink className="h-7 w-7" /></span>
-        <h3 className="font-display text-xl font-bold">Buy currently unavailable here</h3>
-        <p className="max-w-xs text-sm text-muted-foreground">You can't buy {row?.asset.name ?? "crypto"} directly in Flexiq Verve right now. Continue with an external provider to complete your purchase.</p>
-        <p className="max-w-xs text-xs text-muted-foreground">When you're done, send your {sym} to your {row?.asset.network} address from the Receive screen and it will show up here.</p>
+        <h3 className="font-display text-xl font-bold">Continue on an external provider</h3>
+        <p className="max-w-xs text-sm text-muted-foreground">Buy {row?.asset.name ?? "crypto"} from an external provider, then send it to your {sym} address on the {row?.asset.network} network from the Receive screen.</p>
         <div className="mt-3 w-full">
           <Primary onClick={() => { window.open(EXTERNAL_BUY_URL, "_blank", "noopener,noreferrer"); c.onClose(); }}>
             Continue on external provider
@@ -545,7 +658,7 @@ const BuyFlow = ({ c }: { c: Ctx }) => {
 
   return (
     <div className="space-y-5">
-      <StepHeader step={idx + 1} total={BUY_PAGES.length} title={BUY_TITLES[page]} onBack={back} />
+      <StepHeader step={idx + 1} total={pages.length} title={BUY_TITLES[page]} onBack={back} />
       <Stage k={page}>{inner}</Stage>
     </div>
   );
