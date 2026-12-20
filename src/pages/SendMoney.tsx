@@ -100,8 +100,7 @@ const SendMoney = () => {
   const queryClient = useQueryClient();
 
   // Available balance = primary + opened secondary accounts (same as the dashboard).
-  const { account, available: availableBalance, sources, source, setSource } = useSendFrom();
-  const currency: string = account?.currency || "USD";
+  const { account, available: availableBalance, sources, source, setSource, wallet, currency } = useSendFrom();
 
   const [selected, setSelected] = useState<Platform | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -224,7 +223,7 @@ const SendMoney = () => {
     // Re-read the balance now so a stale screen can never overdraw the account.
     const { data: fresh } = await (supabase as any)
       .from("profiles").select("*").eq("id", user.id).maybeSingle();
-    const plan = planDeduction(fresh, pendingAmount, source);
+    const plan = wallet ? { ok: true as const, patch: {} as Record<string, number> } : planDeduction(fresh, pendingAmount, source);
     if (!fresh || !plan.ok) {
       setBusy(false);
       return toast({
@@ -232,6 +231,15 @@ const SendMoney = () => {
         description: `Available: ${formatMoney(availableBalance, currency)}`,
         variant: "destructive",
       });
+    }
+
+    // Digital wallet: take the money out of that wallet first (atomic, checks owner and balance)
+    if (wallet) {
+      const { error: wErr } = await (supabase as any).rpc("debit_currency_wallet", { p_wallet_id: wallet.id, p_amount: pendingAmount });
+      if (wErr) {
+        setBusy(false);
+        return toast({ title: "Insufficient balance", description: wErr.message, variant: "destructive" });
+      }
     }
 
     const { error } = await (supabase as any).from("digital_payments").insert({
@@ -256,13 +264,18 @@ const SendMoney = () => {
       currency,
       recipient_name: pendingRecipient,
       description: `${pendingPlatform.name} payment to ${pendingRecipient}`,
-      metadata: { platform: pendingPlatform.name, note: pendingNote || null },
+      metadata: {
+        platform: pendingPlatform.name,
+        note: pendingNote || null,
+        ...(wallet ? { wallet_withdraw: true, wallet_id: wallet.id, wallet_currency: currency } : {}),
+      },
     });
 
     // Take the money out once, now. Later status changes (processing / completed)
     // don't touch the balance; a failed payment is refunded by the admin.
-    const { error: balErr } = await (supabase as any)
-      .from("profiles").update(plan.patch).eq("id", user.id);
+    const { error: balErr } = wallet
+      ? { error: null }
+      : await (supabase as any).from("profiles").update(plan.patch).eq("id", user.id);
     if (balErr) {
       toast({ title: "Balance could not be updated", description: balErr.message, variant: "destructive" });
     }
