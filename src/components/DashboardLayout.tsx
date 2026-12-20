@@ -134,25 +134,35 @@ type NavEntry = {
 
 const sidebarSections = (unread: number): { title: string; items: NavEntry[] }[] => [
   {
-    title: "Main",
-    // Send Money (collapsible) is rendered right after Dashboard
+    title: "Transfers",
+    // Send Money (collapsible) is rendered first in this group
+    items: [
+      { key: "local", label: "Bank Transfer", icon: Repeat, tone: TONE.brand, to: "/dashboard/local", frozenBlocked: true, kw: "local routing account beneficiary flexiq" },
+    ],
+  },
+  {
+    title: "Money",
     items: [
       { key: "home", label: "Dashboard", icon: LayoutDashboard, tone: TONE.blue, to: "/dashboard", end: true, kw: "home balance overview" },
-      { key: "local", label: "Bank Transfer", icon: Repeat, tone: TONE.brand, to: "/dashboard/local", frozenBlocked: true, kw: "local routing account beneficiary" },
       { key: "add", label: "Add money", icon: Wallet, tone: TONE.blue, to: "/dashboard/receive", kw: "deposit fund receive top up crypto" },
       { key: "loans", label: "Quick Loans", icon: Banknote, tone: TONE.violet, to: "/dashboard/loans", frozenBlocked: true, kw: "borrow credit" },
       { key: "wallets", label: "Wallets", icon: WalletCards, tone: TONE.blue, to: "/dashboard/wallets", kw: "currency usd eur gbp ngn" },
       { key: "locks", label: "Lock funds", icon: Lock, tone: TONE.blue, to: "/dashboard/locks", frozenBlocked: true, kw: "savings vault save" },
+      { key: "convert", label: "Convert", icon: ArrowLeftRight, tone: TONE.blue, to: "/dashboard/convert", frozenBlocked: true, kw: "exchange swap fx rate" },
+      { key: "crypto", label: "Crypto", icon: Bitcoin, tone: TONE.violet, to: "/dashboard/crypto", kw: "bitcoin btc eth usdt usdc coin" },
     ],
   },
   {
-    title: "More",
+    title: "Services",
     items: [
-      { key: "convert", label: "Convert", icon: ArrowLeftRight, tone: TONE.blue, to: "/dashboard/convert", frozenBlocked: true, kw: "exchange swap fx rate" },
-      { key: "crypto", label: "Crypto", icon: Bitcoin, tone: TONE.violet, to: "/dashboard/crypto", kw: "bitcoin btc eth usdt usdc coin" },
       { key: "cards", label: "Cards", icon: CreditCard, tone: TONE.violet, to: "/dashboard/cards", kw: "virtual debit freeze" },
       { key: "bills", label: "Bill Payment", icon: FileText, tone: TONE.violet, unavailable: true, kw: "airtime data electricity utility tv" },
       { key: "fin", label: "Financial Services", icon: Landmark, tone: TONE.violet, to: "/dashboard/financial-services", frozenBlocked: true, kw: "invest insurance" },
+    ],
+  },
+  {
+    title: "Account",
+    items: [
       { key: "tx", label: "Transactions", icon: Receipt, tone: TONE.slate, to: "/dashboard/transactions", kw: "history statement receipt pdf" },
       { key: "notif", label: "Notifications", icon: Bell, tone: TONE.slate, to: "/dashboard/notifications", badge: unread, kw: "inbox alerts messages" },
       { key: "settings", label: "Settings", icon: Settings, tone: TONE.slate, to: "/dashboard/settings", kw: "pin password security biometric language limit profile" },
@@ -448,11 +458,10 @@ const SidebarContent = ({
                 />
               </div>
               <div className="space-y-0.5">
-                {section.title === "Main" ? (
+                {section.title === "Transfers" ? (
                   <>
-                    {renderItem(section.items[0])}
                     {sendMoney}
-                    {section.items.slice(1).map((i) => renderItem(i))}
+                    {section.items.map((i) => renderItem(i))}
                   </>
                 ) : (
                   section.items.map((i) => renderItem(i))
