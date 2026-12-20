@@ -267,7 +267,7 @@ const SendMoney = () => {
       metadata: {
         platform: pendingPlatform.name,
         note: pendingNote || null,
-        ...(wallet ? { wallet_withdraw: true, wallet_id: wallet.id, wallet_currency: currency } : {}),
+        ...(wallet ? { wallet_withdraw: true, debited: true, wallet_id: wallet.id, wallet_currency: currency } : {}),
       },
     });
 
