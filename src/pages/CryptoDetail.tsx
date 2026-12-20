@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fmtCrypto, fmtUsd, useCryptoHoldings } from "@/hooks/useCrypto";
 import { CoinBadge } from "@/pages/Crypto";
+import { CryptoActions } from "@/components/CryptoActions";
 
 const CryptoDetail = () => {
   const { symbol: param } = useParams<{ symbol: string }>();
@@ -61,6 +62,8 @@ const CryptoDetail = () => {
             <p className="mt-2 text-4xl font-bold tabular-nums">{fmtCrypto(row.balance, symbol)}</p>
             <p className="mt-1 text-sm text-muted-foreground">≈ {fmtUsd(row.usd)}</p>
           </div>
+
+          <CryptoActions row={row} rows={data!.rows} address={address} />
 
           <div className="rounded-3xl bg-card p-5 shadow-elev">
             <h2 className="text-base font-semibold">Receive {symbol}</h2>
