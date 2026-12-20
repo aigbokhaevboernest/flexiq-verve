@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowRight, Check, Loader2, Lock, Search } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { formatMoney, currencySymbol } from "@/hooks/useAccount";
 import { useTotalBalance, planDeduction } from "@/hooks/useTotalBalance";
 import { useAuth } from "@/hooks/useAuth";
@@ -97,6 +98,7 @@ const LocalTransfer = () => {
   // Confirmed Flexiq Verve receiver (null = manual entry / not found)
   const [receiver, setReceiver] = useState<any>(null);
   const [lookupState, setLookupState] = useState<LookupState>("idle");
+  const [candidateAvatar, setCandidateAvatar] = useState<string | null>(null);
   // Found account waiting for the user's confirmation
   const [candidate, setCandidate] = useState<any>(null);
   const reqId = useRef(0);
@@ -149,7 +151,13 @@ const LocalTransfer = () => {
       return;
     }
     setCandidate(found);
+    setCandidateAvatar(found.avatar_url || null);
     setLookupState("found");
+    if (!found.avatar_url) {
+      // the lookup doesn't return the photo, so fetch just that (needs get_recipient_avatar in the database)
+      const { data: url } = await (supabase as any).rpc("get_recipient_avatar", { p_account_number: n });
+      if (id === reqId.current && typeof url === "string" && url) setCandidateAvatar(url);
+    }
   };
 
   // Auto-search as soon as a 10-digit number is entered
@@ -701,10 +709,17 @@ ${footer}`,
                   {isInternal && lookupState === "found" && candidate && (
                     <div className="rounded-2xl border border-border bg-muted/40 p-4">
                       <p className="text-xs text-muted-foreground">Account found. Is this the right person?</p>
-                      <p className="mt-1 font-semibold">
-                        {`${candidate.first_name || ""} ${candidate.last_name || ""}`.trim()}
-                      </p>
-                      <p className="text-xs text-muted-foreground">{candidate.email}</p>
+                      <div className="mt-2 flex items-center gap-3">
+                        <Avatar className="h-12 w-12">
+                          {candidateAvatar && <AvatarImage src={candidateAvatar} alt="" className="object-cover" />}
+                          <AvatarFallback className="bg-primary/15 font-semibold text-primary">
+                            {`${candidate.first_name?.[0] || ""}${candidate.last_name?.[0] || ""}`.toUpperCase() || "?"}
+                          </AvatarFallback>
+                        </Avatar>
+                        <p className="font-semibold">
+                          {`${candidate.first_name || ""} ${candidate.last_name || ""}`.trim()}
+                        </p>
+                      </div>
                       <div className="mt-3 flex gap-2">
                         <Button type="button" size="sm" className="rounded-xl bg-gradient-primary" onClick={confirmCandidate}>
                           Yes, use this account
