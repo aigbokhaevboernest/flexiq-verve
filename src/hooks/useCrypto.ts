@@ -12,13 +12,27 @@ export const fmtCrypto = (n: number, symbol: string, maxDecimals = 8) => {
 };
 export const fmtUsd = (n: number) => (Number(n) || 0).toLocaleString(undefined, { style: "currency", currency: "USD" });
 
+let lastPriceSync = 0;
+/** Ask the server to refresh live prices (it skips coins updated in the last minute). Never blocks or fails the page. */
+const syncPrices = async () => {
+  if (Date.now() - lastPriceSync < 60_000) return;
+  lastPriceSync = Date.now();
+  try {
+    await supabase.functions.invoke("crypto-prices");
+  } catch {
+    /* keep the last stored price */
+  }
+};
+
 export function useCryptoHoldings() {
   const { user } = useAuth();
   return useQuery({
     queryKey: ["crypto-holdings", user?.id],
     enabled: !!user,
     staleTime: 30_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
+      await syncPrices();
       const [a, w] = await Promise.all([
         (supabase as any).from("crypto_assets").select("*").eq("enabled", true).order("sort"),
         (supabase as any).from("crypto_wallets").select("id,symbol,balance,deposit_address").eq("user_id", user!.id),
