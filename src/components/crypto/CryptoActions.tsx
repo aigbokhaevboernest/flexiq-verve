@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "framer-motion";
@@ -14,8 +13,8 @@ import {
   ChevronDown,
   ClipboardPaste,
   Copy,
+  Delete,
   ExternalLink,
-  Headphones,
   Loader2,
   ShoppingCart,
   Tag,
@@ -317,17 +316,77 @@ const ReceiveFlow = ({ c }: { c: Ctx }) => {
   );
 };
 
+/* ---------- step-by-step helpers (send + buy) ---------- */
+
+const StepHeader = ({ step, total, title, onBack }: { step: number; total: number; title: string; onBack?: () => void }) => (
+  <div className="space-y-3">
+    <div className="flex items-center gap-1.5">
+      {Array.from({ length: total }).map((_, i) => (
+        <span key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
+          <motion.span
+            className="block h-full rounded-full bg-primary"
+            initial={false}
+            animate={{ width: i < step ? "100%" : "0%" }}
+            transition={{ duration: 0.3, ease: EASE }}
+          />
+        </span>
+      ))}
+    </div>
+    <div className="flex items-center gap-2">
+      {onBack && (
+        <button type="button" aria-label="Back" onClick={onBack} className="-ml-1.5 rounded-full p-1.5 text-muted-foreground transition hover:bg-muted active:scale-90">
+          <ArrowLeft className="h-4 w-4" />
+        </button>
+      )}
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Step {step} of {total} · {title}</p>
+    </div>
+  </div>
+);
+
+const EXTERNAL_BUY_URL = "https://www.google.com"; // external provider the Buy flow hands off to
+
+const Keypad = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => {
+  const press = (k: string) => {
+    if (k === "back") return onChange(value.slice(0, -1));
+    if (k === "." && (value.includes(".") || value === "")) return onChange(k === "." && value === "" ? "0." : value);
+    if (value === "0" && k !== ".") return onChange(k);
+    onChange(cleanAmount(value + k));
+  };
+  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back"];
+  return (
+    <div className="grid grid-cols-3 gap-1">
+      {keys.map((k) => (
+        <button key={k} type="button" onClick={() => press(k)} className="flex h-14 items-center justify-center rounded-2xl text-2xl font-semibold transition active:scale-90 active:bg-muted">
+          {k === "back" ? <Delete className="h-6 w-6" /> : k}
+        </button>
+      ))}
+    </div>
+  );
+};
+
+type SendPage = "coin" | "to" | "amount" | "review";
+const SEND_PAGES: SendPage[] = ["coin", "to", "amount", "review"];
+const SEND_TITLES: Record<SendPage, string> = { coin: "Coin", to: "Recipient", amount: "Amount", review: "Review" };
+
 const SendFlow = ({ c }: { c: Ctx }) => {
   const f = useFlow(c, "send", "Sending…");
+  const [page, setPage] = useState<SendPage>(c.locked ? "to" : "coin");
   const [sym, setSym] = useState(c.locked ?? c.rows[0]?.asset.symbol ?? "BTC");
   const [to, setTo] = useState("");
   const [amt, setAmt] = useState("");
   const row = c.rows.find((r) => r.asset.symbol === sym) ?? c.rows[0];
   const n = Number(amt) || 0;
   const usd = n * (row?.asset.price_usd ?? 0);
-  const addrOk = to.trim().length >= 14;
-  const err = n > (row?.balance ?? 0) ? "More than your balance" : !addrOk && to ? "Enter a valid wallet address" : "";
-  const valid = n > 0 && n <= (row?.balance ?? 0) && addrOk;
+  const addr = to.trim();
+  const addrOk = addr.length >= 14;
+  const balance = row?.balance ?? 0;
+  const amtErr = n > balance ? "More than your balance" : "";
+  const amtOk = n > 0 && n <= balance;
+  const first = c.locked ? 1 : 0; // coin page is skipped on a coin's own page
+  const idx = SEND_PAGES.indexOf(page);
+  const total = SEND_PAGES.length - first;
+  const stepNo = idx + 1 - first;
+  const back = idx > first ? () => setPage(SEND_PAGES[idx - 1]) : undefined;
 
   const paste = async () => {
     try {
@@ -345,130 +404,151 @@ const SendFlow = ({ c }: { c: Ctx }) => {
     body = f.result?.pending ? (
       <Done title="Sent for approval" reference={f.result?.reference} text={`${fmtCrypto(n, sym)} is on hold while our team reviews this larger transfer. You'll get an email once it's approved, or the coins return to your wallet if it isn't.`} onClose={c.onClose} />
     ) : (
-      <Done title="Transaction sent" reference={f.result?.reference} text={`${fmtCrypto(n, sym)} is on its way to ${to.trim().slice(0, 8)}…${to.trim().slice(-6)}.`} onClose={c.onClose} />
+      <Done title="Transaction sent" reference={f.result?.reference} text={`${fmtCrypto(n, sym)} is on its way to ${addr.slice(0, 8)}…${addr.slice(-6)}.`} onClose={c.onClose} />
     );
-  else if (f.step === "review")
+  else {
+    let inner: React.ReactNode;
+    if (page === "coin")
+      inner = (
+        <div className="space-y-5">
+          <CoinPick c={c} value={sym} onChange={(s) => { setSym(s); setAmt(""); }} label="Which coin do you want to send?" />
+          <CoinHeader row={row} />
+          <Primary onClick={() => setPage("to")}>Continue</Primary>
+        </div>
+      );
+    else if (page === "to")
+      inner = (
+        <div className="space-y-5">
+          <CoinHeader row={row} />
+          <Field label="Recipient address" hint={addr && !addrOk ? <span className="text-destructive">Enter a valid wallet address</span> : `Paste or type the ${sym} address you're sending to.`}>
+            <div className="relative">
+              <input className={`${inputCls} pr-24 font-mono text-sm`} value={to} onChange={(e) => setTo(e.target.value)} placeholder={`${sym} address`} spellCheck={false} autoComplete="off" />
+              <button type="button" onClick={paste} className="absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-lg bg-muted px-2.5 py-1.5 text-xs font-bold text-primary transition hover:bg-muted/70 active:scale-95">
+                <ClipboardPaste className="h-3.5 w-3.5" /> Paste
+              </button>
+            </div>
+          </Field>
+          <div className="flex gap-2 rounded-xl bg-warning/10 p-3 text-xs text-warning">
+            <TriangleAlert className="h-4 w-4 shrink-0" />
+            <p>Make sure the address is on the {row?.asset.network} network. Crypto sent to the wrong network or address can't be recovered.</p>
+          </div>
+          <Primary disabled={!addrOk} onClick={() => setPage("amount")}>Continue</Primary>
+        </div>
+      );
+    else if (page === "amount")
+      inner = (
+        <div className="space-y-5">
+          <div className="text-center">
+            <p className="text-xs text-muted-foreground">Sending to {addr.slice(0, 8)}…{addr.slice(-6)}</p>
+            <div className="mt-3 flex items-center justify-center gap-2">
+              <CoinLogo symbol={sym} className="h-9 w-9" />
+              <input
+                className="w-full max-w-[220px] bg-transparent text-center font-display text-4xl font-bold tabular-nums outline-none placeholder:text-muted-foreground/40"
+                inputMode="decimal"
+                value={amt}
+                onChange={(e) => setAmt(cleanAmount(e.target.value))}
+                placeholder="0"
+                autoFocus
+              />
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">≈ {fmtUsd(usd)} · {sym}</p>
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {([["25%", 0.25], ["50%", 0.5], ["75%", 0.75], ["MAX", 1]] as const).map(([l, p]) => (
+              <button key={l} type="button" onClick={() => setAmt(String(Math.floor(balance * p * 1e8) / 1e8))} className="h-10 rounded-xl bg-muted text-sm font-semibold transition hover:bg-muted/70 active:scale-95">{l}</button>
+            ))}
+          </div>
+          <p className={`text-center text-xs ${amtErr ? "font-medium text-destructive" : "text-muted-foreground"}`}>{amtErr || `Available ${fmtCrypto(balance, sym, 6)}`}</p>
+          <Primary disabled={!amtOk} onClick={() => setPage("review")}>Review</Primary>
+        </div>
+      );
+    else
+      inner = (
+        <div className="space-y-5">
+          <div className="text-center">
+            <CoinLogo symbol={sym} className="mx-auto h-12 w-12" />
+            <p className="mt-3 font-display text-3xl font-bold tabular-nums">{fmtCrypto(n, sym)}</p>
+            <p className="text-sm text-muted-foreground">≈ {fmtUsd(usd)}</p>
+          </div>
+          <Summary rows={[["To", addr], ["Network", row.asset.network], ["Network fee", "Free"], ["Total", fmtCrypto(n, sym)]]} />
+          <p className="text-center text-xs text-muted-foreground">Check the address carefully. Crypto transfers can't be reversed.</p>
+          <Primary onClick={() => f.submit({ symbol: sym, amount: n, address: addr })}>Confirm send</Primary>
+        </div>
+      );
     body = (
       <div className="space-y-5">
-        <div className="text-center">
-          <CoinLogo symbol={sym} className="mx-auto h-12 w-12" />
-          <p className="mt-3 font-display text-3xl font-bold tabular-nums">{fmtCrypto(n, sym)}</p>
-          <p className="text-sm text-muted-foreground">≈ {fmtUsd(usd)}</p>
-        </div>
-        <Summary rows={[["To", to.trim()], ["Network", row.asset.network], ["Network fee", "Free"], ["Total", fmtCrypto(n, sym)]]} />
-        <div className="grid grid-cols-2 gap-3">
-          <Secondary onClick={() => f.setStep("form")}>Edit</Secondary>
-          <Primary onClick={() => f.submit({ symbol: sym, amount: n, address: to.trim() })}>Confirm send</Primary>
-        </div>
+        <StepHeader step={stepNo} total={total} title={SEND_TITLES[page]} onBack={back} />
+        <Stage k={page}>{inner}</Stage>
       </div>
     );
-  else
-    body = (
-      <div className="space-y-5">
-        <CoinPick c={c} value={sym} onChange={(s) => { setSym(s); setAmt(""); }} label="Coin" />
-        <Field label="Recipient address">
-          <div className="relative">
-            <input className={`${inputCls} pr-24 font-mono text-sm`} value={to} onChange={(e) => setTo(e.target.value)} placeholder={`${sym} address`} spellCheck={false} autoComplete="off" />
-            <button type="button" onClick={paste} className="absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-lg bg-muted px-2.5 py-1.5 text-xs font-bold text-primary transition hover:bg-muted/70 active:scale-95">
-              <ClipboardPaste className="h-3.5 w-3.5" /> Paste
-            </button>
-          </div>
-        </Field>
-        <Field label="Amount" hint={<>≈ {fmtUsd(usd)} · Available {fmtCrypto(row?.balance ?? 0, sym, 6)}</>}>
-          <div className="relative">
-            <input className={`${inputCls} pr-16`} inputMode="decimal" value={amt} onChange={(e) => setAmt(cleanAmount(e.target.value))} placeholder="0.00" />
-            <button type="button" onClick={() => setAmt(String(row?.balance ?? 0))} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-muted px-2.5 py-1.5 text-xs font-bold text-primary transition hover:bg-muted/70 active:scale-95">MAX</button>
-          </div>
-        </Field>
-        {err && <p className="-mt-2 text-xs font-medium text-destructive">{err}</p>}
-        <Primary disabled={!valid} onClick={() => f.setStep("review")}>Review</Primary>
-      </div>
-    );
-  return <Stage k={f.step}>{body}</Stage>;
+  }
+  return <Stage k={f.step === "work" || f.step === "done" ? f.step : "pages"}>{body}</Stage>;
 };
 
+type BuyPage = "amount" | "review" | "provider";
+const BUY_PAGES: BuyPage[] = ["amount", "review", "provider"];
+const BUY_TITLES: Record<BuyPage, string> = { amount: "Amount", review: "Review", provider: "Provider" };
+
 const BuyFlow = ({ c }: { c: Ctx }) => {
-  const f = useFlow(c, "buy", "Buying…");
-  const navigate = useNavigate();
-  const [via, setVia] = useState<"wallet" | "external">("wallet");
-  const [redirected, setRedirected] = useState(false);
+  const [page, setPage] = useState<BuyPage>("amount");
   const [sym, setSym] = useState(c.locked ?? c.rows[0]?.asset.symbol ?? "BTC");
-  const [amt, setAmt] = useState("100");
+  const [amt, setAmt] = useState("");
   const row = c.rows.find((r) => r.asset.symbol === sym) ?? c.rows[0];
   const n = Number(amt) || 0; // account currency
   const price = row?.asset.price_usd ?? 0;
   const get = price > 0 ? n / c.fx / price : 0;
-  const enough = n <= c.fiatBalance;
+  const idx = BUY_PAGES.indexOf(page);
+  const back = idx > 0 ? () => setPage(BUY_PAGES[idx - 1]) : undefined;
 
-  let body: React.ReactNode;
-  if (f.step === "work") body = <Processing text="Buying…" />;
-  else if (f.step === "done")
-    body = <Done title="Purchase complete" reference={f.result?.reference} text={`${fmtCrypto(Number(f.result?.amount ?? get), sym, 8)} added to your ${sym} wallet.`} onClose={c.onClose} />;
-  else if (redirected)
-    body = (
-      <div className="flex flex-col items-center gap-3 py-6 text-center">
-        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 text-primary"><ExternalLink className="h-7 w-7" /></span>
-        <h3 className="font-display text-xl font-bold">Buy with an external provider</h3>
-        <p className="max-w-xs text-sm text-muted-foreground">Open your browser or a crypto app and buy {row?.asset.name ?? "crypto"} from an external provider of your choice.</p>
-        <p className="max-w-xs text-sm text-muted-foreground">Then send it to your {sym} address{row ? ` on the ${row.asset.network} network` : ""} and it will show here. Need help? Contact support and we'll assist you.</p>
-        <div className="mt-2 grid w-full grid-cols-2 gap-3">
-          <Secondary onClick={c.onClose}>Close</Secondary>
-          <Primary onClick={() => { c.onClose(); navigate("/dashboard/support"); }}><Headphones className="h-4 w-4" /> Contact support</Primary>
+  let inner: React.ReactNode;
+  if (page === "amount")
+    inner = (
+      <div className="space-y-4">
+        <CoinPick c={c} value={sym} onChange={setSym} label="Coin to buy" />
+        <div className="py-3 text-center">
+          <p className="font-display text-5xl font-bold tabular-nums">
+            <span className="mr-1 text-3xl text-muted-foreground">{c.currency}</span>
+            <span className={n > 0 ? "" : "text-muted-foreground/40"}>{amt || "0"}</span>
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">≈ {fmtCrypto(get, sym, 8)}{price > 0 ? ` · 1 ${sym} = ${fmtUsd(price)}` : ""}</p>
         </div>
+        <Keypad value={amt} onChange={setAmt} />
+        <Primary disabled={n <= 0} onClick={() => setPage("review")}>Continue</Primary>
       </div>
     );
-  else if (f.step === "review")
-    body = (
+  else if (page === "review")
+    inner = (
       <div className="space-y-5">
         <div className="text-center">
           <CoinLogo symbol={sym} className="mx-auto h-12 w-12" />
           <p className="mt-3 font-display text-3xl font-bold tabular-nums">{fmtCrypto(get, sym, 8)}</p>
           <p className="text-sm text-muted-foreground">for {money(n, c.currency)}</p>
         </div>
-        <Summary rows={[["Pay from", "Main balance"], ["Rate", `1 ${sym} = ${fmtUsd(price)}`], ["Fee", "Free"], ["You pay", money(n, c.currency)]]} />
-        <div className="grid grid-cols-2 gap-3">
-          <Secondary onClick={() => f.setStep("form")}>Edit</Secondary>
-          <Primary onClick={() => f.submit({ symbol: sym, amount: n })}>Confirm purchase</Primary>
-        </div>
+        <Summary rows={[["Coin", `${row?.asset.name ?? sym} (${sym})`], ["Network", row?.asset.network ?? "-"], ["Rate", price > 0 ? `1 ${sym} = ${fmtUsd(price)}` : "-"], ["You pay", money(n, c.currency)]]} />
+        <Primary onClick={() => setPage("provider")}>Continue</Primary>
       </div>
     );
   else
-    body = (
-      <div className="space-y-5">
-        <CoinPick c={c} value={sym} onChange={setSym} label="Coin to buy" />
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 text-sm font-semibold">
-          {([["wallet", "Pay with balance"], ["external", "External provider"]] as const).map(([k, l]) => (
-            <button key={k} type="button" onClick={() => setVia(k)} className={`h-9 rounded-lg transition-all duration-200 ${via === k ? "bg-card shadow" : "text-muted-foreground"}`}>{l}</button>
-          ))}
-        </div>
-        <Field label={`Amount (${c.currency})`} hint={via === "wallet" ? <>Available {money(c.fiatBalance, c.currency)}</> : undefined}>
-          <div className="relative">
-            <input className={`${inputCls} pr-16`} inputMode="decimal" value={amt} onChange={(e) => setAmt(cleanAmount(e.target.value))} placeholder="0" />
-            {via === "wallet" && (
-              <button type="button" onClick={() => setAmt(String(Math.floor(c.fiatBalance * 100) / 100))} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-muted px-2.5 py-1.5 text-xs font-bold text-primary transition hover:bg-muted/70 active:scale-95">MAX</button>
-            )}
-          </div>
-        </Field>
-        <div className="grid grid-cols-4 gap-2">
-          {[50, 100, 250, 500].map((v) => (
-            <button key={v} type="button" onClick={() => setAmt(String(v))} className={`h-10 rounded-xl text-sm font-semibold transition-all duration-200 ${Number(amt) === v ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-muted/70"}`}>{v}</button>
-          ))}
-        </div>
-        <Summary rows={[["You get (approx.)", fmtCrypto(get, sym, 6)], ["Rate", `1 ${sym} = ${fmtUsd(price)}`]]} />
-        {via === "wallet" ? (
-          <>
-            {!enough && n > 0 && <p className="-mt-2 text-xs font-medium text-destructive">More than your available balance</p>}
-            {price <= 0 && <p className="-mt-2 text-xs font-medium text-destructive">Price isn't available yet</p>}
-            <Primary disabled={n <= 0 || !enough || price <= 0} onClick={() => f.setStep("review")}>Review</Primary>
-          </>
-        ) : (
-          <Primary disabled={n <= 0} onClick={() => setRedirected(true)}>
-            Continue
+    inner = (
+      <div className="flex flex-col items-center gap-3 py-4 text-center">
+        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-warning/15 text-warning"><ExternalLink className="h-7 w-7" /></span>
+        <h3 className="font-display text-xl font-bold">Buy currently unavailable here</h3>
+        <p className="max-w-xs text-sm text-muted-foreground">You can't buy {row?.asset.name ?? "crypto"} directly in Flexiq Verve right now. Continue with an external provider to complete your purchase.</p>
+        <p className="max-w-xs text-xs text-muted-foreground">When you're done, send your {sym} to your {row?.asset.network} address from the Receive screen and it will show up here.</p>
+        <div className="mt-3 w-full">
+          <Primary onClick={() => { window.open(EXTERNAL_BUY_URL, "_blank", "noopener,noreferrer"); c.onClose(); }}>
+            Continue on external provider
           </Primary>
-        )}
+        </div>
       </div>
     );
-  return <Stage k={redirected ? "redirect" : f.step}>{body}</Stage>;
+
+  return (
+    <div className="space-y-5">
+      <StepHeader step={idx + 1} total={BUY_PAGES.length} title={BUY_TITLES[page]} onBack={back} />
+      <Stage k={page}>{inner}</Stage>
+    </div>
+  );
 };
 
 const SwapFlow = ({ c }: { c: Ctx }) => {
