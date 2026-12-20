@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, ArrowLeft, ArrowLeftRight, ArrowUpRight, Gauge, History, Plus, Send, X } from "lucide-react";
@@ -59,8 +59,6 @@ const CurrencyWalletDetail = () => {
   const { currency: currencyParam } = useParams<{ currency: string }>();
   const currency = (currencyParam || "").toUpperCase();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const withdrawRef = useRef<() => void>();
   const qc = useQueryClient();
   const { user } = useAuth();
   const { data: account } = useAccount();
@@ -135,15 +133,6 @@ const CurrencyWalletDetail = () => {
   });
 
   // "Send from" on a transfer page sends people here with ?withdraw=1: open the withdraw form once
-  // (runs after every render: it waits until the page has finished loading and the handler below is ready)
-  useEffect(() => {
-    if (searchParams.get("withdraw") !== "1" || !withdrawRef.current) return;
-    const next = new URLSearchParams(searchParams);
-    next.delete("withdraw");
-    setSearchParams(next, { replace: true });
-    withdrawRef.current();
-  });
-
   // Full profile (same key/shape as CurrencyWallets): primary currency + balance breakdown
   const { data: profile, isLoading: profileLoading } = useQuery<ProfileRow | null>({
     queryKey: ["profile-primary", user?.id],
@@ -293,8 +282,6 @@ const CurrencyWalletDetail = () => {
     resetWithdrawForm();
     setWithdrawOpen(true);
   };
-
-  withdrawRef.current = onWithdrawClick;
 
   const switchType = (t: WithdrawType) => {
     if (t === wType) return;

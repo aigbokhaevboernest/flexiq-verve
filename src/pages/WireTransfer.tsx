@@ -53,10 +53,9 @@ const WireTransfer = () => {
   const { toast } = useToast();
   const { user } = useAuth();
   // total = primary + every opened secondary account (same as the dashboard)
-  const { account, available: availableBalance, sources, source, setSource } = useSendFrom();
+  const { account, available: availableBalance, sources, source, setSource, wallet, currency } = useSendFrom();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const currency = account?.currency || "USD";
 
   const [form, setForm] = useState({
     amount: "",
@@ -162,6 +161,7 @@ const WireTransfer = () => {
       account_type: form.accountType,
       description: `Wire transfer to ${fullName}`,
       metadata: {
+        ...(wallet ? { wallet_withdraw: true, wallet_id: wallet.id, wallet_currency: currency } : {}),
         swift: form.swift, routing: form.routing, account_type: form.accountType,
         zip: form.zipCode, address: form.address, bank_zip: form.bankZip, account_name: form.accountName,
       },
@@ -184,8 +184,20 @@ const WireTransfer = () => {
     // Verified → status must be "pending" (undo any cancel that raced in as the gate closed)
     await (supabase as any).from("transactions").update({ status: "pending" }).eq("id", txId);
 
+    // Digital wallet: take the amount out of that wallet (atomic, checks owner and balance)
+    if (wallet) {
+      const { error: wErr } = await (supabase as any).rpc("debit_currency_wallet", { p_wallet_id: wallet.id, p_amount: amt });
+      if (wErr) {
+        await (supabase as any).from("transactions").update({ status: "failed" }).eq("id", txId);
+        qc.invalidateQueries({ queryKey: ["transactions"] });
+        return toast({ title: "Insufficient funds", description: wErr.message, variant: "destructive" });
+      }
+      await (supabase as any).rpc("mark_tx_debited", { p_tx_id: txId });
+      qc.invalidateQueries({ queryKey: ["currency-wallets"] });
+    }
+
     // Take the amount out of the combined balance exactly once.
-    const plan = planDeduction(account, amt, source);
+    const plan = wallet ? { ok: true as const, patch: {} as Record<string, number> } : planDeduction(account, amt, source);
     if (!plan.ok) {
       await (supabase as any).from("transactions").update({ status: "failed" }).eq("id", txId);
       qc.invalidateQueries({ queryKey: ["transactions"] });
@@ -193,7 +205,7 @@ const WireTransfer = () => {
       return toast({ title: "Insufficient funds", variant: "destructive" });
     }
 
-    await (supabase as any).from("profiles").update(plan.patch).eq("id", user.id);
+    if (!wallet) await (supabase as any).from("profiles").update(plan.patch).eq("id", user.id);
     qc.invalidateQueries({ queryKey: ["profile"] });
     qc.invalidateQueries({ queryKey: ["transactions"] });
     qc.invalidateQueries({ queryKey: ["recent-tx"] });

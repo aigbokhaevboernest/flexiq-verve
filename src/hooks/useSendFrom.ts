@@ -3,16 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useAccount } from "@/hooks/useAccount";
-import { getSecondaryAccountTypes } from "@/lib/accountTypes";
+import { getBalanceBreakdown } from "@/hooks/useTotalBalance";
 
-export type SendSourceKey = string; // "balance" | "checking_balance" | "savings_balance" | "retirement_balance" | "wallet:HUF"
+export type SendWallet = { id: string; currency: string; balance: number };
 
 export type SendSource = {
-  key: SendSourceKey;
+  key: string; // "primary" or "wallet:HUF"
   label: string;
   hint: string;
   balance: number;
-  disabled?: boolean;
   /** set for digital wallets: their own currency */
   currency?: string;
 };
@@ -21,58 +20,57 @@ const num = (v: unknown) => {
   const n = Number(v ?? 0);
   return Number.isFinite(n) ? n : 0;
 };
-const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /**
- * 1) the primary account's own balance, 2) the two secondary cards from the dashboard carousel
- * (unopened ones are listed but can't be picked), 3) every digital wallet in another currency.
+ * "Primary" = the total of the primary account and every opened carousel account (same number as the main card),
+ * then each digital wallet that holds money, in its own currency.
  */
-export function getSendSources(profile: any, wallets: { currency: string; balance: number }[] = []): SendSource[] {
-  const opened = (t: string) => profile?.[`${t}_opened`] === true;
-  const ownType = String(profile?.account_type || "").trim();
+export function getSendSources(profile: any, wallets: SendWallet[] = []): SendSource[] {
   const primaryCur = String(profile?.currency || "").toUpperCase();
-
   const list: SendSource[] = [
-    { key: "balance", label: "Primary balance", hint: ownType ? `${cap(ownType.toLowerCase())} account` : "Primary account", balance: Math.max(num(profile?.balance), 0) },
+    { key: "primary", label: "Primary", hint: "Total balance", balance: getBalanceBreakdown(profile).total },
   ];
-  for (const t of getSecondaryAccountTypes(profile?.account_type)) {
-    list.push({
-      key: `${t}_balance`,
-      label: `${cap(t)} balance`,
-      hint: opened(t) ? `${cap(t)} account` : "Not opened yet",
-      balance: opened(t) ? num(profile?.[`${t}_balance`]) : 0,
-      disabled: !opened(t),
-    });
-  }
   for (const w of wallets) {
     const cur = String(w.currency).toUpperCase();
-    if (cur === primaryCur) continue;
+    if (cur === primaryCur || !(num(w.balance) > 0)) continue;
     list.push({ key: `wallet:${cur}`, label: `${cur} wallet`, hint: "Digital wallet", balance: num(w.balance), currency: cur });
   }
   return list;
 }
 
-/** Which account a transfer is paid from, and how much that account holds. */
+/** Which balance a transfer is paid from: the primary total or one digital wallet (which sets the transfer currency). */
 export function useSendFrom() {
   const { user } = useAuth();
   const { data: account } = useAccount();
-  const { data: wallets = [] } = useQuery<{ currency: string; balance: number }[]>({
+  const { data: wallets = [] } = useQuery<SendWallet[]>({
     queryKey: ["currency-wallets", user?.id],
     enabled: !!user,
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("currency_wallets").select("id,currency,balance").eq("user_id", user!.id).order("created_at");
       if (error) throw error;
-      return data || [];
+      return (data || []) as SendWallet[];
     },
   });
-  const sources = useMemo(() => getSendSources(account, wallets as any[]), [account, wallets]);
-  const [source, setSource] = useState<SendSourceKey>("balance");
+  const sources = useMemo(() => getSendSources(account, wallets), [account, wallets]);
+  const [source, setSource] = useState<string>("primary");
 
   useEffect(() => {
-    if (!sources.some((s) => s.key === source && !s.disabled)) setSource("balance");
+    if (!sources.some((s) => s.key === source)) setSource("primary");
   }, [sources, source]);
 
   const current = sources.find((s) => s.key === source) ?? sources[0];
-  return { account: account as any, sources, source, setSource, available: current?.balance ?? 0, label: current?.label ?? "Primary balance" };
+  const wallet = current?.currency ? wallets.find((w) => String(w.currency).toUpperCase() === current.currency) ?? null : null;
+  return {
+    account: account as any,
+    sources,
+    source,
+    setSource,
+    available: current?.balance ?? 0,
+    /** the digital wallet being used, or null when paying from the primary total */
+    wallet,
+    /** currency of this transfer */
+    currency: (current?.currency || (account as any)?.currency || "USD") as string,
+    label: current?.label ?? "Primary",
+  };
 }
