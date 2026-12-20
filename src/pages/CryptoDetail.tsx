@@ -101,7 +101,7 @@ const CryptoDetail = () => {
                   const credit = t.type === "credit";
                   return (
                     <li key={t.id}>
-                    <button type="button" onClick={() => setSelTx(t)} className="flex w-full items-center gap-3 py-3 text-left transition-colors hover:bg-muted/50">
+                    <div className="flex w-full items-center gap-3 py-3">
                       <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${credit ? "bg-success/15 text-success" : "bg-destructive/10 text-destructive"}`}>
                         {credit ? <ArrowDownLeft className="h-5 w-5" /> : <ArrowUpRight className="h-5 w-5" />}
                       </span>
@@ -110,7 +110,8 @@ const CryptoDetail = () => {
                         <span className="block text-xs text-muted-foreground">{new Date(t.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
                       </span>
                       <span className={`shrink-0 text-sm font-semibold tabular-nums ${credit ? "text-success" : ""}`}>{credit ? "+" : "-"}{fmtCrypto(Number(t.amount), symbol)}</span>
-                    </button>
+                    <button type="button" onClick={() => setSelTx(t)} className="shrink-0 rounded-full border border-border px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-muted active:scale-95">View</button>
+                    </div>
                     </li>
                   );
                 })}
