@@ -27,6 +27,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAccount, useOpenAccount, formatMoney } from "@/hooks/useAccount";
 import type { SecondaryAccountType } from "@/hooks/useAccount";
+import { getSecondaryAccountTypes } from "@/lib/accountTypes";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -85,35 +86,6 @@ const maskAccountNumber = (raw?: string | null): string => {
   // Group masked digits in blocks of 4 for readability
   const maskedBlocks = "•".repeat(hiddenCount).match(/.{1,4}/g) || [];
   return [...maskedBlocks, last4].join(" ");
-};
-
-/**
- * Determine which secondary account cards to show in the carousel, based
- * on the account type chosen at signup. Pool is {checking, savings,
- * retirement} — business is never a secondary card.
- *
- * Rule: always exactly 2 secondary cards, never duplicating the signup type.
- *  - signup = "checking"   -> secondary = ["savings", "retirement"]
- *  - signup = "savings"    -> secondary = ["checking", "retirement"]
- *  - signup = "retirement" -> secondary = ["checking", "savings"]
- *  - signup = "business" | anything else/unknown
- *                           -> secondary = ["checking", "savings"]
- *
- * Matching is case-insensitive since the exact stored casing of
- * account_type is unconfirmed.
- */
-const getSecondaryAccountTypes = (
-  accountType: string | null | undefined
-): SecondaryAccountType[] => {
-  const normalized = (accountType || "").trim().toLowerCase();
-  const pool: SecondaryAccountType[] = ["checking", "savings", "retirement"];
-
-  if (pool.includes(normalized as SecondaryAccountType)) {
-    return pool.filter((t) => t !== normalized) as SecondaryAccountType[];
-  }
-
-  // business, personal, empty/unknown -> retirement excluded entirely
-  return ["checking", "savings"];
 };
 
 const DashboardHome = () => {

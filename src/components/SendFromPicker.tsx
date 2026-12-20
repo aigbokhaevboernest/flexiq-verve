@@ -2,7 +2,7 @@ import { formatMoney } from "@/hooks/useAccount";
 import type { SendSource, SendSourceKey } from "@/hooks/useSendFrom";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-/** Compact "Send from" dropdown: combined balance (default), primary, then any opened account. */
+/** Compact "Send from" dropdown: the same cards as the dashboard carousel. */
 export const SendFromPicker = ({
   sources,
   value,
@@ -22,10 +22,10 @@ export const SendFromPicker = ({
       </SelectTrigger>
       <SelectContent>
         {sources.map((s) => (
-          <SelectItem key={s.key} value={s.key}>
+          <SelectItem key={s.key} value={s.key} disabled={s.disabled}>
             <span className="flex w-full items-center justify-between gap-6">
               <span>{s.label}</span>
-              <span className="font-semibold tabular-nums">{formatMoney(s.balance, currency)}</span>
+              <span className="font-semibold tabular-nums">{s.disabled ? "Not opened" : formatMoney(s.balance, currency)}</span>
             </span>
           </SelectItem>
         ))}
