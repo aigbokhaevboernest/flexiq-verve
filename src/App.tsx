@@ -56,7 +56,6 @@ import WalletDeposit from "./pages/WalletDeposit.tsx";
 import WalletActivityPage from "./pages/WalletActivityPage.tsx";
 import Crypto from "./pages/Crypto.tsx";
 import CryptoDetail from "./pages/CryptoDetail.tsx";
-import CryptoActivity from "./pages/CryptoActivity.tsx";
 import LockedSavings from "./components/dashboard/LockedSavings.tsx";
 import { SplashScreen } from "./components/SplashScreen";
 import { useSessionTimeout } from "./hooks/useSessionTimeout";
@@ -183,7 +182,6 @@ const App = () => (
                     <Route path="wallets/:currency/deposit" element={<WalletDeposit />} />
                     <Route path="wallets/:currency/activity" element={<WalletActivityPage />} />
                     <Route path="crypto" element={<Crypto />} />
-                    <Route path="crypto/activity" element={<CryptoActivity />} />
                     <Route path="crypto/:symbol" element={<CryptoDetail />} />
                     <Route path="locks" element={<LockedSavings />} />
                     <Route path="loans" element={<Loans />} />
