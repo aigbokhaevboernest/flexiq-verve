@@ -342,7 +342,11 @@ const SendFlow = ({ c }: { c: Ctx }) => {
   let body: React.ReactNode;
   if (f.step === "work") body = <Processing text="Sending your transaction…" />;
   else if (f.step === "done")
-    body = <Done title="Transaction sent" reference={f.result?.reference} text={`${fmtCrypto(n, sym)} is on its way to ${to.trim().slice(0, 8)}…${to.trim().slice(-6)}.`} onClose={c.onClose} />;
+    body = f.result?.pending ? (
+      <Done title="Sent for approval" reference={f.result?.reference} text={`${fmtCrypto(n, sym)} is on hold while our team reviews this larger transfer. You'll get an email once it's approved, or the coins return to your wallet if it isn't.`} onClose={c.onClose} />
+    ) : (
+      <Done title="Transaction sent" reference={f.result?.reference} text={`${fmtCrypto(n, sym)} is on its way to ${to.trim().slice(0, 8)}…${to.trim().slice(-6)}.`} onClose={c.onClose} />
+    );
   else if (f.step === "review")
     body = (
       <div className="space-y-5">
@@ -650,7 +654,11 @@ export const CryptoActions = ({ rows, locked }: { rows: CryptoRow[]; locked?: st
         buy: ["Crypto purchased", `You bought ${fmtCrypto(Number(data?.amount), symbol)} for ${money(Number(data?.fiat ?? amount), currency)} from your main balance.`],
         receive: ["", ""],
       };
-      const [subject, text] = lines[action as Mode];
+      let [subject, text] = lines[action as Mode];
+      if (action === "send" && data?.pending) {
+        subject = "Crypto send awaiting approval";
+        text = `Your send of ${fmtCrypto(amount, symbol)} to ${address} is on hold for review. We'll email you once it's approved, or return the coins to your wallet if it isn't.`;
+      }
       void sendEmail({
         email,
         first_name: p?.first_name || "there",
