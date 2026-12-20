@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { ChevronRight, Coins } from "lucide-react";
+import { ChevronRight, Coins, History } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fmtCrypto, fmtUsd, useCryptoHoldings } from "@/hooks/useCrypto";
 import { useAccount } from "@/hooks/useAccount";
@@ -37,6 +37,19 @@ const Crypto = () => {
       </div>
 
       {!isLoading && data && data.rows.length > 0 && <CryptoActions rows={data.rows} />}
+
+      <button
+        type="button"
+        onClick={() => navigate("/dashboard/crypto/activity")}
+        className="flex w-full items-center gap-3 rounded-2xl bg-card p-4 text-left shadow-elev transition-transform active:scale-[0.99] hover:bg-muted/50"
+      >
+        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary"><History className="h-5 w-5" /></span>
+        <span className="flex-1">
+          <span className="block text-sm font-semibold">Activity</span>
+          <span className="block text-xs text-muted-foreground">All sends, receives, swaps, buys and sells</span>
+        </span>
+        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+      </button>
 
       <div className="rounded-3xl bg-card p-2 shadow-elev">
         {isLoading ? (
