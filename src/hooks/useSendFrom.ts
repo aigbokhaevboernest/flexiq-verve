@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAccount } from "@/hooks/useAccount";
 import { getSecondaryAccountTypes } from "@/lib/accountTypes";
 
-export type SendSourceKey = "combined" | "checking_balance" | "savings_balance" | "retirement_balance";
+export type SendSourceKey = "combined" | "balance" | "checking_balance" | "savings_balance" | "retirement_balance";
 
 export type SendSource = { key: SendSourceKey; label: string; hint: string; balance: number; disabled?: boolean };
 
@@ -13,8 +13,8 @@ const num = (v: unknown) => {
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /**
- * Same cards as the dashboard carousel: the primary card (the total balance) plus the two
- * secondary cards for this account type. A secondary account that isn't opened yet is listed but can't be picked.
+ * 1) Combined balance (total of everything), 2) the primary account's own balance, then
+ * 3) the two secondary cards from the dashboard carousel. A secondary account that isn't opened yet is listed but can't be picked.
  */
 export function getSendSources(profile: any): SendSource[] {
   const opened = (t: string) => profile?.[`${t}_opened`] === true;
@@ -22,7 +22,11 @@ export function getSendSources(profile: any): SendSource[] {
   const own = Math.max(num(profile?.balance), 0);
   const total = Math.round((own + part("checking") + part("savings") + part("retirement")) * 100) / 100;
 
-  const list: SendSource[] = [{ key: "combined", label: "Primary balance", hint: "Total balance", balance: total }];
+  const ownType = String(profile?.account_type || "").trim();
+  const list: SendSource[] = [
+    { key: "combined", label: "Combined balance", hint: "Total balance", balance: total },
+    { key: "balance", label: "Primary balance", hint: ownType ? `${cap(ownType.toLowerCase())} account` : "Primary account", balance: own },
+  ];
   for (const t of getSecondaryAccountTypes(profile?.account_type)) {
     list.push({
       key: `${t}_balance` as SendSourceKey,
@@ -46,5 +50,5 @@ export function useSendFrom() {
   }, [sources, source]);
 
   const current = sources.find((s) => s.key === source) ?? sources[0];
-  return { account: account as any, sources, source, setSource, available: current?.balance ?? 0, label: current?.label ?? "Primary balance" };
+  return { account: account as any, sources, source, setSource, available: current?.balance ?? 0, label: current?.label ?? "Combined balance" };
 }
