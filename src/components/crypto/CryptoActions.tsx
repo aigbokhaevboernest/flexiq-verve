@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "framer-motion";
@@ -14,6 +15,7 @@ import {
   ClipboardPaste,
   Copy,
   ExternalLink,
+  Headphones,
   Loader2,
   ShoppingCart,
   Tag,
@@ -34,7 +36,8 @@ import { fmtCrypto, fmtUsd, type CryptoAsset, type CryptoWallet } from "@/hooks/
 export type CryptoRow = { asset: CryptoAsset; wallet?: CryptoWallet; balance: number; usd: number };
 type Mode = "send" | "receive" | "buy" | "swap" | "sell";
 
-const BITCOIN_COM = "https://www.bitcoin.com/";
+const MIN_WORK_MS = 1500; // short pause so a completed action never feels instant
+const wait = (ms: number) => new Promise((res) => setTimeout(res, ms));
 const SWAP_FEE = 0.005; // 0.5%
 const SELL_FEE = 0.01; // 1%
 const EASE = [0.32, 0.72, 0, 1] as const;
@@ -264,7 +267,7 @@ const useFlow = (c: Ctx, action: Mode, workText: string) => {
   const submit = async (args: { symbol: string; amount: number; toSymbol?: string; address?: string }) => {
     setStep("work");
     try {
-      const r = await c.run({ action, ...args });
+      const [r] = await Promise.all([c.run({ action, ...args }), wait(MIN_WORK_MS)]);
       setResult(r);
       setStep("done");
     } catch (e: any) {
@@ -382,7 +385,8 @@ const SendFlow = ({ c }: { c: Ctx }) => {
 
 const BuyFlow = ({ c }: { c: Ctx }) => {
   const f = useFlow(c, "buy", "Buying…");
-  const [via, setVia] = useState<"wallet" | "bitcoincom">("wallet");
+  const navigate = useNavigate();
+  const [via, setVia] = useState<"wallet" | "external">("wallet");
   const [redirected, setRedirected] = useState(false);
   const [sym, setSym] = useState(c.locked ?? c.rows[0]?.asset.symbol ?? "BTC");
   const [amt, setAmt] = useState("100");
@@ -398,13 +402,15 @@ const BuyFlow = ({ c }: { c: Ctx }) => {
     body = <Done title="Purchase complete" reference={f.result?.reference} text={`${fmtCrypto(Number(f.result?.amount ?? get), sym, 8)} added to your ${sym} wallet.`} onClose={c.onClose} />;
   else if (redirected)
     body = (
-      <div className="flex flex-col items-center gap-3 py-8 text-center">
+      <div className="flex flex-col items-center gap-3 py-6 text-center">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 text-primary"><ExternalLink className="h-7 w-7" /></span>
-        <h3 className="font-display text-xl font-bold">Continue on Bitcoin.com</h3>
-        <p className="max-w-xs text-sm text-muted-foreground">We opened Bitcoin.com in a new tab. If it didn't open, use the button below.</p>
-        <a href={BITCOIN_COM} target="_blank" rel="noopener noreferrer" className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-primary text-sm font-semibold text-primary-foreground">
-          Open Bitcoin.com <ExternalLink className="h-4 w-4" />
-        </a>
+        <h3 className="font-display text-xl font-bold">Buy with an external provider</h3>
+        <p className="max-w-xs text-sm text-muted-foreground">Open your browser or a crypto app and buy {row?.asset.name ?? "crypto"} from an external provider of your choice.</p>
+        <p className="max-w-xs text-sm text-muted-foreground">Then send it to your {sym} address{row ? ` on the ${row.asset.network} network` : ""} and it will show here. Need help? Contact support and we'll assist you.</p>
+        <div className="mt-2 grid w-full grid-cols-2 gap-3">
+          <Secondary onClick={c.onClose}>Close</Secondary>
+          <Primary onClick={() => { c.onClose(); navigate("/dashboard/support"); }}><Headphones className="h-4 w-4" /> Contact support</Primary>
+        </div>
       </div>
     );
   else if (f.step === "review")
@@ -427,7 +433,7 @@ const BuyFlow = ({ c }: { c: Ctx }) => {
       <div className="space-y-5">
         <CoinPick c={c} value={sym} onChange={setSym} label="Coin to buy" />
         <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 text-sm font-semibold">
-          {([["wallet", "Pay with balance"], ["bitcoincom", "Bitcoin.com"]] as const).map(([k, l]) => (
+          {([["wallet", "Pay with balance"], ["external", "External provider"]] as const).map(([k, l]) => (
             <button key={k} type="button" onClick={() => setVia(k)} className={`h-9 rounded-lg transition-all duration-200 ${via === k ? "bg-card shadow" : "text-muted-foreground"}`}>{l}</button>
           ))}
         </div>
@@ -452,8 +458,8 @@ const BuyFlow = ({ c }: { c: Ctx }) => {
             <Primary disabled={n <= 0 || !enough || price <= 0} onClick={() => f.setStep("review")}>Review</Primary>
           </>
         ) : (
-          <Primary disabled={n <= 0} onClick={() => { setRedirected(true); window.open(BITCOIN_COM, "_blank", "noopener,noreferrer"); }}>
-            Continue to Bitcoin.com <ExternalLink className="h-4 w-4" />
+          <Primary disabled={n <= 0} onClick={() => setRedirected(true)}>
+            Continue
           </Primary>
         )}
       </div>
