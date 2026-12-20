@@ -1,1 +1,4 @@
 project_id = "nzideivdechbxhepmlvz"
+
+[functions.external-credit]
+verify_jwt = false
