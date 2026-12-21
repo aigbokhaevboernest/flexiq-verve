@@ -193,10 +193,16 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
       wrapEl.style.width = `${barW.toFixed(2)}px`;
       wrapEl.style.height = `${barH.toFixed(2)}px`;
       wrapEl.style.maxWidth = "none";
+      // Icon and label are taken out of the layout and moved with transforms only, so
+      // nothing reflows and the icon never jitters while the bar changes size.
+      const iconY = (-8 * (1 - c)).toFixed(2);
+      const labelY = (6 * (1 - c) + 3).toFixed(2);
+      wrapEl.querySelectorAll<HTMLElement>("[data-nav-icon]").forEach((el) => {
+        el.style.transform = `translate3d(-50%,calc(-50% + ${iconY}px),0)`;
+      });
       wrapEl.querySelectorAll<HTMLElement>("[data-nav-label]").forEach((l) => {
-        l.style.opacity = (Math.max(0, 1 - c * 2.4)).toFixed(2);
-        l.style.maxHeight = `${(16 * (1 - c)).toFixed(2)}px`;
-        l.style.marginTop = `${(2 * (1 - c)).toFixed(2)}px`;
+        l.style.opacity = Math.max(0, 1 - c * 2.4).toFixed(2);
+        l.style.transform = `translate3d(0,${labelY}px,0)`;
       });
     }
     trackW.current = barW - 8;
@@ -450,13 +456,17 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
   };
 
   const tabClass = (active: boolean) =>
-    `flex flex-1 flex-col items-center justify-center whitespace-nowrap text-[11px] ${
+    `relative flex flex-1 items-center justify-center whitespace-nowrap text-[11px] ${
       active ? "font-semibold" : "font-medium"
     }`;
 
   // The label's fade/collapse is driven from apply() together with the bar size.
   const renderLabel = (text: string) => (
-    <span data-nav-label className="block overflow-hidden" style={{ maxHeight: 16, marginTop: 2 }}>
+    <span
+      data-nav-label
+      className="pointer-events-none absolute inset-x-0 top-1/2 block text-center leading-none"
+      style={{ transform: "translate3d(0,6px,0)" }}
+    >
       {text}
     </span>
   );
@@ -549,12 +559,9 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
                           }}
                           className={tabClass(active)}
                         >
-                          <Icon
-                            className="h-[21px] w-[21px]"
-                            strokeWidth={2.25}
-                            fill={active ? "currentColor" : "none"}
-                            fillOpacity={active ? 0.9 : 0}
-                          />
+                          <span data-nav-icon className="absolute left-1/2 top-1/2 block h-[21px] w-[21px]" style={{ transform: "translate3d(-50%,-50%,0)" }}>
+                            <Icon className="block h-[21px] w-[21px]" strokeWidth={2.25} fill={active ? "currentColor" : "none"} fillOpacity={active ? 0.9 : 0} />
+                          </span>
                           {renderLabel(label)}
                         </div>
                       </li>
@@ -581,12 +588,9 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
                       className={tabClass(active)}
                       onClick={() => go(i)}
                     >
-                      <Icon
-                        className="h-[21px] w-[21px]"
-                        strokeWidth={2.25}
-                        fill={active ? "currentColor" : "none"}
-                        fillOpacity={active ? 0.9 : 0}
-                      />
+                      <span data-nav-icon className="absolute left-1/2 top-1/2 block h-[21px] w-[21px]" style={{ transform: "translate3d(-50%,-50%,0)" }}>
+                        <Icon className="block h-[21px] w-[21px]" strokeWidth={2.25} fill={active ? "currentColor" : "none"} fillOpacity={active ? 0.9 : 0} />
+                      </span>
                       {renderLabel(label)}
                     </button>
                   </li>
