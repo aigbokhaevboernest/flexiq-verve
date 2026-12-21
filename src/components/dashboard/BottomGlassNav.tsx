@@ -22,7 +22,7 @@ const items: Array<{
 ];
 
 const COUNT = items.length;
-const SPRING = "cubic-bezier(0.34, 1.4, 0.64, 1)";
+const SPRING = "cubic-bezier(0.22, 1, 0.36, 1)"; // smooth ease-out, no bounce
 const TRACK_H = 56; // full-size track height (bar 64px minus 8px inset)
 const COMPACT_BAR_H = 52;
 const FULL_BAR_H = 64;
@@ -186,17 +186,17 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     if (!navWidth) return;
     const c = Math.max(0, Math.min(1, s.c));
     const fullW = Math.min(navWidth, 448);
-    const barW = Math.round((fullW * (1 - COMPACT_W_SHRINK * c)) / 2) * 2;
-    const barH = Math.round((FULL_BAR_H - (FULL_BAR_H - COMPACT_BAR_H) * c) / 2) * 2;
+    const barW = fullW * (1 - COMPACT_W_SHRINK * c);
+    const barH = FULL_BAR_H - (FULL_BAR_H - COMPACT_BAR_H) * c;
     const wrapEl = wrapRef.current;
     if (wrapEl) {
-      wrapEl.style.width = `${barW}px`;
-      wrapEl.style.height = `${barH}px`;
+      wrapEl.style.width = `${barW.toFixed(2)}px`;
+      wrapEl.style.height = `${barH.toFixed(2)}px`;
       wrapEl.style.maxWidth = "none";
       wrapEl.querySelectorAll<HTMLElement>("[data-nav-label]").forEach((l) => {
         l.style.opacity = (Math.max(0, 1 - c * 2.4)).toFixed(2);
-        l.style.maxHeight = `${Math.round(16 * (1 - c))}px`;
-        l.style.marginTop = `${Math.round(2 * (1 - c))}px`;
+        l.style.maxHeight = `${(16 * (1 - c)).toFixed(2)}px`;
+        l.style.marginTop = `${(2 * (1 - c)).toFixed(2)}px`;
       });
     }
     trackW.current = barW - 8;
@@ -205,16 +205,14 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     const slot = W / COUNT;
 
     const L = Math.max(0, Math.min(1, s.p));
-    const speed = Math.abs(s.v);
-    const stretch = Math.min(0.12, speed * 0.03);
-    const sx = 1 + 0.22 * s.p + stretch;
-    const sy = Math.max(0.98, 1 + 0.14 * s.p - stretch * 0.15);
+    const sx = 1 + 0.1 * L;
+    const sy = 1 + 0.06 * L;
 
     const w = slot * sx;
     const TH = trackH.current;
     const h = TH * sy;
     let left = (s.x + 0.5) * slot - w / 2;
-    left = Math.max(-3, Math.min(W - w + 3, left));
+    left = Math.max(-2, Math.min(W - w + 2, left));
     const top = -(h - TH) / 2;
     lens.style.width = `${w}px`;
     lens.style.height = `${h}px`;
@@ -230,18 +228,11 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     mag.style.transform = `scale(${1 + 0.2 * L})`;
     mag.style.opacity = String(Math.min(1, L * 1.5));
 
-    const f = Math.min(1, L * 0.75 + speed * 0.25);
-    clone.style.filter =
-      f > 0.05
-        ? `drop-shadow(${(1.6 * f).toFixed(2)}px 0 0 rgba(255,40,90,${(0.5 * f).toFixed(2)})) drop-shadow(${(-1.6 * f).toFixed(2)}px 0 0 rgba(0,190,255,${(0.5 * f).toFixed(2)}))`
-        : "none";
+    clone.style.filter = "none";
     rim.style.boxShadow = [
-      `inset 0 0 0 1px rgba(255,255,255,${th.rimBase * (1 - L) + (0.55 + 0.3 * f) * L})`,
-      `inset 0 2px 1.5px rgba(255,255,255,${0.7 * L})`,
-      `inset 0 -2px 2px rgba(255,255,255,${0.45 * L})`,
-      `inset 4px 0 5px -1px rgba(0,200,255,${0.5 * f})`,
-      `inset -4px 0 5px -1px rgba(255,60,200,${0.5 * f})`,
-      `inset 0 -4px 5px -2px rgba(255,220,80,${0.35 * f})`,
+      `inset 0 0 0 1px rgba(255,255,255,${th.rimBase * (1 - L) + 0.6 * L})`,
+      `inset 0 2px 1.5px rgba(255,255,255,${0.5 * L})`,
+      `inset 0 -2px 2px rgba(255,255,255,${0.3 * L})`,
     ].join(",");
     lens.style.boxShadow = `0 ${2 + 6 * L}px ${8 + 12 * L}px rgba(0,0,0,${0.1 * L})`;
 
@@ -322,22 +313,18 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
       const travel = Math.abs(s.target - s.x);
       s.pT = s.dragging || travel > 0.05 || Math.abs(s.v) > 0.25 ? 1 : 0;
 
-      const k = s.dragging ? 520 : 240;
-      const c = reduceMotion.current
-        ? 2 * Math.sqrt(k)
-        : s.dragging
-        ? 38
-        : 21;
+      const k = s.dragging ? 520 : 260;
+      const c = 2 * Math.sqrt(k); // critical damping: no overshoot
 
       s.v += (k * (s.target - s.x) - c * s.v) * dt;
       s.x += s.v * dt;
 
       // compact <-> full: fast, firm spring, no wobble
-      s.cv += (380 * (s.cT - s.c) - 2 * Math.sqrt(380) * 1.08 * s.cv) * dt;
+      s.cv += (380 * (s.cT - s.c) - 2 * Math.sqrt(380) * s.cv) * dt;
       s.c += s.cv * dt;
 
-      const pk = s.pT ? 420 : 200;
-      const pc = s.pT ? 24 : 20;
+      const pk = s.pT ? 380 : 220;
+      const pc = 2 * Math.sqrt(pk);
       s.pv += (pk * (s.pT - s.p) - pc * s.pv) * dt;
       s.p += s.pv * dt;
 
@@ -485,14 +472,14 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
           bottom: "calc(env(safe-area-inset-bottom, 0px) + 18px)",
           transformOrigin: "50% 100%",
           transform: shown
-            ? "translateY(0) scale(1)"
-            : "translateY(190%) scale(0.82)",
+            ? "translate3d(0,0,0)"
+            : "translate3d(0,190%,0)",
           opacity: shown ? 1 : 0,
-          filter: shown ? "none" : "blur(10px)",
+          willChange: "transform, opacity",
           pointerEvents: shown ? "auto" : "none",
           transition: shown
-            ? `transform 650ms ${SPRING}, opacity 300ms ease-out, filter 400ms ease-out`
-            : "transform 380ms cubic-bezier(0.4, 0, 1, 1), opacity 260ms ease-in, filter 300ms ease-in",
+            ? `transform 480ms ${SPRING}, opacity 260ms ease-out`
+            : "transform 320ms cubic-bezier(0.4, 0, 1, 1), opacity 220ms ease-in",
         }}
       >
         <div
@@ -538,7 +525,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
               ref={lensRef}
               aria-hidden
               className="pointer-events-none absolute left-0 top-0 overflow-hidden rounded-full"
-              style={{ zIndex: 3, width: `${100 / COUNT}%`, height: TRACK_H }}
+              style={{ zIndex: 3, width: `${100 / COUNT}%`, height: TRACK_H, willChange: "transform, width, height" }}
             >
               <div
                 ref={magRef}
