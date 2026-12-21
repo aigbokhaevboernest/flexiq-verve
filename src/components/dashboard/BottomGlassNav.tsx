@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { GLASS_REFRACT_MAP } from "./glassRefractMap";
 import { Menu as MenuIcon, Wallet, Home, WalletCards, Banknote } from "lucide-react";
 
 const FORCE_DARK_STYLE = false;
@@ -37,9 +38,9 @@ const THEMES = {
     pill: "255,255,255",
     pillA: 0.18,
     rimBase: 0.3,
-    bar: "linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.03) 100%), rgb(52,52,57)",
+    bar: "linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.05) 55%, rgba(255,255,255,0.10) 100%), rgba(40,40,46,0.34)",
     barShadow:
-      "0 0 0 1px rgba(255,255,255,0.16), inset 0 1px 0 rgba(255,255,255,0.3), inset 0 -1px 0 rgba(255,255,255,0.08)",
+      "0 0 0 1px rgba(255,255,255,0.28), inset 0 1px 0 rgba(255,255,255,0.55), inset 0 -1px 0 rgba(255,255,255,0.18), inset 0 0 18px rgba(255,255,255,0.12)",
     rimGradient:
       "linear-gradient(135deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.1) 28%, rgba(255,255,255,0.04) 55%, rgba(255,255,255,0.12) 78%, rgba(255,255,255,0.45) 100%)",
     sheen:
@@ -52,9 +53,9 @@ const THEMES = {
     pill: "60,60,67",
     pillA: 0.12,
     rimBase: 0.12,
-    bar: "linear-gradient(180deg, rgba(255,255,255,0.7) 0%, rgba(255,255,255,0.3) 100%), rgb(233,236,241)",
+    bar: "linear-gradient(180deg, rgba(255,255,255,0.75) 0%, rgba(255,255,255,0.25) 55%, rgba(255,255,255,0.45) 100%), rgba(236,239,245,0.5)",
     barShadow:
-      "0 0 0 1px rgba(15,23,42,0.10), inset 0 1px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,0.7)",
+      "0 0 0 1px rgba(15,23,42,0.10), inset 0 1px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,0.7), inset 0 0 18px rgba(255,255,255,0.5)",
     rimGradient:
       "linear-gradient(135deg, rgba(255,255,255,1) 0%, rgba(255,255,255,0.3) 28%, rgba(255,255,255,0.1) 55%, rgba(255,255,255,0.35) 78%, rgba(255,255,255,0.95) 100%)",
     sheen:
@@ -84,6 +85,16 @@ type Sim = {
   c: number; // 0 = full size, 1 = compact (icons only)
   cv: number;
   cT: number;
+};
+
+// Real "bending" glass needs an SVG filter inside backdrop-filter. Only Chromium (Chrome, Edge, Android)
+// renders that; Safari/iOS ignores it, so there the bar stays blur + rim (same look, no bending).
+const canBendGlass = () => {
+  if (typeof window === "undefined" || typeof CSS === "undefined" || !CSS.supports) return false;
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod/i.test(ua)) return false;
+  if (/Safari/i.test(ua) && !/Chrome|Chromium|CriOS|Edg|Android/i.test(ua)) return false;
+  return CSS.supports("backdrop-filter", "url(#flexiq-glass-refract) blur(4px)");
 };
 
 export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) => {
@@ -126,6 +137,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     mo.observe(el, { attributes: true, attributeFilter: ["class"] });
     return () => mo.disconnect();
   }, []);
+  const [bend] = useState(canBendGlass);
   const theme = dark ? THEMES.dark : THEMES.light;
   const themeRef = useRef(theme);
   themeRef.current = theme;
@@ -510,6 +522,14 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
 
   return (
     <>
+      {bend && (
+        <svg width="0" height="0" aria-hidden style={{ position: "absolute" }} focusable="false">
+          <filter id="flexiq-glass-refract" x="0" y="0" width="1" height="1" colorInterpolationFilters="sRGB">
+            <feImage href={GLASS_REFRACT_MAP} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map" />
+            <feDisplacementMap in="SourceGraphic" in2="map" scale="46" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        </svg>
+      )}
       <nav
         ref={navRef}
         aria-label="Quick actions"
@@ -543,8 +563,10 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
             className="absolute inset-0 rounded-full"
             style={{
               background: theme.bar,
-              backdropFilter: "blur(40px) saturate(1.6)",
-              WebkitBackdropFilter: "blur(40px) saturate(1.6)",
+              backdropFilter: bend
+                ? "url(#flexiq-glass-refract) blur(5px) saturate(1.9)"
+                : "blur(16px) saturate(1.9)",
+              WebkitBackdropFilter: "blur(16px) saturate(1.9)",
               boxShadow: theme.barShadow,
               isolation: "isolate",
             }}
