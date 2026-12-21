@@ -24,9 +24,9 @@ const items: Array<{
 const COUNT = items.length;
 const SPRING = "cubic-bezier(0.22, 1, 0.36, 1)"; // smooth ease-out, no bounce
 const TRACK_H = 56; // full-size track height (bar 64px minus 8px inset)
-const COMPACT_BAR_H = 52;
+const COMPACT_BAR_H = 46;
 const FULL_BAR_H = 64;
-const COMPACT_W_SHRINK = 0.28; // compact bar is 28% narrower
+const COMPACT_W_SHRINK = 0.32; // compact bar is 32% narrower
 
 // The bar is now mostly opaque so whatever is behind it can't wash out the
 // icons/labels. Active item is pure white (dark mode) or pure black (light mode).
@@ -281,7 +281,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     const flip = (v: boolean) => {
       const now = performance.now();
       // never flip back and forth within a moment: that is what looks like shaking
-      if (now - lastFlip < 450) return;
+      if (now - lastFlip < 180) return;
       lastFlip = now;
       setCompact((cur) => (cur === v ? cur : v));
     };
@@ -298,10 +298,10 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
       const d = y - lastY;
       lastY = y;
       if (y <= 24) { acc = 0; flip(false); return; }
-      if (Math.abs(d) < 2) return; // tiny movements are noise
+      if (Math.abs(d) < 1) return; // tiny movements are noise
       acc = Math.sign(d) === Math.sign(acc) ? acc + d : d;
-      if (acc > 40) { flip(true); acc = 0; } // needs a real scroll down
-      else if (acc < -40) { flip(false); acc = 0; } // and a real scroll back up
+      if (acc > 14) { flip(true); acc = 0; } // a short scroll down shrinks it
+      else if (acc < -10) { flip(false); acc = 0; } // a short scroll up brings it back
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
