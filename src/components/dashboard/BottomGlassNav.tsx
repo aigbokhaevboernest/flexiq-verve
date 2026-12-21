@@ -104,7 +104,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
   // reaching the top of the page brings it back to full size.
   const [compact, setCompact] = useState(false);
   // Guards against one tap firing both pointer-up and click
-  const lastGo = useRef(0);
+  const lastGo = useRef({ i: -1, t: 0 });
   const menuTimer = useRef<number | undefined>(undefined);
 
   const [dark, setDark] = useState(
@@ -319,20 +319,23 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
       const travel = Math.abs(s.target - s.x);
       s.pT = s.dragging || travel > 0.05 || Math.abs(s.v) > 0.25 ? 1 : 0;
 
-      const k = s.dragging ? 700 : 640;
+      const k = s.dragging ? 1600 : 1400;
       const c = 2 * Math.sqrt(k); // critical damping: no overshoot
-
-      s.v += (k * (s.target - s.x) - c * s.v) * dt;
-      s.x += s.v * dt;
-
-      // compact <-> full: fast, firm spring, no wobble
-      s.cv += (560 * (s.cT - s.c) - 2 * Math.sqrt(560) * s.cv) * dt;
-      s.c += s.cv * dt;
-
-      const pk = s.pT ? 700 : 420;
+      const pk = s.pT ? 1200 : 800;
       const pc = 2 * Math.sqrt(pk);
-      s.pv += (pk * (s.pT - s.p) - pc * s.pv) * dt;
-      s.p += s.pv * dt;
+      const ck = 1200;
+      const cc = 2 * Math.sqrt(ck);
+      // small fixed steps keep a very stiff spring stable
+      const n = Math.max(1, Math.ceil(dt / 0.004));
+      const h = dt / n;
+      for (let j = 0; j < n; j++) {
+        s.v += (k * (s.target - s.x) - c * s.v) * h;
+        s.x += s.v * h;
+        s.cv += (ck * (s.cT - s.c) - cc * s.cv) * h;
+        s.c += s.cv * h;
+        s.pv += (pk * (s.pT - s.p) - pc * s.pv) * h;
+        s.p += s.pv * h;
+      }
 
       const settled =
         Math.abs(s.target - s.x) < 0.0005 &&
@@ -401,8 +404,8 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
   const go = (i: number) => {
     // One tap fires both pointer-up and click: ignore the second call
     const now = Date.now();
-    if (now - lastGo.current < 400) return;
-    lastGo.current = now;
+    if (lastGo.current.i === i && now - lastGo.current.t < 400) return;
+    lastGo.current = { i, t: now };
 
     const item = items[i];
     if (item.to === null) {
@@ -423,6 +426,8 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     s.dragging = true;
     s.target = posFromEvent(e);
     kick();
+    const i = Math.round(s.target);
+    if (items[i].to !== null) go(i);
   };
 
   const onMove = (e: React.PointerEvent) => {
