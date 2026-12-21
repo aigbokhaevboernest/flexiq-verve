@@ -274,20 +274,14 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
   }, [apply]);
 
   useEffect(() => {
-    // Only a person's own scrolling counts (finger down or its momentum, mouse wheel).
-    // Scroll changes caused by the page itself (content loading, route change, browser bar) are ignored,
-    // which is what made the bar flicker between sizes.
+    // Same idea as TikTok / Safari: a short push down shrinks the bar, a short push back up restores it,
+    // and the very top of the page always shows the full bar. Reacts straight away, in both directions.
     let lastY = window.scrollY;
-    let acc = 0;
-    let touching = false;
-    let lastInput = 0;
+    let run = 0; // distance scrolled in the current direction
     let lastFlip = 0;
-    const input = () => { lastInput = performance.now(); };
-    const onTouchStart = () => { touching = true; input(); };
-    const onTouchEnd = () => { touching = false; input(); };
     const flip = (v: boolean) => {
       const now = performance.now();
-      if (now - lastFlip < 500) return; // never flip back and forth within a moment
+      if (now - lastFlip < 120) return; // just enough to stop a double-fire
       lastFlip = now;
       setCompact((cur) => (cur === v ? cur : v));
     };
@@ -295,25 +289,14 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
       const y = Math.max(0, window.scrollY);
       const d = y - lastY;
       lastY = y;
-      if (y <= 24) { acc = 0; flip(false); return; }
-      const userDriven = touching || performance.now() - lastInput < 900;
-      if (!userDriven || Math.abs(d) < 2) return;
-      acc = Math.sign(d) === Math.sign(acc) ? acc + d : d;
-      if (acc > 36) { flip(true); acc = 0; } // scrolling down: shrink
-      else if (acc < -72) { flip(false); acc = 0; } // a clear scroll back up: grow
+      if (y <= 24) { run = 0; flip(false); return; }
+      if (d === 0 || Math.abs(d) > 600) return; // a page jump (new content / route), not a scroll
+      run = Math.sign(d) === Math.sign(run) ? run + d : d;
+      if (run > 12) flip(true);
+      else if (run < -10) flip(false);
     };
-    window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchend", onTouchEnd, { passive: true });
-    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
-    window.addEventListener("wheel", input, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("touchend", onTouchEnd);
-      window.removeEventListener("touchcancel", onTouchEnd);
-      window.removeEventListener("wheel", input);
-      window.removeEventListener("scroll", onScroll);
-    };
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   const kick = useCallback(() => {
