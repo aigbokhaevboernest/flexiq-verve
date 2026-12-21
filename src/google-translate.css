@@ -1,32 +1,23 @@
-/* Google Translate: hide banner, gadget, tooltips and branding as soon as CSS loads */
+/* Google Translate: hide banner, tooltips and highlight */
 .goog-te-banner-frame,
 .goog-te-banner-frame.skiptranslate,
 iframe.goog-te-banner-frame,
 iframe[id^="goog-gt-tt"],
 iframe[src*="translate.google.com/translate_static"],
 .goog-te-gadget-icon,
-.goog-te-gadget,
-.goog-te-gadget-simple,
-.goog-logo-link,
-.goog-te-balloon-frame,
 #goog-gt-tt,
 .goog-tooltip,
-.goog-tooltip:hover,
-#google_translate_element .goog-te-gadget-icon,
-#google_translate_inline .goog-te-gadget-icon {
+.goog-tooltip:hover {
   display: none !important;
   visibility: hidden !important;
   height: 0 !important;
-  width: 0 !important;
   opacity: 0 !important;
-  pointer-events: none !important;
 }
 
 .skiptranslate iframe,
 body > .skiptranslate {
   display: none !important;
   height: 0 !important;
-  visibility: hidden !important;
 }
 
 html body {
