@@ -28,8 +28,7 @@ const COMPACT_BAR_H = 46;
 const FULL_BAR_H = 64;
 const COMPACT_W_SHRINK = 0.32; // compact bar is 32% narrower
 
-// The bar is now mostly opaque so whatever is behind it can't wash out the
-// icons/labels. Active item is pure white (dark mode) or pure black (light mode).
+// Clear glass: no outer shadow, whatever is behind shows through softly blurred, with a bright rim. Active item is pure white (dark mode) or pure black (light mode).
 const THEMES = {
   dark: {
     fg: "255,255,255",
@@ -37,9 +36,9 @@ const THEMES = {
     pill: "255,255,255",
     pillA: 0.18,
     rimBase: 0.3,
-    bar: "linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 100%), rgba(24,24,28,0.9)",
+    bar: "linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.03) 100%), rgba(28,28,34,0.42)",
     barShadow:
-      "0 0 0 1px rgba(255,255,255,0.10), 0 0 22px rgba(0,0,0,0.5), 0 14px 36px rgba(0,0,0,0.5), 0 3px 8px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.25), inset 0 -1px 0 rgba(255,255,255,0.07)",
+      "0 0 0 1px rgba(255,255,255,0.14), inset 0 1px 0 rgba(255,255,255,0.38), inset 0 -1px 0 rgba(255,255,255,0.12), inset 0 0 14px rgba(255,255,255,0.08)",
     rimGradient:
       "linear-gradient(135deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.1) 28%, rgba(255,255,255,0.04) 55%, rgba(255,255,255,0.12) 78%, rgba(255,255,255,0.45) 100%)",
     sheen:
@@ -52,9 +51,9 @@ const THEMES = {
     pill: "60,60,67",
     pillA: 0.12,
     rimBase: 0.12,
-    bar: "linear-gradient(180deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.2) 100%), rgba(250,250,252,0.9)",
+    bar: "linear-gradient(180deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.2) 100%), rgba(255,255,255,0.32)",
     barShadow:
-      "0 0 0 1.5px rgba(255,255,255,0.95), 0 0 20px rgba(20,20,40,0.2), 0 14px 34px rgba(20,20,40,0.3), 0 3px 8px rgba(20,20,40,0.18), inset 0 1px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,0.6)",
+      "0 0 0 1px rgba(255,255,255,0.7), inset 0 1px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,0.7), inset 0 0 16px rgba(255,255,255,0.45)",
     rimGradient:
       "linear-gradient(135deg, rgba(255,255,255,1) 0%, rgba(255,255,255,0.3) 28%, rgba(255,255,255,0.1) 55%, rgba(255,255,255,0.35) 78%, rgba(255,255,255,0.95) 100%)",
     sheen:
@@ -242,7 +241,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
       `inset 0 2px 1.5px rgba(255,255,255,${0.5 * L})`,
       `inset 0 -2px 2px rgba(255,255,255,${0.3 * L})`,
     ].join(",");
-    lens.style.boxShadow = `0 ${2 + 6 * L}px ${8 + 12 * L}px rgba(0,0,0,${0.1 * L})`;
+    lens.style.boxShadow = "none"; // no dark shadow: the bar is clear glass
 
     btnRefs.current.forEach((el, i) => {
       if (!el) return;
@@ -543,8 +542,8 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
             className="absolute inset-0 rounded-full"
             style={{
               background: theme.bar,
-              backdropFilter: "blur(26px) saturate(1.8)",
-              WebkitBackdropFilter: "blur(26px) saturate(1.8)",
+              backdropFilter: "blur(18px) saturate(1.9)",
+              WebkitBackdropFilter: "blur(18px) saturate(1.9)",
               boxShadow: theme.barShadow,
               isolation: "isolate",
             }}
