@@ -80,6 +80,7 @@ type Sim = {
   dragging: boolean;
   raf: number;
   last: number;
+  lastPtr: number; // last time a finger touched/moved on the bar (to catch a lost release)
   c: number; // 0 = full size, 1 = compact (icons only)
   cv: number;
   cT: number;
@@ -159,6 +160,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     dragging: false,
     raf: 0,
     last: 0,
+    lastPtr: 0,
     c: 0,
     cv: 0,
     cT: 0,
@@ -305,6 +307,12 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     s.last = performance.now();
 
     const step = (t: number) => {
+      s.raf = 0; // a frame that throws must never leave the loop blocked
+      // A release that never arrived (system gesture, browser toolbar moving) must not leave the highlight stuck
+      if (s.dragging && performance.now() - s.lastPtr > 2500) {
+        s.dragging = false;
+        s.target = Math.max(activeRef.current, 0);
+      }
       const dt = Math.min(0.032, (t - s.last) / 1000 || 0.016);
       s.last = t;
 
@@ -366,6 +374,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
   useEffect(
     () => () => {
       cancelAnimationFrame(sim.current.raf);
+      sim.current.raf = 0;
       window.clearTimeout(menuTimer.current);
     },
     []
@@ -416,6 +425,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     e.currentTarget.setPointerCapture(e.pointerId);
     const s = sim.current;
     s.dragging = true;
+    s.lastPtr = performance.now();
     s.target = posFromEvent(e);
     kick();
     const i = Math.round(s.target);
@@ -425,6 +435,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
   const onMove = (e: React.PointerEvent) => {
     const s = sim.current;
     if (!s.dragging) return;
+    s.lastPtr = performance.now();
     s.target = posFromEvent(e);
     kick();
   };
@@ -444,6 +455,35 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     e.preventDefault();
     go(i);
   };
+
+  // However a touch ends (finger lifted elsewhere, system gesture, page started scrolling,
+  // app switched), the highlight is released and settles on the current tab instead of hanging.
+  useEffect(() => {
+    const release = () => {
+      const s = sim.current;
+      if (!s.dragging) return;
+      s.dragging = false;
+      s.target = Math.max(activeRef.current, 0);
+      kick();
+    };
+    const onHide = () => { if (document.hidden) release(); };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    window.addEventListener("touchend", release, { passive: true });
+    window.addEventListener("touchcancel", release, { passive: true });
+    window.addEventListener("blur", release);
+    window.addEventListener("scroll", release, { passive: true });
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+      window.removeEventListener("touchend", release);
+      window.removeEventListener("touchcancel", release);
+      window.removeEventListener("blur", release);
+      window.removeEventListener("scroll", release);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [kick]);
 
   const onCancel = () => {
     const s = sim.current;
@@ -495,6 +535,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerCancel={onCancel}
+          onLostPointerCapture={() => { if (sim.current.dragging) onCancel(); }}
           className="relative mx-auto select-none"
           style={{ touchAction: "none", width: "100%", maxWidth: 448, height: FULL_BAR_H }}
         >
