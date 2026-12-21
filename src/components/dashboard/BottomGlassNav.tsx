@@ -37,7 +37,7 @@ const THEMES = {
     pill: "255,255,255",
     pillA: 0.18,
     rimBase: 0.3,
-    bar: "linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.03) 100%), rgba(58,58,64,0.88)",
+    bar: "linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.03) 100%), rgb(52,52,57)",
     barShadow:
       "0 0 0 1px rgba(255,255,255,0.16), inset 0 1px 0 rgba(255,255,255,0.3), inset 0 -1px 0 rgba(255,255,255,0.08)",
     rimGradient:
@@ -52,7 +52,7 @@ const THEMES = {
     pill: "60,60,67",
     pillA: 0.12,
     rimBase: 0.12,
-    bar: "linear-gradient(180deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.25) 100%), rgba(232,235,241,0.88)",
+    bar: "linear-gradient(180deg, rgba(255,255,255,0.7) 0%, rgba(255,255,255,0.3) 100%), rgb(233,236,241)",
     barShadow:
       "0 0 0 1px rgba(15,23,42,0.10), inset 0 1px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,0.7)",
     rimGradient:
@@ -543,8 +543,8 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
             className="absolute inset-0 rounded-full"
             style={{
               background: theme.bar,
-              backdropFilter: "blur(28px) saturate(1.6)",
-              WebkitBackdropFilter: "blur(28px) saturate(1.6)",
+              backdropFilter: "blur(40px) saturate(1.6)",
+              WebkitBackdropFilter: "blur(40px) saturate(1.6)",
               boxShadow: theme.barShadow,
               isolation: "isolate",
             }}
