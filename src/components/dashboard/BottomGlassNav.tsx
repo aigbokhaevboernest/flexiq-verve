@@ -186,17 +186,17 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     if (!navWidth) return;
     const c = Math.max(0, Math.min(1, s.c));
     const fullW = Math.min(navWidth, 448);
-    const barW = fullW * (1 - COMPACT_W_SHRINK * c);
-    const barH = FULL_BAR_H - (FULL_BAR_H - COMPACT_BAR_H) * c;
+    const barW = Math.round((fullW * (1 - COMPACT_W_SHRINK * c)) / 2) * 2;
+    const barH = Math.round((FULL_BAR_H - (FULL_BAR_H - COMPACT_BAR_H) * c) / 2) * 2;
     const wrapEl = wrapRef.current;
     if (wrapEl) {
       wrapEl.style.width = `${barW}px`;
       wrapEl.style.height = `${barH}px`;
       wrapEl.style.maxWidth = "none";
       wrapEl.querySelectorAll<HTMLElement>("[data-nav-label]").forEach((l) => {
-        l.style.opacity = String(Math.max(0, 1 - c * 2.4));
-        l.style.maxHeight = `${16 * (1 - c)}px`;
-        l.style.marginTop = `${2 * (1 - c)}px`;
+        l.style.opacity = (Math.max(0, 1 - c * 2.4)).toFixed(2);
+        l.style.maxHeight = `${Math.round(16 * (1 - c))}px`;
+        l.style.marginTop = `${Math.round(2 * (1 - c))}px`;
       });
     }
     trackW.current = barW - 8;
@@ -278,17 +278,33 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
 
   useEffect(() => {
     let lastY = window.scrollY;
+    let lastH = window.innerHeight;
     let acc = 0;
+    let lastFlip = 0;
+    const flip = (v: boolean) => {
+      const now = performance.now();
+      // never flip back and forth within a moment: that is what looks like shaking
+      if (now - lastFlip < 450) return;
+      lastFlip = now;
+      setCompact((cur) => (cur === v ? cur : v));
+    };
     const onScroll = () => {
+      // The phone's browser bar sliding in/out resizes the page and fires scroll events: not a real scroll
+      if (window.innerHeight !== lastH) {
+        lastH = window.innerHeight;
+        lastY = window.scrollY;
+        acc = 0;
+        return;
+      }
       const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       const y = Math.max(0, Math.min(window.scrollY, maxY)); // iOS rubber-band overshoot is ignored
       const d = y - lastY;
       lastY = y;
-      if (y <= 24) { acc = 0; setCompact(false); return; }
-      if (d === 0) return;
+      if (y <= 24) { acc = 0; flip(false); return; }
+      if (Math.abs(d) < 2) return; // tiny movements are noise
       acc = Math.sign(d) === Math.sign(acc) ? acc + d : d;
-      if (acc > 28) setCompact(true); // needs a real scroll down
-      else if (acc < -12) setCompact(false); // coming back is quick
+      if (acc > 40) { flip(true); acc = 0; } // needs a real scroll down
+      else if (acc < -40) { flip(false); acc = 0; } // and a real scroll back up
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -317,7 +333,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
       s.x += s.v * dt;
 
       // compact <-> full: fast, firm spring, no wobble
-      s.cv += (560 * (s.cT - s.c) - 2 * Math.sqrt(560) * 0.92 * s.cv) * dt;
+      s.cv += (380 * (s.cT - s.c) - 2 * Math.sqrt(380) * 1.08 * s.cv) * dt;
       s.c += s.cv * dt;
 
       const pk = s.pT ? 420 : 200;
@@ -486,7 +502,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
           onPointerUp={onUp}
           onPointerCancel={onCancel}
           className="relative mx-auto select-none"
-          style={{ touchAction: "none", width: "100%", maxWidth: 448, height: FULL_BAR_H, willChange: "width, height" }}
+          style={{ touchAction: "none", width: "100%", maxWidth: 448, height: FULL_BAR_H }}
         >
           <div
             className="absolute inset-0 rounded-full"
