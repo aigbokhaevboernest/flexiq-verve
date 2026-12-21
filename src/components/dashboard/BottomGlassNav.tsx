@@ -274,37 +274,46 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
   }, [apply]);
 
   useEffect(() => {
+    // Only a person's own scrolling counts (finger down or its momentum, mouse wheel).
+    // Scroll changes caused by the page itself (content loading, route change, browser bar) are ignored,
+    // which is what made the bar flicker between sizes.
     let lastY = window.scrollY;
-    let lastH = window.innerHeight;
     let acc = 0;
+    let touching = false;
+    let lastInput = 0;
     let lastFlip = 0;
+    const input = () => { lastInput = performance.now(); };
+    const onTouchStart = () => { touching = true; input(); };
+    const onTouchEnd = () => { touching = false; input(); };
     const flip = (v: boolean) => {
       const now = performance.now();
-      // never flip back and forth within a moment: that is what looks like shaking
-      if (now - lastFlip < 180) return;
+      if (now - lastFlip < 500) return; // never flip back and forth within a moment
       lastFlip = now;
       setCompact((cur) => (cur === v ? cur : v));
     };
     const onScroll = () => {
-      // The phone's browser bar sliding in/out resizes the page and fires scroll events: not a real scroll
-      if (window.innerHeight !== lastH) {
-        lastH = window.innerHeight;
-        lastY = window.scrollY;
-        acc = 0;
-        return;
-      }
-      const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      const y = Math.max(0, Math.min(window.scrollY, maxY)); // iOS rubber-band overshoot is ignored
+      const y = Math.max(0, window.scrollY);
       const d = y - lastY;
       lastY = y;
       if (y <= 24) { acc = 0; flip(false); return; }
-      if (Math.abs(d) < 1) return; // tiny movements are noise
+      const userDriven = touching || performance.now() - lastInput < 900;
+      if (!userDriven || Math.abs(d) < 2) return;
       acc = Math.sign(d) === Math.sign(acc) ? acc + d : d;
-      if (acc > 14) { flip(true); acc = 0; } // a short scroll down shrinks it
-      else if (acc < -10) { flip(false); acc = 0; } // a short scroll up brings it back
+      if (acc > 36) { flip(true); acc = 0; } // scrolling down: shrink
+      else if (acc < -72) { flip(false); acc = 0; } // a clear scroll back up: grow
     };
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    window.addEventListener("wheel", input, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
+      window.removeEventListener("wheel", input);
+      window.removeEventListener("scroll", onScroll);
+    };
   }, []);
 
   const kick = useCallback(() => {
