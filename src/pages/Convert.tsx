@@ -7,15 +7,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useAccount } from "@/hooks/useAccount";
 import { Button } from "@/components/ui/button";
-import { PressButton } from "@/components/PressButton";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { sendEmail } from "@/lib/sendEmail";
 import { getBalanceBreakdown, planDeduction } from "@/hooks/useTotalBalance";
 import { Flag, currencyName, formatMoney } from "@/lib/walletCurrencies";
-import { Money } from "@/components/Money";
 
 const SUPPORT_EMAIL = "support@flexiqverve.com";
+// profiles column credited when converting INTO the primary account
 const PRIMARY_CREDIT_FIELD = "balance";
 
 type WalletRow = { id: string; currency: string; balance: number };
@@ -94,6 +93,7 @@ const Convert = () => {
     [wallets, primaryCurrency, primaryBalance],
   );
 
+  // Pick sensible defaults once balances load: first funded balance -> another balance
   useEffect(() => {
     if (entities.length < 2 || from) return;
     const src = entities.find((e) => e.balance > 0) || entities[0];
@@ -104,6 +104,7 @@ const Convert = () => {
   const fromEnt = entities.find((e) => e.currency === from);
   const toEnt = entities.find((e) => e.currency === to);
 
+  // Rates: admin fx_rates (USD -> quote) overridden by the live API, same as the wallet page
   const { data: liveRates, isLoading: liveLoading } = useQuery({
     queryKey: ["fx_live"],
     queryFn: async () => {
@@ -198,6 +199,7 @@ const Convert = () => {
         newPrimaryValue = round2(cur + received);
       }
 
+      // 1. Debit the source (with a way to put it back)
       let undo: () => Promise<void>;
       if (src.kind === "primary") {
         const plan = planDeduction(freshProfile as any, amt);
@@ -219,6 +221,7 @@ const Convert = () => {
         };
       }
 
+      // 2. Credit the destination; roll the source back if it fails
       try {
         if (dst.kind === "wallet") {
           const { error: cErr } = await (supabase as any).rpc("credit_currency_wallet", {
@@ -240,6 +243,7 @@ const Convert = () => {
         throw creditErr;
       }
 
+      // 3. History: two linked rows (best effort, money has already moved)
       try {
         const pairId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now());
         const desc = `Converted ${amt} ${src.currency} → ${received} ${dst.currency}`;
@@ -271,6 +275,7 @@ const Convert = () => {
         ]);
       } catch {}
 
+      // 4. Email (best effort)
       try {
         const em = profile?.email || user.email || "";
         if (em) {
@@ -278,7 +283,12 @@ const Convert = () => {
             email: em,
             first_name: profile?.first_name || "",
             subject: "Currency conversion completed — Flexiq Verve",
-            message: `Your conversion of ${formatMoney(amt, src.currency)} to ${formatMoney(received, dst.currency)} (rate: 1 ${src.currency} = ${Number(rate.toFixed(6))} ${dst.currency}) has been completed.\n\nFor more information or complaints, please contact ${SUPPORT_EMAIL} or make use of the Live Chat on your dashboard for assistance.\n\nKind Regards,\nFlexiq Verve Support Team`,
+            message: `Your conversion of ${formatMoney(amt, src.currency)} to ${formatMoney(received, dst.currency)} (rate: 1 ${src.currency} = ${Number(rate.toFixed(6))} ${dst.currency}) has been completed.
+
+For more information or complaints, please contact ${SUPPORT_EMAIL} or make use of the Live Chat on your dashboard for assistance.
+
+Kind Regards,
+Flexiq Verve Support Team`,
           });
         }
       } catch {}
@@ -304,7 +314,11 @@ const Convert = () => {
 
   return (
     <div className="mx-auto w-full max-w-md space-y-5 pb-28 animate-in fade-in slide-in-from-bottom-2 duration-300">
-      <button type="button" onClick={() => navigate(-1)} className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground">
+      <button
+        type="button"
+        onClick={() => navigate(-1)}
+        className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+      >
         <ArrowLeft className="h-4 w-4" /> Back
       </button>
 
@@ -322,16 +336,24 @@ const Convert = () => {
         <div className="rounded-3xl border border-border/60 bg-card p-6 text-center shadow-card">
           <p className="font-semibold">You need a second currency</p>
           <p className="mt-1 text-sm text-muted-foreground">Add another currency wallet, then you can convert between them.</p>
-          <Button className="mt-4 rounded-2xl" onClick={() => navigate("/dashboard/wallets")}>Go to wallets</Button>
+          <Button className="mt-4 rounded-2xl" onClick={() => navigate("/dashboard/wallets")}>
+            Go to wallets
+          </Button>
         </div>
       ) : done ? (
         <div className="rounded-3xl border border-border/60 bg-card p-6 text-center shadow-card">
           <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
           <p className="mt-3 text-lg font-bold">Conversion complete</p>
-          <p className="mt-1 text-sm text-muted-foreground notranslate" translate="no">{done.sent} → {done.got}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {done.sent} → {done.got}
+          </p>
           <div className="mt-5 grid grid-cols-2 gap-2">
-            <Button variant="outline" className="rounded-2xl" onClick={() => setDone(null)}>Convert again</Button>
-            <Button className="rounded-2xl" onClick={() => navigate("/dashboard")}>Done</Button>
+            <Button variant="outline" className="rounded-2xl" onClick={() => setDone(null)}>
+              Convert again
+            </Button>
+            <Button className="rounded-2xl" onClick={() => navigate("/dashboard")}>
+              Done
+            </Button>
           </div>
         </div>
       ) : (
@@ -348,28 +370,37 @@ const Convert = () => {
               <label htmlFor="cv-from" className="text-sm font-medium">From</label>
               <div className="relative">
                 <Flag currency={from} size={80} className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 rounded-full" />
-                <select id="cv-from" translate="no" data-currency-select value={from} onChange={(e) => onFrom(e.target.value)} className={`${selectCls} notranslate`}>
+                <select id="cv-from" value={from} onChange={(e) => onFrom(e.target.value)} className={selectCls}>
                   {entities.map((e) => (
                     <option key={e.currency} value={e.currency}>
-                      {e.currency}{e.kind === "primary" ? " (Primary)" : ""}
+                      {e.currency}
+                      {e.kind === "primary" ? " (Primary)" : ""}
                     </option>
                   ))}
                 </select>
               </div>
             </div>
-            <button type="button" onClick={swap} aria-label="Swap currencies" className="mb-1 flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-primary hover:text-primary">
+            <button
+              type="button"
+              onClick={swap}
+              aria-label="Swap currencies"
+              className="mb-1 flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+            >
               <ArrowLeftRight className="h-4 w-4" />
             </button>
             <div className="space-y-1.5">
               <label htmlFor="cv-to" className="text-sm font-medium">To</label>
               <div className="relative">
                 <Flag currency={to} size={80} className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 rounded-full" />
-                <select id="cv-to" translate="no" data-currency-select value={to} onChange={(e) => onTo(e.target.value)} className={`${selectCls} notranslate`}>
-                  {entities.filter((e) => e.currency !== from).map((e) => (
-                    <option key={e.currency} value={e.currency}>
-                      {e.currency}{e.kind === "primary" ? " (Primary)" : ""}
-                    </option>
-                  ))}
+                <select id="cv-to" value={to} onChange={(e) => onTo(e.target.value)} className={selectCls}>
+                  {entities
+                    .filter((e) => e.currency !== from)
+                    .map((e) => (
+                      <option key={e.currency} value={e.currency}>
+                        {e.currency}
+                        {e.kind === "primary" ? " (Primary)" : ""}
+                      </option>
+                    ))}
                 </select>
               </div>
             </div>
@@ -378,30 +409,47 @@ const Convert = () => {
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label htmlFor="cv-amount" className="text-sm font-medium">Amount</label>
-              <button type="button" onClick={() => fromBalance > 0 && onAmount(String(Math.floor(fromBalance * 100) / 100))} className="text-xs font-semibold text-primary">
-                Available: <Money variant="wallet" amount={fromBalance} currency={from} className="inline" />
+              <button
+                type="button"
+                onClick={() => fromBalance > 0 && onAmount(String(Math.floor(fromBalance * 100) / 100))}
+                className="text-xs font-semibold text-primary"
+              >
+                Available: {formatMoney(fromBalance, from)}
               </button>
             </div>
-            <Input id="cv-amount" type="text" inputMode="decimal" translate="no" autoComplete="off" value={amount} onChange={(e) => onAmount(e.target.value)} placeholder={`Amount in ${from}`} className={`h-12 w-full min-w-0 rounded-xl px-4 text-base notranslate ${amountError ? "border-red-500" : ""}`} />
-            {amountError && <p role="alert" className="text-xs text-red-500">{amountError}</p>}
+            <Input
+              id="cv-amount"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={amount}
+              onChange={(e) => onAmount(e.target.value)}
+              placeholder={`Amount in ${from}`}
+              className={`h-12 w-full min-w-0 rounded-xl px-4 text-base ${amountError ? "border-red-500" : ""}`}
+            />
+            {amountError && (
+              <p role="alert" className="text-xs text-red-500">
+                {amountError}
+              </p>
+            )}
           </div>
 
           <div className="space-y-2 rounded-2xl bg-muted/50 px-4 py-3 text-sm">
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Rate</span>
-              <span className="font-semibold notranslate" translate="no">
+              <span className="font-semibold">
                 {rateLoading && !rate ? "Loading…" : rate ? `1 ${from} = ${Number(rate.toFixed(6))} ${to}` : "Unavailable"}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">You receive{to ? ` (${currencyName(to)})` : ""}</span>
-              <span className="text-base font-bold notranslate" translate="no">{received > 0 ? <Money variant="wallet" amount={received} currency={to} /> : "—"}</span>
+              <span className="text-base font-bold">{received > 0 ? formatMoney(received, to) : "—"}</span>
             </div>
           </div>
 
-          <PressButton type="submit" pressed={busy} pressedLabel="Converting…" disabled={rateLoading || !rate} className="h-12 w-full rounded-2xl text-base font-semibold">
-            Convert
-          </PressButton>
+          <Button type="submit" disabled={busy || rateLoading || !rate} className="h-12 w-full rounded-2xl text-base font-semibold">
+            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : "Convert"}
+          </Button>
         </form>
       )}
     </div>
