@@ -1,20 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Globe, X, Loader2 } from "lucide-react";
-import {
-  PAGE_LANGUAGE,
-  COOKIE_NAME,
-  AUTO_DETECT_FLAG,
-  USER_CHOICE_KEY,
-  getCookie,
-  setLangCookie,
-  clearLangCookie,
-  isPageTranslated,
-  reloadOnce,
-  applyGoogleLang,
-  setAppLanguage,
-  markNoTranslate,
-} from "@/lib/appLanguage";
 
 declare global {
   interface Window {
@@ -34,6 +20,7 @@ declare global {
   }
 }
 
+// Add/remove languages here freely — code must be a valid Google Translate code.
 const LANGUAGES = [
   { code: "en", label: "English", flag: "🇺🇸" },
   { code: "es", label: "Español", flag: "🇪🇸" },
@@ -64,7 +51,74 @@ const LANGUAGES = [
   { code: "sw", label: "Kiswahili", flag: "🇰🇪" },
 ];
 
-const HIDE_ON_PREFIXES = ["/dashboard"];
+// The switcher button is HIDDEN on these routes (and anything under them).
+// Everything else (the public marketing pages) shows it.
+// The translation engine itself keeps running everywhere.
+const HIDE_ON_PREFIXES = [
+
+  "/dashboard",
+];
+
+const PAGE_LANGUAGE = "en";
+const COOKIE_NAME = "googtrans";
+const AUTO_DETECT_FLAG = "lang_auto_detected";
+const USER_CHOICE_KEY = "lang_user_choice";
+const RELOAD_GUARD_KEY = "lang_reload_at";
+
+const isIpHost = (host: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+
+function getCookie(name: string): string | null {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function setLangCookie(targetCode: string) {
+  const value = `/${PAGE_LANGUAGE}/${targetCode}`;
+  const oneYear = 60 * 60 * 24 * 365;
+  document.cookie = `${COOKIE_NAME}=${value}; path=/; max-age=${oneYear}`;
+  const host = window.location.hostname;
+  // Skip domain-scoped cookies on plain IPs / localhost, where a leading
+  // dot isn't valid.
+  if (host === "localhost" || isIpHost(host)) return;
+  const parts = host.split(".");
+  if (parts.length >= 2) {
+    const parentDomain = "." + parts.slice(-2).join(".");
+    document.cookie = `${COOKIE_NAME}=${value}; path=/; domain=${parentDomain}; max-age=${oneYear}`;
+  }
+}
+
+// Google can set the cookie on several domain variants, so every one of them
+// has to be expired or the old language keeps coming back.
+function clearLangCookie() {
+  const expire = "Thu, 01 Jan 1970 00:00:00 GMT";
+  const host = window.location.hostname;
+  const domains: string[] = [""];
+  if (host !== "localhost" && !isIpHost(host)) {
+    domains.push(`; domain=${host}`, `; domain=.${host}`);
+    const parts = host.split(".");
+    if (parts.length >= 2) {
+      const parent = parts.slice(-2).join(".");
+      domains.push(`; domain=${parent}`, `; domain=.${parent}`);
+    }
+  }
+  domains.forEach((d) => {
+    document.cookie = `${COOKIE_NAME}=; path=/; expires=${expire}; max-age=0${d}`;
+  });
+}
+
+// Google adds translated-ltr / translated-rtl to <html> while a page is translated.
+function isPageTranslated(): boolean {
+  const cl = document.documentElement.classList;
+  return cl.contains("translated-ltr") || cl.contains("translated-rtl");
+}
+
+// One reload at most per 10 seconds, so a failing widget can never loop.
+function reloadOnce() {
+  const last = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) || 0);
+  if (Date.now() - last < 10000) return;
+  sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
+  window.location.reload();
+}
 
 function loadGoogleTranslateScript() {
   if (document.getElementById("google-translate-script")) return;
@@ -89,6 +143,21 @@ function loadGoogleTranslateScript() {
   document.body.appendChild(script);
 }
 
+// Drives Google's own hidden <select class="goog-te-combo"> directly instead
+// of reloading the page. Checking combo.options.length matters: right after a
+// cold page load the <select> can exist before Google has populated it.
+function applyGoogleLang(code: string, force = false): boolean {
+  const combo = document.querySelector<HTMLSelectElement>(".goog-te-combo");
+  if (!combo || combo.options.length <= 1) return false;
+  if (combo.value === code && !force) return true;
+  combo.value = code;
+  combo.dispatchEvent(new Event("change", { bubbles: true }));
+  return true;
+}
+
+// Tries to apply the language for up to 5 seconds, then checks the page
+// really changed. If it didn't, reload once (the cookie is already set, so
+// Google translates on load; for English the cookie is cleared first).
 function applyAndVerify(code: string) {
   let tries = 0;
   const poll = setInterval(() => {
@@ -106,6 +175,12 @@ function applyAndVerify(code: string) {
   }, 5000);
 }
 
+// Re-firing "change" makes Google re-walk the DOM and translate anything new
+// (dialogs, toasts mounted into portals after the initial scan).
+function forceRetranslate(code: string) {
+  applyGoogleLang(code, true);
+}
+
 type EngineState = "loading" | "ready" | "failed";
 
 export default function LanguageSwitcher() {
@@ -117,6 +192,7 @@ export default function LanguageSwitcher() {
 
   const rootRef = useRef<HTMLDivElement>(null);
   const currentRef = useRef("en");
+  const retranslateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const routeHidden = HIDE_ON_PREFIXES.some(
     (p) => pathname === p || pathname.startsWith(p + "/")
@@ -128,6 +204,7 @@ export default function LanguageSwitcher() {
     setCurrent(code);
   };
 
+  // Engine readiness: only enable languages once Google's dropdown has options.
   useEffect(() => {
     loadGoogleTranslateScript();
     let tries = 0;
@@ -138,6 +215,7 @@ export default function LanguageSwitcher() {
         setEngine("ready");
         clearInterval(id);
       } else if (tries >= 66) {
+        // ~20 seconds
         setEngine("failed");
         clearInterval(id);
       }
@@ -150,33 +228,47 @@ export default function LanguageSwitcher() {
       if (document.body.style.top && document.body.style.top !== "0px") {
         document.body.style.top = "0px";
       }
-      document
-        .querySelectorAll<HTMLElement>(
-          'iframe.goog-te-banner-frame, iframe[id^="goog-gt-tt"], .goog-te-banner-frame, .goog-te-gadget, .goog-te-gadget-icon, .skiptranslate iframe, body > .skiptranslate'
-        )
-        .forEach((el) => {
-          el.style.display = "none";
-          el.style.visibility = "hidden";
-          el.style.height = "0px";
-        });
-      markNoTranslate(document);
+      document.querySelectorAll<HTMLElement>(
+        'iframe.goog-te-banner-frame, iframe[id^="goog-gt-tt"], .goog-te-banner-frame, .skiptranslate iframe, body > .skiptranslate'
+      ).forEach((el) => {
+        el.style.display = "none";
+        el.style.visibility = "hidden";
+        el.style.height = "0px";
+      });
+    };
+
+    let retranslating = false;
+    const scheduleRetranslate = () => {
+      if (currentRef.current === PAGE_LANGUAGE || retranslating) return;
+      if (retranslateTimer.current) clearTimeout(retranslateTimer.current);
+      retranslateTimer.current = setTimeout(() => {
+        retranslating = true;
+        forceRetranslate(currentRef.current);
+        setTimeout(() => { retranslating = false; }, 1500);
+      }, 400);
     };
 
     const bannerObserver = new MutationObserver(suppressBanner);
     bannerObserver.observe(document.body, {
       attributes: true,
-      attributeFilter: ["style", "class"],
-      childList: true,
+      attributeFilter: ["style"],
       subtree: true,
     });
     suppressBanner();
 
-    // Protect money nodes only — do not force full-page retranslate on every DOM insert
-    const moneyObserver = new MutationObserver(() => {
-      markNoTranslate(document);
+    const portalObserver = new MutationObserver((mutations) => {
+      const hasNewNodes = mutations.some((m) => m.addedNodes.length > 0);
+      if (hasNewNodes) scheduleRetranslate();
     });
-    moneyObserver.observe(document.body, { childList: true, subtree: true });
+    portalObserver.observe(document.body, { childList: true });
 
+    const cleanup = () => {
+      bannerObserver.disconnect();
+      portalObserver.disconnect();
+      if (retranslateTimer.current) clearTimeout(retranslateTimer.current);
+    };
+
+    // Re-apply translation state on load/refresh.
     const cookieVal = getCookie(COOKIE_NAME);
     if (cookieVal) {
       const to = cookieVal.split("/")[2];
@@ -185,12 +277,11 @@ export default function LanguageSwitcher() {
         document.documentElement.setAttribute("lang", to);
         applyAndVerify(to);
       }
-      return () => {
-        bannerObserver.disconnect();
-        moneyObserver.disconnect();
-      };
+      return cleanup;
     }
 
+    // Browser-language auto-detect runs once per session, and never if the
+    // user has already picked a language themselves (including English).
     if (
       !sessionStorage.getItem(AUTO_DETECT_FLAG) &&
       !localStorage.getItem(USER_CHOICE_KEY)
@@ -199,8 +290,7 @@ export default function LanguageSwitcher() {
       const browserLang = (navigator.language || "en").toLowerCase();
       const short = browserLang.split("-")[0];
       const supported = LANGUAGES.find(
-        (l) =>
-          l.code.toLowerCase() === browserLang || l.code.toLowerCase() === short
+        (l) => l.code.toLowerCase() === browserLang || l.code.toLowerCase() === short
       );
       if (supported && supported.code !== PAGE_LANGUAGE) {
         setLangCookie(supported.code);
@@ -210,18 +300,18 @@ export default function LanguageSwitcher() {
       }
     }
 
-    return () => {
-      bannerObserver.disconnect();
-      moneyObserver.disconnect();
-    };
+    return cleanup;
   }, []);
 
+  // Close the dropdown whenever the switcher becomes hidden (route change / dismiss).
   useEffect(() => {
     if (hidden) setOpen(false);
   }, [hidden]);
 
+  // Close the dropdown on outside click / Escape.
   useEffect(() => {
     if (!open) return;
+
     const onClickOutside = (e: MouseEvent) => {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
         setOpen(false);
@@ -230,6 +320,7 @@ export default function LanguageSwitcher() {
     const onEscape = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
+
     document.addEventListener("mousedown", onClickOutside);
     document.addEventListener("keydown", onEscape);
     return () => {
@@ -241,10 +332,19 @@ export default function LanguageSwitcher() {
   function selectLanguage(code: string) {
     setOpen(false);
     if (code === current) return;
+    localStorage.setItem(USER_CHOICE_KEY, "1");
     setLang(code);
-    setAppLanguage(code);
+    document.documentElement.setAttribute("lang", code);
+
+    if (code === PAGE_LANGUAGE) {
+      clearLangCookie();
+    } else {
+      setLangCookie(code);
+    }
+    applyAndVerify(code);
   }
 
+  // Hides the button only. The current language stays applied.
   function dismiss() {
     setOpen(false);
     setDismissed(true);
@@ -254,20 +354,21 @@ export default function LanguageSwitcher() {
 
   return (
     <div ref={rootRef} className="fixed bottom-4 left-4 z-[9999]">
+      {/* Host div for Google's script. Always mounted (even when the button is
+          hidden) so translation keeps working across routes. */}
       <div
         id="google_translate_element"
         className="absolute w-px h-px overflow-hidden opacity-0 pointer-events-none"
-        aria-hidden
       />
 
       {!hidden && (
         <>
+          {/* Dropdown panel — opens upward since the button sits at the bottom */}
           {open && (
             <div
               role="listbox"
               aria-label="Select language"
-              className="absolute bottom-full left-0 mb-2 w-64 max-h-80 overflow-y-auto rounded-xl border border-black/10 bg-white shadow-xl py-1 notranslate"
-              translate="no"
+              className="absolute bottom-full left-0 mb-2 w-64 max-h-80 overflow-y-auto rounded-xl border border-black/10 bg-white shadow-xl py-1"
             >
               {engine === "loading" && (
                 <div className="flex items-center gap-2 px-4 py-2 text-xs text-black/60">
@@ -289,6 +390,7 @@ export default function LanguageSwitcher() {
               )}
 
               {LANGUAGES.map((lang) => {
+                // English can always be chosen (it just clears the translation).
                 const disabled = engine !== "ready" && lang.code !== PAGE_LANGUAGE;
                 return (
                   <button
@@ -310,6 +412,7 @@ export default function LanguageSwitcher() {
             </div>
           )}
 
+          {/* Floating trigger button + dismiss (X) */}
           <div className="relative">
             <button
               type="button"
