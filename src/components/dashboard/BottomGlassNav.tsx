@@ -23,7 +23,10 @@ const items: Array<{
 
 const COUNT = items.length;
 const SPRING = "cubic-bezier(0.34, 1.4, 0.64, 1)";
-const TRACK_H = 56;
+const TRACK_H = 56; // full-size track height (bar 64px minus 8px inset)
+const COMPACT_BAR_H = 48;
+const FULL_BAR_H = 64;
+const SHRINK_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 
 // The bar is now mostly opaque so whatever is behind it can't wash out the
 // icons/labels. Active item is pure white (dark mode) or pure black (light mode).
@@ -91,6 +94,10 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const cloneBtnRefs = useRef<(HTMLDivElement | null)[]>([]);
   const trackW = useRef(0);
+  const trackH = useRef(TRACK_H);
+  // Compact = icons only, smaller bar. Scrolling down shrinks it; scrolling back up, touching it or
+  // reaching the top of the page brings it back to full size.
+  const [compact, setCompact] = useState(false);
   // Guards against one tap firing both pointer-up and click
   const lastGo = useRef(0);
   const menuTimer = useRef<number | undefined>(undefined);
@@ -176,10 +183,11 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     const sy = Math.max(0.98, 1 + 0.14 * s.p - stretch * 0.15);
 
     const w = slot * sx;
-    const h = TRACK_H * sy;
+    const TH = trackH.current;
+    const h = TH * sy;
     let left = (s.x + 0.5) * slot - w / 2;
     left = Math.max(-3, Math.min(W - w + 3, left));
-    const top = -(h - TRACK_H) / 2;
+    const top = -(h - TH) / 2;
     lens.style.width = `${w}px`;
     lens.style.height = `${h}px`;
     lens.style.transform = `translate3d(${left}px,${top}px,0)`;
@@ -189,6 +197,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     lens.style.background = `rgba(${th.pill},${th.pillA * (1 - Math.min(1, L * 1.25))})`;
 
     clone.style.width = `${W}px`;
+    clone.style.height = `${TH}px`;
     clone.style.transform = `translate3d(${-left}px,${-top}px,0)`;
     mag.style.transform = `scale(${1 + 0.2 * L})`;
     mag.style.opacity = String(Math.min(1, L * 1.5));
@@ -231,6 +240,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     if (!el) return;
     const read = () => {
       trackW.current = el.clientWidth - 8;
+      trackH.current = Math.max(1, el.clientHeight - 8);
       apply();
     };
     read();
@@ -238,6 +248,23 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     ro.observe(el);
     return () => ro.disconnect();
   }, [apply]);
+
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let acc = 0;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const d = y - lastY;
+      lastY = y;
+      if (y <= 24) { acc = 0; setCompact(false); return; }
+      // ignore tiny jitters; need a short run in one direction
+      acc = Math.sign(d) === Math.sign(acc) ? acc + d : d;
+      if (acc > 14) setCompact(true);
+      else if (acc < -14) setCompact(false);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const kick = useCallback(() => {
     const s = sim.current;
@@ -340,6 +367,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
   };
 
   const onDown = (e: React.PointerEvent) => {
+    setCompact(false); // touching the bar always brings it back to full size
     e.currentTarget.setPointerCapture(e.pointerId);
     const s = sim.current;
     s.dragging = true;
@@ -378,9 +406,24 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
   };
 
   const tabClass = (active: boolean) =>
-    `flex flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap text-[11px] ${
+    `flex flex-1 flex-col items-center justify-center whitespace-nowrap text-[11px] ${
       active ? "font-semibold" : "font-medium"
     }`;
+
+  // Label collapses (height + fade) so the icon glides to the centre as the bar shrinks
+  const renderLabel = (text: string) => (
+    <span
+      className="block overflow-hidden"
+      style={{
+        maxHeight: compact ? 0 : 16,
+        marginTop: compact ? 0 : 2,
+        opacity: compact ? 0 : 1,
+        transition: `max-height 320ms ${SHRINK_EASE}, margin-top 320ms ${SHRINK_EASE}, opacity ${compact ? 140 : 260}ms ease`,
+      }}
+    >
+      {text}
+    </span>
+  );
 
   return (
     <>
@@ -408,8 +451,13 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerCancel={onCancel}
-          className="relative mx-auto h-16 max-w-md select-none"
-          style={{ touchAction: "none" }}
+          className="relative mx-auto w-full select-none"
+          style={{
+            touchAction: "none",
+            height: compact ? COMPACT_BAR_H : FULL_BAR_H,
+            maxWidth: compact ? 248 : 448,
+            transition: `height 340ms ${SHRINK_EASE}, max-width 340ms ${SHRINK_EASE}`,
+          }}
         >
           <div
             className="absolute inset-0 rounded-full"
@@ -457,7 +505,6 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
                   className="absolute left-0 top-0 grid"
                   style={{
                     gridTemplateColumns: `repeat(${COUNT}, 1fr)`,
-                    height: TRACK_H,
                   }}
                 >
                   {items.map(({ label, icon: Icon }, i) => {
@@ -476,7 +523,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
                             fill={active ? "currentColor" : "none"}
                             fillOpacity={active ? 0.9 : 0}
                           />
-                          {label}
+                          {renderLabel(label)}
                         </div>
                       </li>
                     );
@@ -508,7 +555,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
                         fill={active ? "currentColor" : "none"}
                         fillOpacity={active ? 0.9 : 0}
                       />
-                      {label}
+                      {renderLabel(label)}
                     </button>
                   </li>
                 );
