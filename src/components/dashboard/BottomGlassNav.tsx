@@ -24,9 +24,9 @@ const items: Array<{
 const COUNT = items.length;
 const SPRING = "cubic-bezier(0.34, 1.4, 0.64, 1)";
 const TRACK_H = 56; // full-size track height (bar 64px minus 8px inset)
-const COMPACT_BAR_H = 48;
+const COMPACT_BAR_H = 52;
 const FULL_BAR_H = 64;
-const SHRINK_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+const COMPACT_W_SHRINK = 0.28; // compact bar is 28% narrower
 
 // The bar is now mostly opaque so whatever is behind it can't wash out the
 // icons/labels. Active item is pure white (dark mode) or pure black (light mode).
@@ -80,6 +80,9 @@ type Sim = {
   dragging: boolean;
   raf: number;
   last: number;
+  c: number; // 0 = full size, 1 = compact (icons only)
+  cv: number;
+  cT: number;
 };
 
 export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) => {
@@ -95,6 +98,8 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
   const cloneBtnRefs = useRef<(HTMLDivElement | null)[]>([]);
   const trackW = useRef(0);
   const trackH = useRef(TRACK_H);
+  const navRef = useRef<HTMLElement>(null);
+  const navW = useRef(0);
   // Compact = icons only, smaller bar. Scrolling down shrinks it; scrolling back up, touching it or
   // reaching the top of the page brings it back to full size.
   const [compact, setCompact] = useState(false);
@@ -154,6 +159,9 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     dragging: false,
     raf: 0,
     last: 0,
+    c: 0,
+    cv: 0,
+    cT: 0,
   });
 
   const reduceMotion = useRef(false);
@@ -172,8 +180,28 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     const rim = rimRef.current;
     if (!lens || !mag || !clone || !rim) return;
 
-    const W = trackW.current || (wrapRef.current ? wrapRef.current.clientWidth - 8 : 0);
-    if (!W) return;
+    // Bar size comes from the same animation value as the highlight and labels,
+    // so they always move together (no CSS transition running out of step with it).
+    const navWidth = navW.current;
+    if (!navWidth) return;
+    const c = Math.max(0, Math.min(1, s.c));
+    const fullW = Math.min(navWidth, 448);
+    const barW = fullW * (1 - COMPACT_W_SHRINK * c);
+    const barH = FULL_BAR_H - (FULL_BAR_H - COMPACT_BAR_H) * c;
+    const wrapEl = wrapRef.current;
+    if (wrapEl) {
+      wrapEl.style.width = `${barW}px`;
+      wrapEl.style.height = `${barH}px`;
+      wrapEl.style.maxWidth = "none";
+      wrapEl.querySelectorAll<HTMLElement>("[data-nav-label]").forEach((l) => {
+        l.style.opacity = String(Math.max(0, 1 - c * 2.4));
+        l.style.maxHeight = `${16 * (1 - c)}px`;
+        l.style.marginTop = `${2 * (1 - c)}px`;
+      });
+    }
+    trackW.current = barW - 8;
+    trackH.current = barH - 8;
+    const W = trackW.current;
     const slot = W / COUNT;
 
     const L = Math.max(0, Math.min(1, s.p));
@@ -236,11 +264,10 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
   }, []);
 
   useEffect(() => {
-    const el = wrapRef.current;
+    const el = navRef.current;
     if (!el) return;
     const read = () => {
-      trackW.current = el.clientWidth - 8;
-      trackH.current = Math.max(1, el.clientHeight - 8);
+      navW.current = el.clientWidth;
       apply();
     };
     read();
@@ -253,14 +280,15 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
     let lastY = window.scrollY;
     let acc = 0;
     const onScroll = () => {
-      const y = window.scrollY;
+      const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const y = Math.max(0, Math.min(window.scrollY, maxY)); // iOS rubber-band overshoot is ignored
       const d = y - lastY;
       lastY = y;
       if (y <= 24) { acc = 0; setCompact(false); return; }
-      // ignore tiny jitters; need a short run in one direction
+      if (d === 0) return;
       acc = Math.sign(d) === Math.sign(acc) ? acc + d : d;
-      if (acc > 14) setCompact(true);
-      else if (acc < -14) setCompact(false);
+      if (acc > 28) setCompact(true); // needs a real scroll down
+      else if (acc < -12) setCompact(false); // coming back is quick
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -288,6 +316,10 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
       s.v += (k * (s.target - s.x) - c * s.v) * dt;
       s.x += s.v * dt;
 
+      // compact <-> full: fast, firm spring, no wobble
+      s.cv += (560 * (s.cT - s.c) - 2 * Math.sqrt(560) * 0.92 * s.cv) * dt;
+      s.c += s.cv * dt;
+
       const pk = s.pT ? 420 : 200;
       const pc = s.pT ? 24 : 20;
       s.pv += (pk * (s.pT - s.p) - pc * s.pv) * dt;
@@ -297,13 +329,17 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
         Math.abs(s.target - s.x) < 0.0005 &&
         Math.abs(s.v) < 0.002 &&
         Math.abs(s.pT - s.p) < 0.001 &&
-        Math.abs(s.pv) < 0.002;
+        Math.abs(s.pv) < 0.002 &&
+        Math.abs(s.cT - s.c) < 0.002 &&
+        Math.abs(s.cv) < 0.01;
 
       if (settled) {
         s.x = s.target;
         s.v = 0;
         s.p = s.pT;
         s.pv = 0;
+        s.c = s.cT;
+        s.cv = 0;
         s.raf = 0;
         apply();
         return;
@@ -317,6 +353,11 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
   useEffect(() => {
     apply();
   }, [apply, dark, activeIdx]);
+
+  useEffect(() => {
+    sim.current.cT = compact ? 1 : 0;
+    kick();
+  }, [compact, kick]);
 
   useEffect(
     () => () => {
@@ -410,17 +451,9 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
       active ? "font-semibold" : "font-medium"
     }`;
 
-  // Label collapses (height + fade) so the icon glides to the centre as the bar shrinks
+  // The label's fade/collapse is driven from apply() together with the bar size.
   const renderLabel = (text: string) => (
-    <span
-      className="block overflow-hidden"
-      style={{
-        maxHeight: compact ? 0 : 16,
-        marginTop: compact ? 0 : 2,
-        opacity: compact ? 0 : 1,
-        transition: `max-height 320ms ${SHRINK_EASE}, margin-top 320ms ${SHRINK_EASE}, opacity ${compact ? 140 : 260}ms ease`,
-      }}
-    >
+    <span data-nav-label className="block overflow-hidden" style={{ maxHeight: 16, marginTop: 2 }}>
       {text}
     </span>
   );
@@ -428,6 +461,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
   return (
     <>
       <nav
+        ref={navRef}
         aria-label="Quick actions"
         aria-hidden={!shown}
         className="fixed inset-x-4 z-50 md:hidden"
@@ -451,13 +485,8 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerCancel={onCancel}
-          className="relative mx-auto w-full select-none"
-          style={{
-            touchAction: "none",
-            height: compact ? COMPACT_BAR_H : FULL_BAR_H,
-            maxWidth: compact ? 248 : 448,
-            transition: `height 340ms ${SHRINK_EASE}, max-width 340ms ${SHRINK_EASE}`,
-          }}
+          className="relative mx-auto select-none"
+          style={{ touchAction: "none", width: "100%", maxWidth: 448, height: FULL_BAR_H, willChange: "width, height" }}
         >
           <div
             className="absolute inset-0 rounded-full"
