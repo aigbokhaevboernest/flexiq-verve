@@ -37,9 +37,9 @@ const THEMES = {
     pill: "255,255,255",
     pillA: 0.18,
     rimBase: 0.3,
-    bar: "linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.04) 55%, rgba(255,255,255,0.08) 100%), rgba(66,66,72,0.62)",
+    bar: "linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.03) 100%), rgba(58,58,64,0.88)",
     barShadow:
-      "0 0 0 1px rgba(255,255,255,0.18), inset 0 1px 0 rgba(255,255,255,0.4), inset 0 -1px 0 rgba(255,255,255,0.12), inset 0 0 16px rgba(255,255,255,0.08)",
+      "0 0 0 1px rgba(255,255,255,0.16), inset 0 1px 0 rgba(255,255,255,0.3), inset 0 -1px 0 rgba(255,255,255,0.08)",
     rimGradient:
       "linear-gradient(135deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.1) 28%, rgba(255,255,255,0.04) 55%, rgba(255,255,255,0.12) 78%, rgba(255,255,255,0.45) 100%)",
     sheen:
@@ -52,9 +52,9 @@ const THEMES = {
     pill: "60,60,67",
     pillA: 0.12,
     rimBase: 0.12,
-    bar: "linear-gradient(180deg, rgba(255,255,255,0.75) 0%, rgba(255,255,255,0.25) 55%, rgba(255,255,255,0.45) 100%), rgba(236,239,245,0.6)",
+    bar: "linear-gradient(180deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.25) 100%), rgba(232,235,241,0.88)",
     barShadow:
-      "0 0 0 1px rgba(15,23,42,0.10), inset 0 1px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,0.7), inset 0 0 18px rgba(255,255,255,0.5)",
+      "0 0 0 1px rgba(15,23,42,0.10), inset 0 1px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,0.7)",
     rimGradient:
       "linear-gradient(135deg, rgba(255,255,255,1) 0%, rgba(255,255,255,0.3) 28%, rgba(255,255,255,0.1) 55%, rgba(255,255,255,0.35) 78%, rgba(255,255,255,0.95) 100%)",
     sheen:
@@ -543,8 +543,8 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
             className="absolute inset-0 rounded-full"
             style={{
               background: theme.bar,
-              backdropFilter: "blur(36px) saturate(1.8)",
-              WebkitBackdropFilter: "blur(36px) saturate(1.8)",
+              backdropFilter: "blur(28px) saturate(1.6)",
+              WebkitBackdropFilter: "blur(28px) saturate(1.6)",
               boxShadow: theme.barShadow,
               isolation: "isolate",
             }}
