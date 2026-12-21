@@ -319,17 +319,17 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
       const travel = Math.abs(s.target - s.x);
       s.pT = s.dragging || travel > 0.05 || Math.abs(s.v) > 0.25 ? 1 : 0;
 
-      const k = s.dragging ? 520 : 260;
+      const k = s.dragging ? 700 : 640;
       const c = 2 * Math.sqrt(k); // critical damping: no overshoot
 
       s.v += (k * (s.target - s.x) - c * s.v) * dt;
       s.x += s.v * dt;
 
       // compact <-> full: fast, firm spring, no wobble
-      s.cv += (380 * (s.cT - s.c) - 2 * Math.sqrt(380) * s.cv) * dt;
+      s.cv += (560 * (s.cT - s.c) - 2 * Math.sqrt(560) * s.cv) * dt;
       s.c += s.cv * dt;
 
-      const pk = s.pT ? 380 : 220;
+      const pk = s.pT ? 700 : 420;
       const pc = 2 * Math.sqrt(pk);
       s.pv += (pk * (s.pT - s.p) - pc * s.pv) * dt;
       s.p += s.pv * dt;
@@ -410,7 +410,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
       // Opening it synchronously lets the trailing "click" land on the freshly
       // mounted overlay and close it again, which looked like a bounce-back.
       window.clearTimeout(menuTimer.current);
-      menuTimer.current = window.setTimeout(() => onOpenMenu?.(), 60);
+      menuTimer.current = window.setTimeout(() => onOpenMenu?.(), 24);
       return;
     }
     if (clean !== item.to) navigate(item.to);
@@ -488,7 +488,7 @@ export const BottomGlassNav = ({ hidden = false, onOpenMenu, menuOpen }: Props) 
           willChange: "transform, opacity",
           pointerEvents: shown ? "auto" : "none",
           transition: shown
-            ? `transform 480ms ${SPRING}, opacity 260ms ease-out`
+            ? `transform 360ms ${SPRING}, opacity 200ms ease-out`
             : "transform 320ms cubic-bezier(0.4, 0, 1, 1), opacity 220ms ease-in",
         }}
       >
