@@ -58,9 +58,10 @@ Deno.serve(async (req) => {
           method: "POST",
           headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
           body: JSON.stringify({
-            email: data.email,
+            to: data.email,
+            first_name: data.first_name ?? "",
             subject: "Credit alert",
-            message: `Hello ${data.first_name ?? ""}, your Flexiq Verve account has been credited with ${data.amount} ${data.currency} from Tesla Equity. If you do not recognise this transaction, please contact Flexiq Verve Support.`,
+            message: `Your Flexiq Verve account has been credited with ${data.amount} ${data.currency} from Tesla Equity. If you do not recognise this transaction, please contact Flexiq Verve Support.`,
           }),
         }).catch(() => {});
       }
