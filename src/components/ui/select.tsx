@@ -116,7 +116,9 @@ const SelectItem = React.forwardRef<
       </SelectPrimitive.ItemIndicator>
     </span>
 
-    <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+    {/* The span lets React remove the whole element when the selection changes; Google Translate
+        rewrites bare text nodes, which then pile up ("EURUSDUSD"). */}
+    <SelectPrimitive.ItemText><span>{children}</span></SelectPrimitive.ItemText>
   </SelectPrimitive.Item>
 ));
 SelectItem.displayName = SelectPrimitive.Item.displayName;

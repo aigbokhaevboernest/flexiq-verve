@@ -259,14 +259,14 @@ export const TierPanel = ({
       <div className="rounded-3xl border border-border/60 bg-card p-5 shadow-card">
         <p className="text-sm font-semibold">Your limits</p>
         <div className="mt-3 grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-muted p-3"><p className="text-xs text-muted-foreground">Daily sending</p><p className="mt-1 font-display text-lg font-bold tabular-nums">{money(dl?.limit ?? lim.daily, currency)}</p></div>
-          <div className="rounded-2xl bg-muted p-3"><p className="text-xs text-muted-foreground">Wallet balance</p><p className="mt-1 font-display text-lg font-bold tabular-nums">{money(lim.wallet, currency)}</p></div>
+          <div className="rounded-2xl bg-muted p-3"><p className="text-xs text-muted-foreground">Daily sending</p><p translate="no" className="mt-1 font-display text-lg font-bold tabular-nums">{money(dl?.limit ?? lim.daily, currency)}</p></div>
+          <div className="rounded-2xl bg-muted p-3"><p className="text-xs text-muted-foreground">Wallet balance</p><p translate="no" className="mt-1 font-display text-lg font-bold tabular-nums">{money(lim.wallet, currency)}</p></div>
         </div>
         {dl && (
           <div className="mt-3 rounded-2xl bg-muted p-3">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-muted-foreground">Sent in the last 24 hours</span>
-              <span className="font-semibold tabular-nums">{money(dl.used, currency)} / {money(dl.limit, currency)}</span>
+              <span className="font-semibold tabular-nums"><span translate="no" className="notranslate">{money(dl.used, currency)}</span> / <span translate="no" className="notranslate">{money(dl.limit, currency)}</span></span>
             </div>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-background">
               <div
@@ -307,7 +307,7 @@ export const TierPanel = ({
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-xs text-muted-foreground">Unlocks {money(nextLim.daily, currency)} daily sending and {nextTier.perks[0].toLowerCase()}.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Unlocks <span translate="no" className="notranslate">{money(nextLim.daily, currency)}</span> daily sending and {nextTier.perks[0].toLowerCase()}.</p>
         </div>
       ) : (
         <div className="rounded-3xl border border-border/60 bg-card p-5 text-center text-sm text-muted-foreground shadow-card">

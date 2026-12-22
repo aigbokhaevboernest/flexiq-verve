@@ -141,7 +141,7 @@ const Pending = () => {
               className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#3F77D4] text-base font-semibold text-white hover:bg-[#3669BD] disabled:opacity-80"
             >
               <RefreshCw className={`h-4 w-4 ${checking ? "animate-spin" : ""}`} />
-              {checking ? "Checking…" : "Check status"}
+              <span>{checking ? "Checking…" : "Check status"}</span>
             </Button>
 
             <Button

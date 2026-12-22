@@ -363,7 +363,7 @@ const SendMoney = () => {
                   <p className="truncate text-xs text-muted-foreground">{h.recipient} · {new Date(h.created_at).toLocaleDateString()}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-sm font-bold">{formatMoney(Number(h.amount), currency)}</p>
+                  <p translate="no" className="text-sm font-bold">{formatMoney(Number(h.amount), currency)}</p>
                   <StatusBadge s={h.status} />
                 </div>
               </div>
@@ -400,10 +400,10 @@ const SendMoney = () => {
               </div>
             ))}
             <div className="space-y-2">
-              <Label>Amount ({currency})</Label>
+              <Label>Amount (<span translate="no" className="notranslate">{currency}</span>)</Label>
               <Input type="number" step="0.01" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
               <p className="text-xs text-muted-foreground">
-                Available: {formatMoney(availableBalance, currency)}
+                Available: <span translate="no" className="notranslate">{formatMoney(availableBalance, currency)}</span>
               </p>
             </div>
             <div className="space-y-2">

@@ -27,7 +27,8 @@ const FitAmount = ({ text, variant = "hero", className = "", title }: FitAmountP
 
   return (
     <p
-      className={`min-w-0 whitespace-nowrap font-sans font-bold tracking-tight ${className}`}
+      translate="no"
+      className={`notranslate min-w-0 whitespace-nowrap font-sans font-bold tracking-tight ${className}`}
       style={{ fontSize: size }}
       title={title}
     >

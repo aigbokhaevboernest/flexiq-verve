@@ -82,7 +82,7 @@ export const TierRequestCard = ({
               </div>
             </div>
             <Button className="mt-4 w-full bg-gradient-primary" onClick={() => setOpen(true)}>
-              <Send className="h-4 w-4" /> {rejected ? "Request again" : `Request ${next.name}`}
+              <Send className="h-4 w-4" /> <span>{rejected ? "Request again" : `Request ${next.name}`}</span>
             </Button>
           </>
         )}

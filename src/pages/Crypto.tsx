@@ -25,7 +25,7 @@ const Crypto = () => {
     <div className="mx-auto w-full max-w-md space-y-5 pb-28 animate-in fade-in slide-in-from-bottom-2 duration-300">
       <div className="rounded-3xl bg-card p-6 text-center shadow-elev">
         <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Crypto balance</p>
-        {isLoading ? <Skeleton className="mx-auto mt-3 h-10 w-48" /> : <p className="mt-2 text-4xl font-bold">{fmtUsd(data?.totalUsd ?? 0)}</p>}
+        {isLoading ? <Skeleton className="mx-auto mt-3 h-10 w-48" /> : <p translate="no" className="mt-2 text-4xl font-bold">{fmtUsd(data?.totalUsd ?? 0)}</p>}
         <p className="mt-1 text-sm text-muted-foreground">Estimated value in USD</p>
         <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl bg-muted/60 px-4 py-3 text-left">
           <div className="min-w-0">
@@ -58,11 +58,11 @@ const Crypto = () => {
                   <CoinBadge symbol={asset.symbol} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold">{asset.name}</span>
-                    <span className="block text-xs text-muted-foreground">{asset.symbol} · {asset.network}</span>
+                    <span className="block text-xs text-muted-foreground"><span translate="no" className="notranslate">{asset.symbol}</span> · {asset.network}</span>
                   </span>
                   <span className="text-right">
-                    <span className="block text-sm font-semibold tabular-nums">{fmtCrypto(balance, asset.symbol)}</span>
-                    <span className="block text-xs text-muted-foreground tabular-nums">{fmtUsd(usd)}</span>
+                    <span translate="no" className="block text-sm font-semibold tabular-nums">{fmtCrypto(balance, asset.symbol)}</span>
+                    <span translate="no" className="block text-xs text-muted-foreground tabular-nums">{fmtUsd(usd)}</span>
                   </span>
                   <ChevronRight className="h-4 w-4 text-muted-foreground" />
                 </button>

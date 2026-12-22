@@ -372,9 +372,8 @@ Flexiq Verve Support Team`,
                 <Flag currency={from} size={80} className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 rounded-full" />
                 <select id="cv-from" value={from} onChange={(e) => onFrom(e.target.value)} className={selectCls}>
                   {entities.map((e) => (
-                    <option key={e.currency} value={e.currency}>
-                      {e.currency}
-                      {e.kind === "primary" ? " (Primary)" : ""}
+                    <option translate="no" key={e.currency} value={e.currency}>
+                      {`${e.currency}${e.kind === "primary" ? " (Primary)" : ""}`}
                     </option>
                   ))}
                 </select>
@@ -396,9 +395,8 @@ Flexiq Verve Support Team`,
                   {entities
                     .filter((e) => e.currency !== from)
                     .map((e) => (
-                      <option key={e.currency} value={e.currency}>
-                        {e.currency}
-                        {e.kind === "primary" ? " (Primary)" : ""}
+                      <option translate="no" key={e.currency} value={e.currency}>
+                        {`${e.currency}${e.kind === "primary" ? " (Primary)" : ""}`}
                       </option>
                     ))}
                 </select>
@@ -414,7 +412,7 @@ Flexiq Verve Support Team`,
                 onClick={() => fromBalance > 0 && onAmount(String(Math.floor(fromBalance * 100) / 100))}
                 className="text-xs font-semibold text-primary"
               >
-                Available: {formatMoney(fromBalance, from)}
+                Available: <span translate="no" className="notranslate">{formatMoney(fromBalance, from)}</span>
               </button>
             </div>
             <Input
@@ -443,7 +441,7 @@ Flexiq Verve Support Team`,
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">You receive{to ? ` (${currencyName(to)})` : ""}</span>
-              <span className="text-base font-bold">{received > 0 ? formatMoney(received, to) : "—"}</span>
+              <span translate="no" className="text-base font-bold">{received > 0 ? formatMoney(received, to) : "—"}</span>
             </div>
           </div>
 

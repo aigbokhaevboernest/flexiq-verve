@@ -1892,7 +1892,7 @@ const FinancialServices = () => {
                 onClick={() => setShowAll((v) => !v)}
                 className="flex items-center gap-1 text-sm font-bold text-primary"
               >
-                {showAll ? "Show less" : "View All"}
+                <span>{showAll ? "Show less" : "View All"}</span>
                 {showAll ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
               </button>
             )}

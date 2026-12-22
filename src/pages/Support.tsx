@@ -482,7 +482,7 @@ ${message}`,
             </div>
 
             <Button type="submit" disabled={sending} className="w-full gap-2 bg-gradient-primary">
-              <Send className="h-4 w-4" /> {sending ? "Creating ticket…" : "Create ticket"}
+              <Send className="h-4 w-4" /> <span>{sending ? "Creating ticket…" : "Create ticket"}</span>
             </Button>
           </form>
         </Card>

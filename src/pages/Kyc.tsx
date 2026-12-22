@@ -86,7 +86,7 @@ const FileSlot = ({
         )}
         <div className="flex items-center gap-2 bg-card px-3 py-2 text-[12px]">
           <span className="flex-1 truncate">{file.name}</span>
-          <span className="text-muted-foreground">{(file.size / 1024).toFixed(0)} KB</span>
+          <span className="text-muted-foreground"><span translate="no" className="notranslate">{(file.size / 1024).toFixed(0)}</span> KB</span>
           <button type="button" onClick={() => onChange(null)} className="hover:text-red-600">
             <X className="h-3.5 w-3.5" />
           </button>

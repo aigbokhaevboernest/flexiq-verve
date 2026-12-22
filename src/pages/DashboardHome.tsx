@@ -686,13 +686,13 @@ const DashboardHome = () => {
                     {t.description || t.recipient_name || (t.type === "transfer_in" ? "Credit" : t.type === "transfer_out" ? "Debit" : t.type.replace(/_/g, " "))}
                   </p>
                   <p className="text-xs text-muted-foreground capitalize">
-                    {t.type === "transfer_in" ? "Credit" : t.type === "transfer_out" ? "Debit" : t.type.replace(/_/g, " ")} • {new Date(t.created_at).toLocaleDateString()}
+                    <span>{t.type === "transfer_in" ? "Credit" : t.type === "transfer_out" ? "Debit" : t.type.replace(/_/g, " ")}</span> • {new Date(t.created_at).toLocaleDateString()}
                   </p>
                 </div>
                 <div className="text-right shrink-0">
                   <p className={`font-display text-sm font-bold ${positive ? "text-success" : ""}`}>
                     {positive ? "+" : "−"}
-                    {formatMoney(Math.abs(Number(t.amount)), t.currency || currency || "USD")}
+                    <span translate="no" className="notranslate">{formatMoney(Math.abs(Number(t.amount)), t.currency || currency || "USD")}</span>
                   </p>
                   {/* Stable status badge — inline styles avoid purple background contrast issues */}
                   <p

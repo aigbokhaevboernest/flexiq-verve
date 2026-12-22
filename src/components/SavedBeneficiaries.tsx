@@ -77,7 +77,7 @@ export const SavedBeneficiaries = ({
             aria-label={expanded ? "Show fewer beneficiaries" : "Show all beneficiaries"}
             className="flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-smooth hover:bg-muted"
           >
-            {expanded ? "Less" : `+${hiddenCount} more`}
+            <span>{expanded ? "Less" : `+${hiddenCount} more`}</span>
             <ChevronDown className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-180" : ""}`} />
           </button>
         )}

@@ -321,7 +321,7 @@ Flexiq Verve Support Team`,
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 <Snowflake className="h-4 w-4" />
               </span>
-              {frozen ? "Unfreeze" : "Freeze"}
+              <span>{frozen ? "Unfreeze" : "Freeze"}</span>
             </button>
             <button
               type="button"
@@ -331,7 +331,7 @@ Flexiq Verve Support Team`,
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 {showDetails ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </span>
-              {showDetails ? "Hide" : "Reveal"}
+              <span>{showDetails ? "Hide" : "Reveal"}</span>
             </button>
             <button
               type="button"

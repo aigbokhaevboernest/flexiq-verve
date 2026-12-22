@@ -715,7 +715,7 @@ export const ForgotPinModal = ({
               </button>
               <span className={`flex items-center gap-1.5 text-sm tabular-nums ${expiresLeft === 0 ? "font-medium text-red-500" : "text-muted-foreground"}`}>
                 <Timer className="h-4 w-4" />
-                {expiresLeft === 0 ? "Code expired" : `Expires in ${fmtClock(expiresLeft)}`}
+                <span>{expiresLeft === 0 ? "Code expired" : `Expires in ${fmtClock(expiresLeft)}`}</span>
               </span>
             </div>
 
