@@ -28,7 +28,7 @@ export const SendFromPicker = ({
           <SelectItem key={s.key} value={s.key}>
             <span className="flex w-full items-center justify-between gap-6">
               <span>{s.label}</span>
-              <span className="font-semibold tabular-nums">{formatMoney(s.balance, s.currency || currency)}</span>
+              <span translate="no" className="font-semibold tabular-nums">{formatMoney(s.balance, s.currency || currency)}</span>
             </span>
           </SelectItem>
         ))}

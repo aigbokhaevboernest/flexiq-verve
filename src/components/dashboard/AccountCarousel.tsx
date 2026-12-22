@@ -122,7 +122,7 @@ const StatItem = ({
       <Icon className="h-3.5 w-3.5" />
       <span>{label}</span>
     </div>
-    <p className={`mt-1 text-sm font-semibold ${valueClassName || ""}`}>{value}</p>
+    <p translate="no" className={`notranslate mt-1 text-sm font-semibold ${valueClassName || ""}`}>{value}</p>
   </div>
 );
 

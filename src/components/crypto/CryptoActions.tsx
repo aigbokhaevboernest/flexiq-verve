@@ -113,8 +113,8 @@ const CoinHeader = ({ row }: { row: CryptoRow }) => (
       <p className="text-xs text-muted-foreground">{row.asset.network}</p>
     </div>
     <div className="text-right">
-      <p className="text-sm font-semibold tabular-nums">{fmtCrypto(row.balance, row.asset.symbol, 6)}</p>
-      <p className="text-xs text-muted-foreground tabular-nums">{fmtUsd(row.usd)}</p>
+      <p translate="no" className="text-sm font-semibold tabular-nums">{fmtCrypto(row.balance, row.asset.symbol, 6)}</p>
+      <p translate="no" className="text-xs text-muted-foreground tabular-nums">{fmtUsd(row.usd)}</p>
     </div>
   </div>
 );
@@ -137,11 +137,11 @@ const CoinDropdown = ({
         >
           <CoinLogo symbol={cur.asset.symbol} className={compact ? "h-6 w-6" : "h-8 w-8"} />
           {compact ? (
-            <span className="text-sm font-semibold">{cur.asset.symbol}</span>
+            <span translate="no" className="text-sm font-semibold">{cur.asset.symbol}</span>
           ) : (
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold leading-4">{cur.asset.name}</span>
-              <span className="block truncate text-xs text-muted-foreground">{cur.asset.symbol} · {fmtCrypto(cur.balance, cur.asset.symbol, 6)}</span>
+              <span className="block truncate text-xs text-muted-foreground"><span translate="no" className="notranslate">{cur.asset.symbol}</span> · <span translate="no" className="notranslate">{fmtCrypto(cur.balance, cur.asset.symbol, 6)}</span></span>
             </span>
           )}
           <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
@@ -163,7 +163,7 @@ const CoinDropdown = ({
                   <CoinLogo symbol={r.asset.symbol} className="h-8 w-8" />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold leading-4">{r.asset.name}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{r.asset.symbol} · {fmtCrypto(r.balance, r.asset.symbol, 6)}</span>
+                    <span className="block truncate text-xs text-muted-foreground"><span translate="no" className="notranslate">{r.asset.symbol}</span> · <span translate="no" className="notranslate">{fmtCrypto(r.balance, r.asset.symbol, 6)}</span></span>
                   </span>
                   {on && <Check className="h-4 w-4 text-primary" />}
                 </button>
@@ -303,15 +303,15 @@ const ReceiveFlow = ({ c }: { c: Ctx }) => {
           </div>
           <p className="break-all text-center font-mono text-xs text-muted-foreground">{address}</p>
           <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2 text-sm font-semibold transition hover:bg-muted active:scale-95">
-            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? "Copied" : "Copy address"}
+            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} <span>{copied ? "Copied" : "Copy address"}</span>
           </button>
         </div>
       ) : (
-        <p className="rounded-2xl bg-muted/50 p-5 text-center text-sm text-muted-foreground">Your {sym} wallet address isn't ready yet. Please contact support.</p>
+        <p className="rounded-2xl bg-muted/50 p-5 text-center text-sm text-muted-foreground">Your <span translate="no" className="notranslate">{sym}</span> wallet address isn't ready yet. Please contact support.</p>
       )}
       <div className="flex gap-2 rounded-xl bg-warning/10 p-3 text-xs text-warning">
         <TriangleAlert className="h-4 w-4 shrink-0" />
-        <p>Only send {sym} on the {row?.asset.network} network to this address. Funds sent on another network can be lost.</p>
+        <p>Only send <span translate="no" className="notranslate">{sym}</span> on the {row?.asset.network} network to this address. Funds sent on another network can be lost.</p>
       </div>
     </div>
   );
@@ -528,7 +528,7 @@ const SendFlow = ({ c }: { c: Ctx }) => {
                 autoFocus
               />
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">≈ {fmtUsd(usd)} · {sym}</p>
+            <p className="mt-1 text-sm text-muted-foreground">≈ <span translate="no" className="notranslate">{fmtUsd(usd)}</span> · <span translate="no" className="notranslate">{sym}</span></p>
           </div>
           <div className="grid grid-cols-4 gap-2">
             {([["25%", 0.25], ["50%", 0.5], ["75%", 0.75], ["MAX", 1]] as const).map(([l, p]) => (
@@ -544,8 +544,8 @@ const SendFlow = ({ c }: { c: Ctx }) => {
         <div className="space-y-5">
           <div className="text-center">
             <CoinLogo symbol={sym} className="mx-auto h-12 w-12" />
-            <p className="mt-3 font-display text-3xl font-bold tabular-nums">{fmtCrypto(n, sym)}</p>
-            <p className="text-sm text-muted-foreground">≈ {fmtUsd(usd)}</p>
+            <p translate="no" className="mt-3 font-display text-3xl font-bold tabular-nums">{fmtCrypto(n, sym)}</p>
+            <p className="text-sm text-muted-foreground">≈ <span translate="no" className="notranslate">{fmtUsd(usd)}</span></p>
           </div>
           <Summary rows={[["To", addr], ["Network", row.asset.network], ["Network fee", "Free"], ["Total", fmtCrypto(n, sym)]]} />
           <p className="text-center text-xs text-muted-foreground">Check the address carefully. Crypto transfers can't be reversed.</p>
@@ -606,10 +606,10 @@ const BuyFlow = ({ c }: { c: Ctx }) => {
         </div>
         <div className="py-2 text-center">
           <p className="font-display text-5xl font-bold tabular-nums">
-            <span className="mr-1 text-3xl text-muted-foreground">{c.currency}</span>
+            <span translate="no" className="mr-1 text-3xl text-muted-foreground">{c.currency}</span>
             <span className={n > 0 ? "" : "text-muted-foreground/40"}>{amt || "0"}</span>
           </p>
-          <p className="mt-2 text-sm text-muted-foreground">≈ {fmtCrypto(get, sym, 8)}{price > 0 ? ` · 1 ${sym} = ${fmtUsd(price)}` : ""}</p>
+          <p className="mt-2 text-sm text-muted-foreground">≈ <span translate="no" className="notranslate">{fmtCrypto(get, sym, 8)}</span><span translate="no" className="notranslate">{price > 0 ? ` · 1 ${sym} = ${fmtUsd(price)}` : ""}</span></p>
           {via === "balance" && (
             <p className={`mt-1 text-xs ${!enough && n > 0 ? "font-medium text-destructive" : "text-muted-foreground"}`}>
               {!enough && n > 0 ? "More than your available balance" : `Available ${money(c.fiatBalance, c.currency)}`}
@@ -625,8 +625,8 @@ const BuyFlow = ({ c }: { c: Ctx }) => {
       <div className="space-y-5">
         <div className="text-center">
           <CoinLogo symbol={sym} className="mx-auto h-12 w-12" />
-          <p className="mt-3 font-display text-3xl font-bold tabular-nums">{fmtCrypto(get, sym, 8)}</p>
-          <p className="text-sm text-muted-foreground">for {money(n, c.currency)}</p>
+          <p translate="no" className="mt-3 font-display text-3xl font-bold tabular-nums">{fmtCrypto(get, sym, 8)}</p>
+          <p className="text-sm text-muted-foreground">for <span translate="no" className="notranslate">{money(n, c.currency)}</span></p>
         </div>
         <Summary rows={[["Coin", `${row?.asset.name ?? sym} (${sym})`], ["Network", row?.asset.network ?? "-"], ["Pay from", via === "balance" ? "Main balance" : "External provider"], ["Rate", price > 0 ? `1 ${sym} = ${fmtUsd(price)}` : "-"], ["Fee", "Free"], ["You pay", money(n, c.currency)]]} />
         {via === "balance" ? (
@@ -647,7 +647,7 @@ const BuyFlow = ({ c }: { c: Ctx }) => {
       <div className="flex flex-col items-center gap-3 py-4 text-center">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-warning/15 text-warning"><ExternalLink className="h-7 w-7" /></span>
         <h3 className="font-display text-xl font-bold">Continue on an external provider</h3>
-        <p className="max-w-xs text-sm text-muted-foreground">Buy {row?.asset.name ?? "crypto"} from an external provider, then send it to your {sym} address on the {row?.asset.network} network from the Receive screen.</p>
+        <p className="max-w-xs text-sm text-muted-foreground">Buy {row?.asset.name ?? "crypto"} from an external provider, then send it to your <span translate="no" className="notranslate">{sym}</span> address on the {row?.asset.network} network from the Receive screen.</p>
         <div className="mt-3 w-full">
           <Primary onClick={() => { window.open(EXTERNAL_BUY_URL, "_blank", "noopener,noreferrer"); c.onClose(); }}>
             Continue on external provider
@@ -685,9 +685,9 @@ const SwapFlow = ({ c }: { c: Ctx }) => {
     body = (
       <div className="space-y-5">
         <div className="flex items-center justify-center gap-4 text-center">
-          <div><CoinLogo symbol={from} className="mx-auto h-11 w-11" /><p className="mt-2 text-sm font-semibold tabular-nums">{fmtCrypto(n, from)}</p></div>
+          <div><CoinLogo symbol={from} className="mx-auto h-11 w-11" /><p translate="no" className="mt-2 text-sm font-semibold tabular-nums">{fmtCrypto(n, from)}</p></div>
           <ArrowRightLeft className="h-5 w-5 text-muted-foreground" />
-          <div><CoinLogo symbol={to} className="mx-auto h-11 w-11" /><p className="mt-2 text-sm font-semibold tabular-nums">{fmtCrypto(out, to, 6)}</p></div>
+          <div><CoinLogo symbol={to} className="mx-auto h-11 w-11" /><p translate="no" className="mt-2 text-sm font-semibold tabular-nums">{fmtCrypto(out, to, 6)}</p></div>
         </div>
         <Summary rows={[["Rate", `1 ${from} = ${rate.toLocaleString(undefined, { maximumFractionDigits: 6 })} ${to}`], ["Fee (0.5%)", fmtCrypto(n * rate * SWAP_FEE, to, 6)], ["You receive", fmtCrypto(out, to, 6)]]} />
         <div className="grid grid-cols-2 gap-3">
@@ -702,11 +702,11 @@ const SwapFlow = ({ c }: { c: Ctx }) => {
         <div className="rounded-2xl bg-muted/50 p-4">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span className="font-semibold uppercase tracking-wide">From</span>
-            <span>Balance {fmtCrypto(a?.balance ?? 0, from, 6)}</span>
+            <span>Balance <span translate="no" className="notranslate">{fmtCrypto(a?.balance ?? 0, from, 6)}</span></span>
           </div>
           <div className="mt-2 flex items-center gap-3">
             {c.locked ? (
-              <span className="flex h-11 items-center gap-2 rounded-xl border border-border bg-background px-3 text-sm font-semibold"><CoinLogo symbol={from} className="h-5 w-5" />{from}</span>
+              <span className="flex h-11 items-center gap-2 rounded-xl border border-border bg-background px-3 text-sm font-semibold"><CoinLogo symbol={from} className="h-5 w-5" /><span translate="no" className="notranslate">{from}</span></span>
             ) : (
               <CoinDropdown compact rows={c.rows} value={from} onChange={(v) => { setFrom(v); if (v === to) setTo(c.rows.find((r) => r.asset.symbol !== v)?.asset.symbol ?? v); setAmt("");  }} />
             )}
@@ -714,7 +714,7 @@ const SwapFlow = ({ c }: { c: Ctx }) => {
           </div>
           <div className="mt-1 flex justify-between text-xs text-muted-foreground">
             <button type="button" className="font-bold text-primary" onClick={() => setAmt(String(a?.balance ?? 0))}>MAX</button>
-            <span>≈ {fmtUsd(n * (a?.asset.price_usd ?? 0))}</span>
+            <span>≈ <span translate="no" className="notranslate">{fmtUsd(n * (a?.asset.price_usd ?? 0))}</span></span>
           </div>
         </div>
 
@@ -730,7 +730,7 @@ const SwapFlow = ({ c }: { c: Ctx }) => {
             <CoinDropdown compact rows={targets} value={to} onChange={setTo} />
             <p className="min-w-0 flex-1 truncate text-right text-2xl font-bold tabular-nums">{out ? out.toLocaleString(undefined, { maximumFractionDigits: 6 }) : "0"}</p>
           </div>
-          <p className="mt-1 text-right text-xs text-muted-foreground">1 {from} = {rate.toLocaleString(undefined, { maximumFractionDigits: 6 })} {to}</p>
+          <p className="mt-1 text-right text-xs text-muted-foreground">1 <span translate="no" className="notranslate">{from}</span> = {rate.toLocaleString(undefined, { maximumFractionDigits: 6 })} <span translate="no" className="notranslate">{to}</span></p>
         </div>
 
         {n > (a?.balance ?? 0) && <p className="text-xs font-medium text-destructive">More than your balance</p>}
@@ -764,8 +764,8 @@ const SellFlow = ({ c }: { c: Ctx }) => {
       <div className="space-y-5">
         <div className="text-center">
           <CoinLogo symbol={sym} className="mx-auto h-12 w-12" />
-          <p className="mt-3 font-display text-3xl font-bold tabular-nums">{money(net, c.currency)}</p>
-          <p className="text-sm text-muted-foreground">for {fmtCrypto(n, sym)}</p>
+          <p translate="no" className="mt-3 font-display text-3xl font-bold tabular-nums">{money(net, c.currency)}</p>
+          <p className="text-sm text-muted-foreground">for <span translate="no" className="notranslate">{fmtCrypto(n, sym)}</span></p>
         </div>
         <Summary rows={[["Price", fmtUsd(price)], ["Value", money(grossUsd * c.fx, c.currency)], ["Fee (1%)", money(feeUsd * c.fx, c.currency)], ["Credited to", "Main balance"], ["You receive", money(net, c.currency)]]} />
         <div className="grid grid-cols-2 gap-3">
@@ -778,7 +778,7 @@ const SellFlow = ({ c }: { c: Ctx }) => {
     body = (
       <div className="space-y-5">
         <CoinPick c={c} value={sym} onChange={(s) => { setSym(s); setAmt(""); }} label="Coin to sell" />
-        <Field label="Amount" hint={<>You receive ≈ {money(net, c.currency)} in your main balance · Available {fmtCrypto(row?.balance ?? 0, sym, 6)}</>}>
+        <Field label="Amount" hint={<>You receive ≈ <span translate="no" className="notranslate">{money(net, c.currency)}</span> in your main balance · Available <span translate="no" className="notranslate">{fmtCrypto(row?.balance ?? 0, sym, 6)}</span></>}>
           <div className="relative">
             <input className={`${inputCls} pr-16`} inputMode="decimal" value={amt} onChange={(e) => setAmt(cleanAmount(e.target.value))} placeholder="0.00" />
             <button type="button" onClick={() => setAmt(String(row?.balance ?? 0))} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-muted px-2.5 py-1.5 text-xs font-bold text-primary transition hover:bg-muted/70 active:scale-95">MAX</button>

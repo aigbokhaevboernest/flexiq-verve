@@ -344,8 +344,8 @@ Flexiq Verve Support Team`,
             </div>
 
             <div className="grid gap-3 rounded-2xl bg-muted/40 p-4 text-sm sm:grid-cols-3">
-              <div><p className="text-xs text-muted-foreground">Exchange rate</p><p translate="no" className="notranslate font-display font-bold">1 {from} = {rate.toFixed(4)} {to}</p></div>
-              <div><p className="text-xs text-muted-foreground">Fee (0.5%)</p><p translate="no" className="notranslate font-display font-bold">{fee} {from}</p></div>
+              <div><p className="text-xs text-muted-foreground">Exchange rate</p><p translate="no" className="notranslate font-display font-bold">1 <span translate="no" className="notranslate">{from}</span> = <span translate="no" className="notranslate">{rate.toFixed(4)}</span> <span translate="no" className="notranslate">{to}</span></p></div>
+              <div><p className="text-xs text-muted-foreground">Fee (0.5%)</p><p translate="no" className="notranslate font-display font-bold"><span translate="no" className="notranslate">{fee}</span> <span translate="no" className="notranslate">{from}</span></p></div>
               <div><p className="text-xs text-muted-foreground">Arrives in</p><p className="font-display font-bold">~ 2-3 business days</p></div>
             </div>
           </div>
@@ -375,7 +375,7 @@ Flexiq Verve Support Team`,
           </div>
 
           <PressButton onClick={() => void press(handleSend)} pressed={pressed} className="mt-8 h-12 w-full gap-2 rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow">
-            <Lock className="h-4 w-4" /> Send <span translate="no" className="notranslate">{converted} {to}</span>
+            <Lock className="h-4 w-4" /> Send <span translate="no" className="notranslate"><span translate="no" className="notranslate">{converted}</span> <span translate="no" className="notranslate">{to}</span></span>
           </PressButton>
         </Card>
 
@@ -394,7 +394,7 @@ Flexiq Verve Support Team`,
               {rates.slice(0, 6).map((r: any) => (
                 <div key={r.id} className="flex items-center justify-between">
                   <span className="text-muted-foreground">{r.quote_currency}</span>
-                  <span className="font-mono">{Number(r.rate).toFixed(4)}</span>
+                  <span translate="no" className="font-mono">{Number(r.rate).toFixed(4)}</span>
                 </div>
               ))}
             </div>

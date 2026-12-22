@@ -61,28 +61,28 @@ const CryptoDetail = () => {
           <div className="rounded-3xl bg-card p-6 text-center shadow-elev">
             <CoinBadge symbol={symbol} className="mx-auto h-16 w-16" />
             <p className="mt-3 text-xs font-bold uppercase tracking-widest text-muted-foreground">{row.asset.name} · {row.asset.network}</p>
-            <p className="mt-2 text-4xl font-bold tabular-nums">{fmtCrypto(row.balance, symbol)}</p>
-            <p className="mt-1 text-sm text-muted-foreground">≈ {fmtUsd(row.usd)}</p>
+            <p translate="no" className="mt-2 text-4xl font-bold tabular-nums">{fmtCrypto(row.balance, symbol)}</p>
+            <p className="mt-1 text-sm text-muted-foreground">≈ <span translate="no" className="notranslate">{fmtUsd(row.usd)}</span></p>
           </div>
 
           <CryptoActions rows={data!.rows} locked={symbol} />
 
           <div className="rounded-3xl bg-card p-5 shadow-elev">
-            <h2 className="text-base font-semibold">Receive {symbol}</h2>
+            <h2 className="text-base font-semibold">Receive <span translate="no" className="notranslate">{symbol}</span></h2>
             {address ? (
               <div className="mt-3 flex flex-col items-center gap-3">
                 <div className="rounded-2xl bg-white p-3"><QRCodeSVG value={address} size={160} /></div>
                 <p className="break-all text-center text-xs font-mono text-muted-foreground">{address}</p>
                 <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-4 py-2 text-sm font-semibold hover:bg-muted">
-                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? "Copied" : "Copy address"}
+                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} <span>{copied ? "Copied" : "Copy address"}</span>
                 </button>
               </div>
             ) : (
-              <p className="mt-2 text-sm text-muted-foreground">Your {symbol} deposit address isn't ready yet. Please contact support to get one.</p>
+              <p className="mt-2 text-sm text-muted-foreground">Your <span translate="no" className="notranslate">{symbol}</span> deposit address isn't ready yet. Please contact support to get one.</p>
             )}
             <div className="mt-4 flex gap-2 rounded-xl bg-warning/10 p-3 text-xs text-warning">
               <TriangleAlert className="h-4 w-4 shrink-0" />
-              <p>Only send {symbol} on the {row.asset.network} network to this address. Funds sent on another network can be lost.</p>
+              <p>Only send <span translate="no" className="notranslate">{symbol}</span> on the {row.asset.network} network to this address. Funds sent on another network can be lost.</p>
             </div>
           </div>
 
@@ -94,7 +94,7 @@ const CryptoDetail = () => {
             {txLoading ? (
               <Skeleton className="h-14 w-full rounded-2xl" />
             ) : txs.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 py-8 text-muted-foreground"><Receipt className="h-7 w-7" /><p className="text-sm">No {symbol} activity yet</p></div>
+              <div className="flex flex-col items-center gap-2 py-8 text-muted-foreground"><Receipt className="h-7 w-7" /><p className="text-sm">No <span translate="no" className="notranslate">{symbol}</span> activity yet</p></div>
             ) : (
               <ul className="divide-y divide-border/60">
                 {txs.map((t) => {
@@ -109,7 +109,7 @@ const CryptoDetail = () => {
                         <span className="block truncate text-sm font-medium">{t.description || (credit ? "Credit" : "Debit")}</span>
                         <span className="block text-xs text-muted-foreground">{new Date(t.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
                       </span>
-                      <span className={`shrink-0 text-sm font-semibold tabular-nums ${credit ? "text-success" : ""}`}>{credit ? "+" : "-"}{fmtCrypto(Number(t.amount), symbol)}</span>
+                      <span className={`shrink-0 text-sm font-semibold tabular-nums ${credit ? "text-success" : ""}`}>{credit ? "+" : "-"}<span translate="no" className="notranslate">{fmtCrypto(Number(t.amount), symbol)}</span></span>
                     <button type="button" onClick={() => setSelTx(t)} className="shrink-0 rounded-full border border-border px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-muted active:scale-95">View</button>
                     </div>
                     </li>

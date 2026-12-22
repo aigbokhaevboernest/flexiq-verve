@@ -743,11 +743,11 @@ Flexiq Verve Support Team`,
         <Flag currency={currency} size={80} className="mx-auto h-16 w-16" />
         <div className="mt-3 flex items-center justify-center gap-2">
           <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-            {currency} · {currencyName(currency)}
+            <span translate="no" className="notranslate">{currency}</span> · {currencyName(currency)}
           </p>
           {isPrimary && <PrimaryBadge />}
         </div>
-        <p className="mt-2 text-4xl font-bold">{formatMoney(balance, currency)}</p>
+        <p translate="no" className="mt-2 text-4xl font-bold">{formatMoney(balance, currency)}</p>
         <p className="mt-1 text-sm text-muted-foreground">{isPrimary ? "Account balance" : "Available balance"}</p>
 
         {/* Primary: Fund + Send (dashboard send chooser). Others: Fund + Withdraw. Convert on both. */}
@@ -820,7 +820,7 @@ Flexiq Verve Support Team`,
             <div className="flex items-end justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">Left today</p>
-                <p className="truncate text-3xl font-bold tabular-nums">{formatMoney(limitView.left, currency)}</p>
+                <p translate="no" className="truncate text-3xl font-bold tabular-nums">{formatMoney(limitView.left, currency)}</p>
               </div>
               <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">
                 {limitView.pct}% used
@@ -836,11 +836,11 @@ Flexiq Verve Support Team`,
             <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
               <div className="rounded-2xl bg-muted/60 px-3.5 py-3">
                 <p className="text-xs text-muted-foreground">Used</p>
-                <p className="mt-0.5 truncate font-semibold tabular-nums">{formatMoney(limitView.used, currency)}</p>
+                <p translate="no" className="mt-0.5 truncate font-semibold tabular-nums">{formatMoney(limitView.used, currency)}</p>
               </div>
               <div className="rounded-2xl bg-muted/60 px-3.5 py-3">
                 <p className="text-xs text-muted-foreground">Daily limit</p>
-                <p className="mt-0.5 truncate font-semibold tabular-nums">{formatMoney(limitView.limit, currency)}</p>
+                <p translate="no" className="mt-0.5 truncate font-semibold tabular-nums">{formatMoney(limitView.limit, currency)}</p>
               </div>
             </div>
 
@@ -853,11 +853,11 @@ Flexiq Verve Support Team`,
                 <>
                   <div className="flex items-center justify-between gap-3 px-4 py-3">
                     <span className="text-muted-foreground">Limit on primary account</span>
-                    <span className="font-medium tabular-nums">{formatMoney(walletLimit.limit, walletLimit.currency)}</span>
+                    <span translate="no" className="font-medium tabular-nums">{formatMoney(walletLimit.limit, walletLimit.currency)}</span>
                   </div>
                   <div className="flex items-center justify-between gap-3 px-4 py-3">
                     <span className="text-muted-foreground">Exchange rate</span>
-                    <span className="font-medium tabular-nums">1 {limCur} = {Number(limPer.toFixed(4))} {currency}</span>
+                    <span className="font-medium tabular-nums">1 {limCur} = <span translate="no" className="notranslate">{Number(limPer.toFixed(4))}</span> <span translate="no" className="notranslate">{currency}</span></span>
                   </div>
                 </>
               )}
@@ -868,9 +868,9 @@ Flexiq Verve Support Team`,
             </div>
 
             <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-              {currency !== limCur
+              <span>{currency !== limCur
                 ? `Your limit is set on your primary account and shown here in ${currency} at today's rate. `
-                : ""}
+                : ""}</span>
               It covers the last 24 hours, so what you used frees up again as time passes.
             </p>
           </div>
@@ -898,7 +898,7 @@ Flexiq Verve Support Team`,
         <DialogContent className="max-h-[90vh] overflow-y-auto font-sans duration-300 sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Convert currency</DialogTitle>
-            <DialogDescription>Available: {formatMoney(fromBalance, cFrom || primaryCurrency)}</DialogDescription>
+            <DialogDescription>Available: <span translate="no" className="notranslate">{formatMoney(fromBalance, cFrom || primaryCurrency)}</span></DialogDescription>
           </DialogHeader>
           <form onSubmit={(e) => { void cPress(() => onConvertFormSubmit(e)); }} className="space-y-4" noValidate>
             {cError && (
@@ -927,9 +927,8 @@ Flexiq Verve Support Team`,
                     className="h-12 w-full rounded-xl border border-input bg-background pl-10 pr-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ring"
                   >
                     {entities.map((e) => (
-                      <option key={e.currency} value={e.currency}>
-                        {e.currency}
-                        {e.kind === "primary" ? " (Primary)" : ""}
+                      <option translate="no" key={e.currency} value={e.currency}>
+                        {`${e.currency}${e.kind === "primary" ? " (Primary)" : ""}`}
                       </option>
                     ))}
                   </select>
@@ -960,9 +959,8 @@ Flexiq Verve Support Team`,
                     {entities
                       .filter((e) => e.currency !== cFrom)
                       .map((e) => (
-                        <option key={e.currency} value={e.currency}>
-                          {e.currency}
-                          {e.kind === "primary" ? " (Primary)" : ""}
+                        <option translate="no" key={e.currency} value={e.currency}>
+                          {`${e.currency}${e.kind === "primary" ? " (Primary)" : ""}`}
                         </option>
                       ))}
                   </select>
@@ -1003,7 +1001,7 @@ Flexiq Verve Support Team`,
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">You receive</span>
-                <span className="text-base font-bold">{toAmount > 0 ? formatMoney(toAmount, cTo) : "—"}</span>
+                <span translate="no" className="text-base font-bold">{toAmount > 0 ? formatMoney(toAmount, cTo) : "—"}</span>
               </div>
             </div>
 
@@ -1026,8 +1024,8 @@ Flexiq Verve Support Team`,
           <Dialog open={withdrawOpen} onOpenChange={setWithdrawOpen}>
             <DialogContent className="max-h-[90vh] overflow-y-auto font-sans duration-300 sm:max-w-md">
               <DialogHeader>
-                <DialogTitle>Withdraw {currency}</DialogTitle>
-                <DialogDescription>Available: {formatMoney(balance, currency)}</DialogDescription>
+                <DialogTitle>Withdraw <span translate="no" className="notranslate">{currency}</span></DialogTitle>
+                <DialogDescription>Available: <span translate="no" className="notranslate">{formatMoney(balance, currency)}</span></DialogDescription>
               </DialogHeader>
               <form onSubmit={(e) => { void wPress(() => onWithdrawFormSubmit(e)); }} className="space-y-4" noValidate>
                 {formError && (

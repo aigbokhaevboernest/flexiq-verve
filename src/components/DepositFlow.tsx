@@ -361,7 +361,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit, initialAmo
           <div>
             <p className="font-semibold">Choose payment method</p>
             <p className="text-sm text-muted-foreground">
-              Paying {amount} {currency}
+              Paying {amount} <span translate="no" className="notranslate">{currency}</span>
             </p>
           </div>
           {ASSET_ORDER.map(assetCard)}
@@ -399,7 +399,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit, initialAmo
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-xs text-muted-foreground">Amount</p>
-                <p className="font-semibold">{amount} {currency}</p>
+                <p className="font-semibold">{amount} <span translate="no" className="notranslate">{currency}</span></p>
               </div>
             </div>
 
@@ -440,7 +440,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit, initialAmo
               disabled={submitting}
               className={`h-12 w-full rounded-2xl text-base font-semibold transition-colors ${theme.button}`}
             >
-              <Wallet className="mr-2 h-4 w-4" /> {submitting ? "Submitting…" : "Submit payment"}
+              <Wallet className="mr-2 h-4 w-4" /> <span>{submitting ? "Submitting…" : "Submit payment"}</span>
             </Button>
           </form>
         </Card>

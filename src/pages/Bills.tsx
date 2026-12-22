@@ -112,12 +112,12 @@ const Bills = () => {
             <Input value={accountNo} onChange={(e) => setAccountNo(e.target.value)} required />
           </div>
           <div className="space-y-2 sm:col-span-2">
-            <Label>Amount ({sym})</Label>
+            <Label>Amount (<span translate="no" className="notranslate">{sym}</span>)</Label>
             <Input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className="keep-font" required />
-            <p className="text-xs text-muted-foreground">Available: {formatMoney(Number(account?.balance ?? 0), currency)}</p>
+            <p className="text-xs text-muted-foreground">Available: <span translate="no" className="notranslate">{formatMoney(Number(account?.balance ?? 0), currency)}</span></p>
           </div>
           <Button type="submit" className="sm:col-span-2 h-12 gap-2 bg-gradient-primary shadow-glow">
-            <Lock className="h-4 w-4" /> Authorize & pay {sym}{Number(amount || 0).toFixed(2)}
+            <Lock className="h-4 w-4" /> Authorize & pay <span translate="no" className="notranslate">{sym}</span><span translate="no" className="notranslate">{Number(amount || 0).toFixed(2)}</span>
           </Button>
         </form>
       </Card>

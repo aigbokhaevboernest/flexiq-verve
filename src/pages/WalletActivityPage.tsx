@@ -16,7 +16,7 @@ const WalletActivityPage = () => {
       >
         <ArrowLeft className="h-4 w-4" /> Back
       </button>
-      <h1 className="px-1 text-xl font-bold">{currency} activity</h1>
+      <h1 className="px-1 text-xl font-bold"><span translate="no" className="notranslate">{currency}</span> activity</h1>
       <WalletActivity currency={currency} showAll />
     </div>
   );

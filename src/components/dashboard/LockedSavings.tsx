@@ -311,7 +311,7 @@ const LockedSavings = () => {
             <p className="truncate text-xs font-bold uppercase tracking-widest text-muted-foreground">
               {l.name || `${durationLabel(l.duration_days)} lock`}
             </p>
-            <p className="mt-1 truncate text-xl font-bold">{formatMoney(l.amount, l.currency)}</p>
+            <p translate="no" className="mt-1 truncate text-xl font-bold">{formatMoney(l.amount, l.currency)}</p>
             <p className="text-xs text-muted-foreground">
               {l.status === "active"
                 ? `Unlocks ${fmtDate(l.maturity_at)} · ${daysLeft(l.maturity_at)}d left`
@@ -376,8 +376,8 @@ const LockedSavings = () => {
           <div className="mt-2 space-y-1">
             {Object.entries(totals).map(([cur, t]) => (
               <div key={cur} className="flex items-baseline justify-between gap-3">
-                <p className="text-2xl font-bold">{formatMoney(t.principal, cur)}</p>
-                <p className="text-xs font-semibold text-emerald-600">+{formatMoney(t.interest, cur)} interest</p>
+                <p translate="no" className="text-2xl font-bold">{formatMoney(t.principal, cur)}</p>
+                <p className="text-xs font-semibold text-emerald-600">+<span translate="no" className="notranslate">{formatMoney(t.interest, cur)}</span> interest</p>
               </div>
             ))}
           </div>
@@ -452,7 +452,7 @@ const LockedSavings = () => {
               >
                 {sources.map((s) => (
                   <option key={s.key} value={s.key}>
-                    {s.label} — {formatMoney(s.balance, s.currency)}
+                    {`${s.label} — ${formatMoney(s.balance, s.currency)}`}
                   </option>
                 ))}
               </select>
@@ -511,8 +511,8 @@ const LockedSavings = () => {
               )}
               {src && (
                 <p className="text-xs text-muted-foreground">
-                  Available: {formatMoney(src.balance, src.currency)}
-                  {src.key === "primary" ? " (includes your opened accounts)" : ""}
+                  Available: <span translate="no" className="notranslate">{formatMoney(src.balance, src.currency)}</span>
+                  <span>{src.key === "primary" ? " (includes your opened accounts)" : ""}</span>
                 </p>
               )}
             </div>
@@ -545,11 +545,11 @@ const LockedSavings = () => {
               <div className="rounded-xl bg-muted/50 px-3 py-2 text-xs">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Interest</span>
-                  <b>{formatMoney(estInterest, src.currency)}</b>
+                  <b translate="no">{formatMoney(estInterest, src.currency)}</b>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">You receive</span>
-                  <b>{formatMoney(amt + estInterest, src.currency)}</b>
+                  <b translate="no">{formatMoney(amt + estInterest, src.currency)}</b>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Unlocks</span>
@@ -580,13 +580,13 @@ const LockedSavings = () => {
               <div className="space-y-2 rounded-2xl bg-muted/50 p-4 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Locked</span>
-                  <span className="font-semibold">{formatMoney(selected.amount, selected.currency)}</span>
+                  <span translate="no" className="font-semibold">{formatMoney(selected.amount, selected.currency)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
                     {selected.status === "broken" ? "Interest forfeited" : "Interest at maturity"}
                   </span>
-                  <span className="font-semibold">
+                  <span translate="no" className="font-semibold">
                     {formatMoney(
                       selected.status === "broken" ? selected.penalty_amount : selected.interest_amount,
                       selected.currency,
@@ -623,8 +623,8 @@ const LockedSavings = () => {
                 (confirmBreak ? (
                   <div className="space-y-3">
                     <p className="text-sm text-muted-foreground">
-                      Breaking early returns your {formatMoney(selected.amount, selected.currency)} but you will lose
-                      the {formatMoney(selected.interest_amount, selected.currency)} interest. You'll need an unlock code
+                      Breaking early returns your <span translate="no" className="notranslate">{formatMoney(selected.amount, selected.currency)}</span> but you will lose
+                      the <span translate="no" className="notranslate">{formatMoney(selected.interest_amount, selected.currency)}</span> interest. You'll need an unlock code
                       from support.
                     </p>
                     <div className="grid grid-cols-2 gap-3">
@@ -662,7 +662,7 @@ const LockedSavings = () => {
             <DialogDescription>
               To break this lock early you need an unlock code from our support team. Contact support@flexiqverve.com or
               use the Live Chat on your dashboard
-              {selected ? ` and quote reference ${refOf(selected.id)}` : ""}.
+              <span>{selected ? ` and quote reference ${refOf(selected.id)}` : ""}</span>.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">

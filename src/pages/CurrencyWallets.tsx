@@ -213,10 +213,10 @@ Flexiq Verve Support Team`,
                 <Flag currency={w.currency} className="h-10 w-10" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{w.currency}</p>
+                    <p translate="no" className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{w.currency}</p>
                     {isPrimary(w.currency) && <PrimaryBadge />}
                   </div>
-                  <p className="mt-1 truncate text-2xl font-bold">{formatMoney(displayBalance(w), w.currency)}</p>
+                  <p translate="no" className="mt-1 truncate text-2xl font-bold">{formatMoney(displayBalance(w), w.currency)}</p>
                 </div>
               </div>
               <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
@@ -337,7 +337,7 @@ Flexiq Verve Support Team`,
             onClick={(e) => e.stopPropagation()}
           >
             <Flag currency={pending} className="mx-auto h-14 w-14" />
-            <h3 className="mt-4 font-display text-lg font-bold">{isPrimary(pending) ? "Add" : "Create"} {pending} wallet?</h3>
+            <h3 className="mt-4 font-display text-lg font-bold"><span>{isPrimary(pending) ? "Add" : "Create"}</span> {pending} wallet?</h3>
             <p className="mt-1 text-sm font-medium">{currencyName(pending)}</p>
             {isPrimary(pending) ? (
               <p className="mt-2 text-sm text-muted-foreground">This is your primary currency. Add to wallet?</p>

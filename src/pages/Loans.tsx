@@ -317,7 +317,7 @@ Flexiq Verve Support Team`,
           <form onSubmit={apply} className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label>Amount ({currency})</Label>
+                <Label>Amount (<span translate="no" className="notranslate">{currency}</span>)</Label>
                 <Input type="number" step="100" value={amount} onChange={(e) => setAmount(e.target.value)} required />
               </div>
               <div className="space-y-2">
@@ -389,9 +389,9 @@ Flexiq Verve Support Team`,
             </div>
 
             <div className="grid gap-3 rounded-2xl bg-muted/40 p-4 text-sm sm:grid-cols-3">
-              <div><p className="text-xs text-muted-foreground">Monthly payment</p><p className="font-display font-bold">{formatMoney(monthlyPayment, currency)}</p></div>
+              <div><p className="text-xs text-muted-foreground">Monthly payment</p><p translate="no" className="font-display font-bold">{formatMoney(monthlyPayment, currency)}</p></div>
               <div><p className="text-xs text-muted-foreground">Interest rate</p><p className="font-display font-bold">{rate}% APR</p></div>
-              <div><p className="text-xs text-muted-foreground">Total payable</p><p className="font-display font-bold">{formatMoney(totalPayable, currency)}</p></div>
+              <div><p className="text-xs text-muted-foreground">Total payable</p><p translate="no" className="font-display font-bold">{formatMoney(totalPayable, currency)}</p></div>
             </div>
 
             <Button type="submit" className="h-12 w-full gap-2 rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow">
@@ -434,14 +434,14 @@ Flexiq Verve Support Team`,
           {loans.map((l: any) => (
             <div key={l.id} className="flex flex-wrap items-center gap-4 rounded-2xl border border-border/60 p-4">
               <div className="flex-1 min-w-[200px]">
-                <p className="font-display text-lg font-bold">{formatMoney(Number(l.amount), l.currency)}</p>
+                <p translate="no" className="font-display text-lg font-bold">{formatMoney(Number(l.amount), l.currency)}</p>
                 <p className="text-xs text-muted-foreground">
                   {l.term_months} months · {l.interest_rate}% · {new Date(l.created_at).toLocaleDateString()}
                 </p>
                 {l.purpose && <p className="mt-1 text-xs text-muted-foreground">"{l.purpose}"</p>}
                 {REPAYABLE.includes(l.status) && (
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Monthly {formatMoney(loanPayments(l).monthly, l.currency)} · Total payable {formatMoney(loanPayments(l).total, l.currency)}
+                    Monthly <span translate="no" className="notranslate">{formatMoney(loanPayments(l).monthly, l.currency)}</span> · Total payable <span translate="no" className="notranslate">{formatMoney(loanPayments(l).total, l.currency)}</span>
                   </p>
                 )}
                 {l.rejection_reason && <p className="mt-1 text-xs text-destructive">Reason: {l.rejection_reason}</p>}
@@ -498,13 +498,13 @@ Flexiq Verve Support Team`,
                   }`}
                 >
                   <span className="text-sm font-semibold">{label}</span>
-                  {value !== null && <span className="text-sm text-muted-foreground">{formatMoney(value, repayLoan.currency)}</span>}
+                  {value !== null && <span translate="no" className="text-sm text-muted-foreground">{formatMoney(value, repayLoan.currency)}</span>}
                 </button>
               ))}
 
               {repayChoice === "custom" && (
                 <div className="space-y-2">
-                  <Label>Amount ({repayLoan.currency})</Label>
+                  <Label>Amount (<span translate="no" className="notranslate">{repayLoan.currency}</span>)</Label>
                   <Input
                     type="number"
                     inputMode="decimal"

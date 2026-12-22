@@ -97,7 +97,7 @@ export const TransactionDetailsDialog = ({ tx, open, onOpenChange, fallbackCurre
               }`}
             >
               {positive ? "+" : "−"}
-              {formatMoney(amt, cur)}
+              <span translate="no" className="notranslate">{formatMoney(amt, cur)}</span>
             </p>
           </div>
 

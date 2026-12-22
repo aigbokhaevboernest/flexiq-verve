@@ -244,7 +244,7 @@ const Transactions = () => {
          ) : (
            <p className="mt-2 break-words font-display text-3xl font-bold tracking-tight sm:text-4xl">
              {net >= 0 ? "+" : "−"}
-             {formatMoney(Math.abs(net), currency)}
+             <span translate="no" className="notranslate">{formatMoney(Math.abs(net), currency)}</span>
            </p>
          )}
          <div
@@ -272,7 +272,7 @@ const Transactions = () => {
              <Skeleton className="mt-2 h-6 w-24" />
            ) : (
              <p className="mt-2 break-words font-display text-lg font-bold text-success sm:text-xl">
-               +{formatMoney(totalIn, currency)}
+               +<span translate="no" className="notranslate">{formatMoney(totalIn, currency)}</span>
              </p>
            )}
          </div>
@@ -287,7 +287,7 @@ const Transactions = () => {
              <Skeleton className="mt-2 h-6 w-24" />
            ) : (
              <p className="mt-2 break-words font-display text-lg font-bold text-destructive sm:text-xl">
-               −{formatMoney(totalOut, currency)}
+               −<span translate="no" className="notranslate">{formatMoney(totalOut, currency)}</span>
              </p>
            )}
          </div>
@@ -381,7 +381,7 @@ const Transactions = () => {
                  <div className="flex shrink-0 flex-col items-end gap-1">
                    <p className={`font-display text-sm font-bold ${positive ? "text-success" : ""}`}>
                      {positive ? "+" : "−"}
-                     {formatMoney(Math.abs(Number(t.amount)), t.currency)}
+                     <span translate="no" className="notranslate">{formatMoney(Math.abs(Number(t.amount)), t.currency)}</span>
                    </p>
                    <p className="text-[11px] capitalize text-muted-foreground">{typeLabel(t)}</p>
                    <Button
@@ -450,7 +450,7 @@ const Transactions = () => {
                      }`}
                    >
                      {positive ? "+" : "−"}
-                     {formatMoney(Math.abs(Number(t.amount)), t.currency)}
+                     <span translate="no" className="notranslate">{formatMoney(Math.abs(Number(t.amount)), t.currency)}</span>
                    </td>
                    <td className="py-3 text-right">
                      <Button

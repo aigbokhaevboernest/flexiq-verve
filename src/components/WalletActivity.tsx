@@ -65,7 +65,7 @@ export const WalletActivity = ({ currency, showAll: alwaysAll = false }: { curre
       ) : rows.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-8 text-center text-muted-foreground">
           <Receipt className="h-7 w-7" />
-          <p className="text-sm">No {currency} activity yet</p>
+          <p className="text-sm">No <span translate="no" className="notranslate">{currency}</span> activity yet</p>
         </div>
       ) : (
         <ul className="divide-y divide-border/60">
@@ -97,7 +97,7 @@ export const WalletActivity = ({ currency, showAll: alwaysAll = false }: { curre
                   </span>
                   <span className={`shrink-0 text-sm font-semibold ${inflow ? "text-success" : ""}`}>
                     {inflow ? "+" : "-"}
-                    {formatMoney(Math.abs(Number(t.amount) || 0), currency)}
+                    <span translate="no" className="notranslate">{formatMoney(Math.abs(Number(t.amount) || 0), currency)}</span>
                   </span>
                 </button>
               </li>

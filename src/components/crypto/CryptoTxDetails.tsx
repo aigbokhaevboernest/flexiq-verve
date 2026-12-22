@@ -12,7 +12,7 @@ export const CryptoTxDetails = ({ tx, onClose }: { tx: any | null; onClose: () =
         <div className="space-y-3 text-sm">
           <div className="flex flex-col items-center gap-1 py-2">
             <CoinLogo symbol={tx.symbol} className="h-12 w-12" />
-            <p className="text-2xl font-bold tabular-nums">{tx.type === "credit" ? "+" : "-"}{fmtCrypto(Number(tx.amount), tx.symbol)}</p>
+            <p className="text-2xl font-bold tabular-nums">{tx.type === "credit" ? "+" : "-"}<span translate="no" className="notranslate">{fmtCrypto(Number(tx.amount), tx.symbol)}</span></p>
           </div>
           {[
             ["Type", tx.type === "credit" ? "Money in" : "Money out"],

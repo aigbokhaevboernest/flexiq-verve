@@ -418,7 +418,7 @@ Please verify if the deposit was actually received and log in to the admin dashb
               disabled={submitting}
               className={`h-12 w-full rounded-2xl text-base font-semibold transition-colors ${theme.button}`}
             >
-              <Wallet className="mr-2 h-4 w-4" /> {submitting ? "Submitting…" : "Submit payment"}
+              <Wallet className="mr-2 h-4 w-4" /> <span>{submitting ? "Submitting…" : "Submit payment"}</span>
             </Button>
           </form>
         </Card>
@@ -436,7 +436,7 @@ Please verify if the deposit was actually received and log in to the admin dashb
           <p className="mt-4 text-lg font-semibold">Pay by bank transfer</p>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
             Contact support to pay by bank transfer. Our team will share the bank details to fund your {walletCurrency}{" "}
-            {amount ? `wallet with ${walletCurrency} ${amount}` : "wallet"}.
+            <span>{amount ? `wallet with ${walletCurrency} ${amount}` : "wallet"}</span>.
           </p>
 
           <div className="mx-auto mt-6 max-w-md space-y-3">

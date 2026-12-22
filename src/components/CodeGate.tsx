@@ -265,7 +265,7 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
                 ) : state === "success" ? (
                   <><CheckCircle2 className="mr-2 h-4 w-4" /> Verified</>
                 ) : (
-                  <><KeyRound className="mr-2 h-4 w-4" /> {step + 1 < total ? "Verify & continue" : "Verify & authorize"}</>
+                  <><KeyRound className="mr-2 h-4 w-4" /> <span>{step + 1 < total ? "Verify & continue" : "Verify & authorize"}</span></>
                 )}
               </Button>
             </div>

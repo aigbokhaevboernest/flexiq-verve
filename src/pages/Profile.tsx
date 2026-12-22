@@ -363,7 +363,7 @@ const Profile = () => {
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">Daily sending limit</span>
                     <span className="font-medium">
-                      {formatMoney(dailyLimit.used, dailyLimit.currency)} / {formatMoney(dailyLimit.limit, dailyLimit.currency)}
+                      <span translate="no" className="notranslate">{formatMoney(dailyLimit.used, dailyLimit.currency)}</span> / <span translate="no" className="notranslate">{formatMoney(dailyLimit.limit, dailyLimit.currency)}</span>
                     </span>
                   </div>
                   <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
@@ -375,7 +375,7 @@ const Profile = () => {
                     />
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {formatMoney(Math.max(0, dailyLimit.remaining), dailyLimit.currency)} left in the last 24 hours
+                    <span translate="no" className="notranslate">{formatMoney(Math.max(0, dailyLimit.remaining), dailyLimit.currency)}</span> left in the last 24 hours
                   </p>
                 </div>
               )}

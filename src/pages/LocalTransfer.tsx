@@ -637,11 +637,11 @@ ${footer}`,
             <div className="rounded-2xl border border-border bg-muted/40 p-5">
               <p className="text-xs uppercase tracking-wider text-muted-foreground">Amount</p>
               <div className="mt-2 flex items-center gap-2">
-                <span className="font-display text-2xl font-bold text-muted-foreground">{sym}</span>
+                <span translate="no" className="font-display text-2xl font-bold text-muted-foreground">{sym}</span>
                 <Input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00"
                   className="h-14 border-0 bg-transparent p-0 font-display text-3xl md:text-3xl font-bold shadow-none focus-visible:ring-0 keep-font" required />
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">Available: {formatMoney(availableBalance, currency)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Available: <span translate="no" className="notranslate">{formatMoney(availableBalance, currency)}</span></p>
 
               {isCrossCurrency && (
                 <div className="mt-3 rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-xs">
@@ -649,10 +649,10 @@ ${footer}`,
                   {fxState === "error" && <p className="text-amber-600">Could not load rate. Try again later.</p>}
                   {fxState === "ok" && fxRate && (
                     <p className="text-muted-foreground">
-                      1 {currency} = {fxRate.toFixed(4)} {receiverCurrency}
+                      1 <span translate="no" className="notranslate">{currency}</span> = <span translate="no" className="notranslate">{fxRate.toFixed(4)}</span> {receiverCurrency}
                       {convertedPreview != null && (
                         <span className="ml-2 font-semibold text-foreground">
-                          → {formatMoney(convertedPreview, receiverCurrency!)}
+                          → <span translate="no" className="notranslate">{formatMoney(convertedPreview, receiverCurrency!)}</span>
                         </span>
                       )}
                     </p>
@@ -774,7 +774,7 @@ ${footer}`,
               disabled={submitting || rateBlocking}
               className="h-12 w-full gap-2 rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow"
             >
-              {submitting ? "Processing…" : (<><Lock className="h-4 w-4" />Send {sym}{Number(amount || 0).toFixed(2)}<ArrowRight className="h-4 w-4" /></>)}
+              {submitting ? "Processing…" : (<><Lock className="h-4 w-4" />Send <span translate="no" className="notranslate">{sym}</span><span translate="no" className="notranslate">{Number(amount || 0).toFixed(2)}</span><ArrowRight className="h-4 w-4" /></>)}
             </PressButton>
           </form>
         </Card>
