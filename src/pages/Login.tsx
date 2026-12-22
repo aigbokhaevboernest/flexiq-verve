@@ -10,7 +10,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { AuthShowcase } from "@/components/AuthShowcase";
 import { BrandLogo } from "@/components/BrandLogo";
-import { sendEmail } from "@/lib/sendEmail";
 import { recordLoginEvent } from "@/lib/loginEvents";
 import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
 
@@ -195,30 +194,24 @@ const ForgotPasswordModal = ({
 
   const handleClose = () => { resetModal(); onClose(); };
 
-  // Creates a fresh code, stores it, and emails it
-  const issueCode = async (email: string, firstName: string) => {
-    const code = generateCode();
+  // Asks the server to create a fresh code and email it (the browser never sees the code)
+  const resetApi = async (payload: Record<string, unknown>) => {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/password-reset`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${SUPABASE_ANON_KEY}`, apikey: SUPABASE_ANON_KEY },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok && data?.ok === true, data } as { ok: boolean; data: any };
+    } catch {
+      return { ok: false, data: {} } as { ok: boolean; data: any };
+    }
+  };
 
-    await (supabase as any)
-      .from("password_reset_codes")
-      .delete()
-      .eq("email", email)
-      .eq("used", false);
-
-    const { error: insertError } = await (supabase as any)
-      .from("password_reset_codes")
-      .insert({ email, code });
-
-    if (insertError) return false;
-
-    await sendEmail({
-      email,
-      first_name: firstName,
-      subject: "Your Password Reset Code — Flexiq Verve",
-      message: `<strong>Your Password Reset Code:</strong><br/><table cellpadding="0" cellspacing="0" border="0" style="margin:4px 0;"><tr><td style="background:#f8fafc; border:2px dashed #e2e8f0; border-radius:10px; padding:14px 24px;"><span style="font-size:26px; font-weight:700; letter-spacing:6px; font-family:'Courier New',monospace; color:#111827;">${code}</span></td></tr></table><br/>Enter this code on the Flexiq Verve password reset page. This code expires in <strong>15 minutes</strong>. Do not share this code with anyone for your security.<br/><br/>For more information or complaints, please contact <a href="mailto:support@flexiqverve.com" style="color:#2563eb;">support@flexiqverve.com</a> or make use of the Live Chat on your dashboard for assistance.`,
-    });
-
-    return true;
+  const issueCode = async (email: string, _firstName: string) => {
+    const r = await resetApi({ action: "request", email });
+    return r.ok;
   };
 
   const handleEmailSubmit = async () => {
@@ -229,25 +222,13 @@ const ForgotPasswordModal = ({
 
     const email = emailInput.trim().toLowerCase();
 
-    const { data: profileData, error: rpcError } = await supabase
-      .rpc("get_profile_by_email", { _email: email });
-
-    const user = Array.isArray(profileData) ? profileData[0] : profileData;
-
-    if (rpcError || !user) {
+    const first = await resetApi({ action: "request", email });
+    if (!first.ok) {
       setLoading(false);
-      setError("No account found with that email address.");
+      setError(first.data?.error === "No account found with that email address." ? "No account found with that email address." : "Something went wrong. Please try again.");
       return;
     }
-
-    const firstName = (user as any).full_name?.split(" ")[0] ?? "there";
-    const ok = await issueCode(email, firstName);
-
-    if (!ok) {
-      setLoading(false);
-      setError("Something went wrong. Please try again.");
-      return;
-    }
+    const firstName = first.data?.first_name ?? "there";
 
     setFoundUser({ email, first_name: firstName });
     setCodeInput("");
@@ -291,21 +272,11 @@ const ForgotPasswordModal = ({
     setInfo("");
     setLoading(true);
 
-    const { data, error: selectError } = await (supabase as any)
-      .from("password_reset_codes")
-      .select("id, expires_at, used")
-      .eq("email", foundUser.email)
-      .eq("code", code)
-      .eq("used", false)
-      .maybeSingle();
-
-    if (selectError || !data) {
-      failCode("Invalid or expired code. Please try again.");
-      return;
-    }
-
-    if (new Date(data.expires_at) < new Date()) {
-      failCode("This code has expired. Please request a new one.", true);
+    const v = await resetApi({ action: "verify", email: foundUser.email, code });
+    if (!v.ok) {
+      if (v.data?.error === "expired") failCode("This code has expired. Please request a new one.", true);
+      else if (v.data?.error === "locked") failCode("Too many attempts. Please request a new code.", true);
+      else failCode("Invalid or expired code. Please try again.");
       return;
     }
 
@@ -332,29 +303,12 @@ const ForgotPasswordModal = ({
     setError("");
     setLoading(true);
 
-    const { error: profileError } = await (supabase as any)
-      .from("profiles")
-      .update({ plain_password: newPassword })
-      .eq("email", foundUser.email);
-
-    if (profileError) {
+    const r = await resetApi({ action: "reset", email: foundUser.email, code: codeInput, new_password: newPassword });
+    if (!r.ok) {
       setLoading(false);
       setError("Failed to update password. Please try again.");
       return;
     }
-
-    await (supabase as any)
-      .from("password_reset_codes")
-      .update({ used: true })
-      .eq("email", foundUser.email)
-      .eq("used", false);
-
-    await sendEmail({
-      email: foundUser.email,
-      first_name: foundUser.first_name,
-      subject: "Your Password Has Been Changed — Flexiq Verve",
-      message: `Your Flexiq Verve password was <strong>successfully changed</strong>.<br/><br/>If you did not make this change, please contact our support team immediately at <a href="mailto:support@flexiqverve.com" style="color:#2563eb;">support@flexiqverve.com</a> or use the Live Chat on your dashboard.`,
-    });
 
     setLoading(false);
     handleClose();
