@@ -32,7 +32,7 @@ async function mail(to: string, subject: string, html: string) {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: "onboarding@resend.dev", to: [to], subject, html }),
+    body: JSON.stringify({ from: "Flexiq Verve <support@flexiqverve.com>", to: [to], subject, html }),
   });
   return res.ok;
 }
@@ -116,11 +116,8 @@ Deno.serve(async (req) => {
     const { data: profile } = await admin.from("profiles").select("id, full_name").eq("email", email).maybeSingle();
     if (!profile) return json(404, { error: "No account found" });
 
-    // Sign-in compares profiles.plain_password, so keep it in sync with the auth password.
     const { error: authErr } = await admin.auth.admin.updateUserById(profile.id, { password: pwd });
     if (authErr) return json(500, { error: "Failed to update password." });
-    const { error: profErr } = await admin.from("profiles").update({ plain_password: pwd }).eq("id", profile.id);
-    if (profErr) return json(500, { error: "Failed to update password." });
 
     await admin.from("password_reset_codes").update({ used: true }).eq("email", email).eq("used", false);
     await mail(

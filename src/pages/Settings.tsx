@@ -283,11 +283,6 @@ const Settings = () => {
     try {
       const { error } = await supabase.auth.updateUser({ password: pwd.next });
       if (error) throw error;
-      // Sign-in checks profiles.plain_password (see the admin-actions function), so keep it in sync,
-      // exactly like the "Forgot password" flow on the login page does.
-      if (!user) throw new Error("You're signed out. Sign in again and retry.");
-      const { error: syncErr } = await sb.from("profiles").update({ plain_password: pwd.next }).eq("id", user.id);
-      if (syncErr) throw new Error("Your password was changed but we couldn't finish updating it for sign-in. Please change it once more.");
       try {
         await sendEmail({ email: userEmail, first_name: firstName || "there", subject: "Your password was changed — Flexiq Verve",
           message: "Your Flexiq Verve password was just changed. If this wasn't you, contact support@flexiqverve.com immediately." });

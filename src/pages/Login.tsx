@@ -539,49 +539,29 @@ const Login = () => {
       email = (data as string).toLowerCase();
     }
 
-    let res: Response;
-    try {
-      res = await fetch(`${SUPABASE_URL}/functions/v1/admin-actions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
-        },
-        body: JSON.stringify({
-          action: "signin_with_plain_password",
-          target_user_id: "",
-          email,
-          plain_password: password,
-        }),
-      });
-    } catch {
-      setSubmitting(false);
-      setFormError("Network error. Check your connection and try again.");
-      return;
-    }
+    const { data: signIn, error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
 
-    const result = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
+    if (signInErr || !signIn?.session) {
       setSubmitting(false);
-      if (result?.error === "Incorrect password") {
+      const msg = (signInErr?.message ?? "").toLowerCase();
+      if (msg.includes("invalid login") || msg.includes("invalid credentials")) {
         setPasswordError("Incorrect password.");
-      } else if (result?.error === "Account is blocked") {
+      } else if (msg.includes("banned") || msg.includes("blocked")) {
         setIdentifierError("Your account has been blocked. Please contact support.");
+      } else if (msg.includes("failed to fetch") || msg.includes("network")) {
+        setFormError("Network error. Check your connection and try again.");
       } else {
-        setFormError(result?.error ?? "Sign in failed.");
+        setFormError(signInErr?.message ?? "Sign in failed.");
       }
       return;
     }
 
-    const { error: sessionErr } = await supabase.auth.setSession({
-      access_token: result.access_token,
-      refresh_token: result.refresh_token,
-    });
-
-    if (sessionErr) {
+    // Blocked accounts must not get in even though the password is right.
+    const { data: prof } = await (supabase as any).from("profiles").select("status").eq("id", signIn.user.id).maybeSingle();
+    if (prof?.status === "blocked") {
+      await supabase.auth.signOut();
       setSubmitting(false);
-      setFormError("Could not establish session. Please try again.");
+      setIdentifierError("Your account has been blocked. Please contact support.");
       return;
     }
 

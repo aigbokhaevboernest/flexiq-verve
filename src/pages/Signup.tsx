@@ -333,7 +333,6 @@ const Signup = () => {
             postal_code: form.postal_code,
             username: form.username,
             date_of_birth: form.date_of_birth,
-            plain_password: form.password,
           },
         },
       });
@@ -377,7 +376,6 @@ const Signup = () => {
         await new Promise((res) => setTimeout(res, 1500));
         await (supabase as any).from("profiles").update({
           username: form.username,
-          plain_password: form.password,
           date_of_birth: form.date_of_birth || null,
         }).eq("id", data.user.id);
 
