@@ -1,5 +1,5 @@
 import { useFrozenGuard } from "@/hooks/useFrozenGuard";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { usePress } from "@/hooks/usePress";
@@ -48,9 +48,18 @@ const FxTransfer = () => {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const baseCurrency = account?.currency || "USD";
-  const [from, setFrom] = useState(baseCurrency);
-  const [to, setTo] = useState("EUR");
-  const [amount, setAmount] = useState("100");
+  // Remember the form while the page is open: switching language reloads it, and the
+  // currencies and amount must not jump back to defaults.
+  const saved = (() => {
+    try { return JSON.parse(sessionStorage.getItem("flexiq:fx-form") || "null") as { from?: string; to?: string; amount?: string } | null; }
+    catch { return null; }
+  })();
+  const [from, setFrom] = useState(saved?.from || "USD");
+  const [to, setTo] = useState(saved?.to || "EUR");
+  const [amount, setAmount] = useState(saved?.amount || "100");
+  useEffect(() => {
+    try { sessionStorage.setItem("flexiq:fx-form", JSON.stringify({ from, to, amount })); } catch { /* ignore */ }
+  }, [from, to, amount]);
   const [recipient, setRecipient] = useState({ name: "", iban: "", swift: "", bank: "", address: "", zip: "", country: "", accountType: "checking" });
 
   const [pinOpen, setPinOpen] = useState(false); // transaction PIN step
@@ -289,7 +298,7 @@ Flexiq Verve Support Team`,
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold sm:text-3xl">FX Transfer</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Send across borders in {allCurrencies.length}+ currencies.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Send across borders in <span translate="no" className="notranslate">{allCurrencies.length}+</span> currencies.</p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr,1fr]">
@@ -298,14 +307,14 @@ Flexiq Verve Support Team`,
             <div className="rounded-2xl border border-border bg-muted/40 p-5">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>You send</span>
-                <span>Balance: {formatMoney(availableBalance, baseCurrency)}</span>
+                <span>Balance: <span translate="no" className="notranslate">{formatMoney(availableBalance, baseCurrency)}</span></span>
               </div>
               <div className="mt-2 flex items-center gap-3">
                 <Input type="number" value={amount} onChange={(e) => setAmount(e.target.value)}
                   className="h-14 border-0 bg-transparent p-0 font-display text-3xl md:text-3xl font-bold shadow-none focus-visible:ring-0 keep-font" />
                 <Select value={from} onValueChange={setFrom}>
-                  <SelectTrigger className="h-12 w-[130px] rounded-xl"><SelectValue /></SelectTrigger>
-                  <SelectContent className="max-h-72">
+                  <SelectTrigger translate="no" className="notranslate h-12 w-[130px] rounded-xl"><SelectValue /></SelectTrigger>
+                  <SelectContent translate="no" className="notranslate max-h-72">
                     {allCurrencies.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                   </SelectContent>
                 </Select>
@@ -324,10 +333,10 @@ Flexiq Verve Support Team`,
                 <span className="flex items-center gap-1 text-primary"><TrendingUp className="h-3 w-3" /> Mid-market</span>
               </div>
               <div className="mt-2 flex items-center gap-3">
-                <p className="flex-1 font-display text-3xl font-bold">{converted}</p>
+                <p translate="no" className="notranslate flex-1 font-display text-3xl font-bold">{converted}</p>
                 <Select value={to} onValueChange={setTo}>
-                  <SelectTrigger className="h-12 w-[130px] rounded-xl"><SelectValue /></SelectTrigger>
-                  <SelectContent className="max-h-72">
+                  <SelectTrigger translate="no" className="notranslate h-12 w-[130px] rounded-xl"><SelectValue /></SelectTrigger>
+                  <SelectContent translate="no" className="notranslate max-h-72">
                     {allCurrencies.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                   </SelectContent>
                 </Select>
@@ -335,8 +344,8 @@ Flexiq Verve Support Team`,
             </div>
 
             <div className="grid gap-3 rounded-2xl bg-muted/40 p-4 text-sm sm:grid-cols-3">
-              <div><p className="text-xs text-muted-foreground">Exchange rate</p><p className="font-display font-bold">1 {from} = {rate.toFixed(4)} {to}</p></div>
-              <div><p className="text-xs text-muted-foreground">Fee (0.5%)</p><p className="font-display font-bold">{fee} {from}</p></div>
+              <div><p className="text-xs text-muted-foreground">Exchange rate</p><p translate="no" className="notranslate font-display font-bold">1 {from} = {rate.toFixed(4)} {to}</p></div>
+              <div><p className="text-xs text-muted-foreground">Fee (0.5%)</p><p translate="no" className="notranslate font-display font-bold">{fee} {from}</p></div>
               <div><p className="text-xs text-muted-foreground">Arrives in</p><p className="font-display font-bold">~ 2-3 business days</p></div>
             </div>
           </div>
@@ -366,7 +375,7 @@ Flexiq Verve Support Team`,
           </div>
 
           <PressButton onClick={() => void press(handleSend)} pressed={pressed} className="mt-8 h-12 w-full gap-2 rounded-2xl bg-gradient-primary text-base font-semibold shadow-glow">
-            <Lock className="h-4 w-4" /> Send {converted} {to}
+            <Lock className="h-4 w-4" /> Send <span translate="no" className="notranslate">{converted} {to}</span>
           </PressButton>
         </Card>
 

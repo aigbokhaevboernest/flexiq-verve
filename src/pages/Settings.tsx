@@ -35,6 +35,7 @@ import {
 } from "@/components/SettingsWidgets";
 import { readLoginActivity, recordLoginActivity } from "@/lib/loginActivity";
 import { TierRequestCard } from "@/components/TierRequestCard";
+import { setLangCookie, clearLangCookie } from "@/components/LanguageSwitcher";
 
 type SView = View | "tier";
 const sb = supabase as any;
@@ -49,9 +50,10 @@ const POPULAR_CURRENCIES = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR", "CA
 // Applies the language right away through the Google Translate widget (no refresh)
 const applyLanguage = (code: string) => {
   try { localStorage.setItem("lang_user_choice", code); } catch { /* ignore */ }
-  const val = code === "en" ? "/en/en" : `/en/${code}`;
-  document.cookie = `googtrans=${val};path=/`;
-  document.cookie = `googtrans=${val};path=/;domain=${window.location.hostname}`;
+  // Same cookie handling as the floating switcher, so the two never disagree.
+  clearLangCookie();
+  if (code === "en") return false; // the caller reloads, which restores the original English page
+  setLangCookie(code);
   const combo = document.querySelector<HTMLSelectElement>("select.goog-te-combo");
   if (combo) {
     combo.value = code;
@@ -649,7 +651,7 @@ const Settings = () => {
             <optgroup label="Popular">{POPULAR_LANGS.map((l) => <option className={OPT} key={l.code} value={l.code}>{l.label}</option>)}</optgroup>
             <optgroup label="All languages A–Z">{allLangs.map((l: any) => <option className={OPT} key={l.code} value={l.code}>{l.label}</option>)}</optgroup>
           </select>
-          <p className="text-xs text-muted-foreground">Applies right away. No refresh needed.</p>
+          <p className="text-xs text-muted-foreground">Applies right away. Switching back to English reloads the page.</p>
         </div>
       </Group>
       <Group title="Display currency">
