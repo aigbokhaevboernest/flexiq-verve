@@ -27,6 +27,29 @@ const newCode = () => {
   return String(n[0] % 1_000_000).padStart(6, "0");
 };
 
+const esc = (t: string) =>
+  t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+// Same look as the send-email function: navy header with the logo, white body, navy footer
+const branded = (firstName: string, body: string) => `
+  <!DOCTYPE html>
+  <html>
+    <body style="margin:0; padding:0; font-family: Arial, sans-serif; background-color:#f9f9f9;">
+      <div style="background-color:#1B2A4A; padding:24px; text-align:center;">
+        <img src="https://nzideivdechbxhepmlvz.supabase.co/storage/v1/object/public/app-assets/logo.png" style="height:50px; width:auto;" alt="Flexiq Verve" />
+      </div>
+      <div style="background-color:#ffffff; padding:32px; max-width:600px; margin:0 auto;">
+        <p style="font-size:16px; color:#111827;">Hello ${esc(firstName)},</p>
+        <div style="font-size:15px; color:#374151; line-height:1.6;">${body}</div>
+      </div>
+      <div style="background-color:#1B2A4A; padding:20px; text-align:center; font-size:13px; color:#D1D5DB;">
+        Need more help? We're here to help you out —
+        <a href="mailto:support@flexiqverve.com" style="color:#4DA9F2; text-decoration:none;">support@flexiqverve.com</a>
+      </div>
+    </body>
+  </html>
+`;
+
 async function mail(to: string, subject: string, html: string) {
   if (!RESEND_API_KEY) return false;
   const res = await fetch("https://api.resend.com/emails", {
@@ -91,7 +114,10 @@ Deno.serve(async (req) => {
     const sent = await mail(
       email,
       "Your Password Reset Code — Flexiq Verve",
-      `<p>Hi ${firstName},</p><p><strong>Your Password Reset Code:</strong></p><p style="font-size:26px;font-weight:700;letter-spacing:6px;font-family:'Courier New',monospace">${code}</p><p>Enter this code on the Flexiq Verve password reset page. It expires in <strong>15 minutes</strong>. Do not share it with anyone.</p><p>Questions? Contact <a href="mailto:support@flexiqverve.com">support@flexiqverve.com</a>.</p>`,
+      branded(
+        firstName,
+        `<p><strong>Your Password Reset Code:</strong></p><p style="text-align:center"><span style="display:inline-block; padding:14px 22px; background-color:#F1F5F9; border-radius:12px; font-size:30px; font-weight:700; letter-spacing:8px; color:#1B2A4A;">${code}</span></p><p>Enter this code on the Flexiq Verve password reset page. It expires in <strong>15 minutes</strong>. Do not share it with anyone.</p>`,
+      ),
     );
     if (!sent) return json(500, { error: "Could not send the email." });
     return json(200, { ok: true, first_name: firstName });
@@ -123,7 +149,10 @@ Deno.serve(async (req) => {
     await mail(
       email,
       "Your Password Has Been Changed — Flexiq Verve",
-      `<p>Your Flexiq Verve password was <strong>successfully changed</strong>.</p><p>If you did not make this change, contact <a href="mailto:support@flexiqverve.com">support@flexiqverve.com</a> immediately.</p>`,
+      branded(
+        (profile.full_name ?? "").split(" ")[0] || "there",
+        `<p>Your Flexiq Verve password was <strong>successfully changed</strong>.</p><p>If you did not make this change, contact our support team immediately.</p>`,
+      ),
     );
     return json(200, { ok: true });
   }
