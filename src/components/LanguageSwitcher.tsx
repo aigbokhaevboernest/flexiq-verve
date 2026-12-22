@@ -72,7 +72,7 @@ function getCookie(name: string): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-function setLangCookie(targetCode: string) {
+export function setLangCookie(targetCode: string) {
   const value = `/${PAGE_LANGUAGE}/${targetCode}`;
   const oneYear = 60 * 60 * 24 * 365;
   document.cookie = `${COOKIE_NAME}=${value}; path=/; max-age=${oneYear}`;
@@ -89,7 +89,7 @@ function setLangCookie(targetCode: string) {
 
 // Google can set the cookie on several domain variants, so every one of them
 // has to be expired or the old language keeps coming back.
-function clearLangCookie() {
+export function clearLangCookie() {
   const expire = "Thu, 01 Jan 1970 00:00:00 GMT";
   const host = window.location.hostname;
   const domains: string[] = [""];
@@ -128,7 +128,6 @@ function loadGoogleTranslateScript() {
     new window.google.translate.TranslateElement(
       {
         pageLanguage: PAGE_LANGUAGE,
-        includedLanguages: LANGUAGES.map((l) => l.code).join(","),
         autoDisplay: false,
       },
       "google_translate_element"

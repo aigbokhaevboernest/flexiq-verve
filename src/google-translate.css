@@ -29,3 +29,12 @@ html body {
   background: none !important;
   box-shadow: none !important;
 }
+
+/* The spinning Google icon shown while a page is being translated */
+.VIpgJd-yAWNEb-L7lbkb,
+.goog-te-spinner-pos,
+.goog-te-spinner-animation,
+.goog-te-spinner {
+  display: none !important;
+  visibility: hidden !important;
+}

@@ -81,17 +81,7 @@
    <div id="root"></div>
    <script type="module" src="/src/main.tsx"></script>
 
-   <!-- Google Translate (hidden widget, controlled by custom dropdown) -->
-   <div id="gt_widget" style="display:none"></div>
-   <script type="text/javascript">
-     function googleTranslateElementInit() {
-       new google.translate.TranslateElement(
-         { pageLanguage: 'en', autoDisplay: false },
-         'gt_widget'
-       );
-     }
-   </script>
-   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+   <!-- Google Translate is loaded once by LanguageSwitcher (loading it here too created two engines that garbled the page) -->
    <style>
      /* Google Translate adds a banner and pushes the page down; keep it flat at the top */
      .goog-te-banner-frame,
@@ -100,41 +90,9 @@
      .VIpgJd-ZVi9od-ORHb-OEVmcd { display: none !important; visibility: hidden !important; height: 0 !important; }
      html, body { top: 0 !important; margin-top: 0 !important; position: static !important; }
      #goog-gt-tt { display: none !important; }
+     /* the spinning Google icon shown while a page is being translated */
+     .VIpgJd-yAWNEb-L7lbkb, .goog-te-spinner-pos, .goog-te-spinner-animation, .goog-te-spinner { display: none !important; visibility: hidden !important; }
    </style>
-
-   <!-- Auto-translate to user's browser language -->
-   <script>
-     window.addEventListener('load', function () {
-       const browserLang = navigator.language || navigator.userLanguage;
-       const lang = browserLang.split('-')[0];
-
-       if (lang === 'en') return;
-
-       const interval = setInterval(function () {
-         const select = document.querySelector('.goog-te-combo');
-         if (!select) return;
-         clearInterval(interval);
-
-         const langMap = {
-           zh: 'zh-CN',
-           pt: 'pt',
-           fr: 'fr',
-           es: 'es',
-           de: 'de',
-           ar: 'ar',
-           ru: 'ru',
-           ja: 'ja',
-           ko: 'ko',
-           it: 'it',
-           hi: 'hi',
-         };
-
-         const targetLang = langMap[lang] || lang;
-         select.value = targetLang;
-         select.dispatchEvent(new Event('change'));
-       }, 500);
-     });
-   </script>
 
    <!-- Start of live chat code -->
    <script>
