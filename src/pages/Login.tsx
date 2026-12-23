@@ -120,10 +120,14 @@ const OtpInput = ({
         inputMode="numeric"
         autoComplete="one-time-code"
         pattern="[0-9]*"
-        maxLength={length}
         value={value}
         disabled={disabled}
         aria-label={`${length}-digit code`}
+        onPaste={(e) => {
+          const digits = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, length);
+          e.preventDefault();
+          if (digits) onChange(digits);
+        }}
         onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, length))}
         onFocus={(e) => {
           setFocused(true);

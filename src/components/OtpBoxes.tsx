@@ -1,4 +1,5 @@
-import { forwardRef, useId, useState } from "react";
+import { forwardRef, useCallback, useEffect, useId, useState } from "react";
+import { ClipboardPaste } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 
 type Props = {
@@ -27,10 +28,42 @@ export const OtpBoxes = forwardRef<HTMLInputElement, Props>(function OtpBoxes(
   const reduce = useReducedMotion();
   const activeIndex = Math.min(value.length, length - 1);
 
+  const [pasteFailed, setPasteFailed] = useState(false);
+
   const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     const digits = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, length);
     e.preventDefault();
+    e.stopPropagation();
     if (digits) onChange(digits);
+  };
+
+  // Paste anywhere on the page (even if the hidden input lost focus) fills the boxes.
+  const onWindowPaste = useCallback(
+    (e: ClipboardEvent) => {
+      if (disabled) return;
+      const digits = (e.clipboardData?.getData("text") ?? "").replace(/\D/g, "").slice(0, length);
+      if (!digits) return;
+      e.preventDefault();
+      onChange(digits);
+    },
+    [disabled, length, onChange],
+  );
+  useEffect(() => {
+    window.addEventListener("paste", onWindowPaste);
+    return () => window.removeEventListener("paste", onWindowPaste);
+  }, [onWindowPaste]);
+
+  // Tap-to-paste button: phones often don't show a paste menu on the invisible input.
+  const pasteFromClipboard = async () => {
+    setPasteFailed(false);
+    try {
+      const text = await navigator.clipboard.readText();
+      const digits = text.replace(/\D/g, "").slice(0, length);
+      if (digits) onChange(digits);
+      else setPasteFailed(true);
+    } catch {
+      setPasteFailed(true);
+    }
   };
 
   return (
@@ -98,6 +131,21 @@ export const OtpBoxes = forwardRef<HTMLInputElement, Props>(function OtpBoxes(
         aria-invalid={error}
         className="absolute inset-0 h-full w-full cursor-text opacity-0"
       />
+
+      <button
+        type="button"
+        onClick={pasteFromClipboard}
+        disabled={disabled}
+        className="mx-auto mt-3 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50"
+      >
+        <ClipboardPaste className="h-3.5 w-3.5" />
+        Paste code
+      </button>
+      {pasteFailed && (
+        <p className="mt-1 text-center text-[11px] text-white/50">
+          Couldn't read your clipboard. Press and hold in the boxes above and choose Paste.
+        </p>
+      )}
     </div>
   );
 });
