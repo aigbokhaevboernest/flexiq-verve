@@ -3,6 +3,17 @@
 // or other users' profiles.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.74.0";
 
+// Current API keys first; the older ones only if no current key exists.
+const apiKeys = (name: string): string[] => {
+  try {
+    const all = JSON.parse(Deno.env.get(name) ?? "{}");
+    return [all.default, ...Object.values(all)].filter((k): k is string => typeof k === "string" && !!k);
+  } catch {
+    return [];
+  }
+};
+const SERVICE_KEY = apiKeys("SUPABASE_SECRET_KEYS")[0] ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -11,7 +22,6 @@ const corsHeaders = {
 };
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 const MAX_ATTEMPTS = 5;
 const MAX_CODES_PER_HOUR = 5;

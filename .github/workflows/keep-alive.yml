@@ -12,6 +12,5 @@ jobs:
       - name: Ping Supabase
         run: |
           curl -X GET "https://nzideivdechbxhepmlvz.supabase.co/rest/v1/profile?select=*&limit=1" \
-            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}"
+            -H "apikey: sb_publishable_MxaFuewpkwMEa8aenFsrQA_C5eBpFwH"
     

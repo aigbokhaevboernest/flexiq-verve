@@ -1,5 +1,16 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+// Current API keys first; the older ones only if no current key exists.
+const apiKeys = (name: string): string[] => {
+  try {
+    const all = JSON.parse(Deno.env.get(name) ?? "{}");
+    return [all.default, ...Object.values(all)].filter((k): k is string => typeof k === "string" && !!k);
+  } catch {
+    return [];
+  }
+};
+const SERVICE_KEY = apiKeys("SUPABASE_SECRET_KEYS")[0] ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
 // Called only by the Tesla Equity app's server (never the browser). Every call
 // must carry the shared secret in x-bridge-secret.
 //   action "lookup": account number -> name, masked email, photo (for the "is this the right person?" popup)
@@ -20,7 +31,7 @@ Deno.serve(async (req) => {
 
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
-    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const key = SERVICE_KEY;
     const admin = createClient(url, key);
     const body = await req.json();
     const account = String(body.account_number ?? "").trim();
@@ -53,17 +64,27 @@ Deno.serve(async (req) => {
       });
       if (error) return json({ ok: false, code: "error", error: error.message }, 500);
       if (data?.ok && !data.duplicate && data.email) {
-        // Best effort: a failed email never undoes the credit.
-        fetch(`${url}/functions/v1/send-email`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            to: data.email,
-            first_name: data.first_name ?? "",
-            subject: "Credit alert",
-            message: `Your Flexiq Verve account has been credited with ${data.amount} ${data.currency} from Tesla Equity. If you do not recognise this transaction, please contact Flexiq Verve Support.`,
-          }),
-        }).catch(() => {});
+        // A failed email never undoes the credit, but we wait for it so the
+        // runtime does not stop the request as soon as we respond.
+        try {
+          const mail = await fetch(`${url}/functions/v1/send-email`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${key}`, apikey: key, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              to: data.email,
+              first_name: data.first_name ?? "",
+              subject: "Credit alert",
+              message: `Your Flexiq Verve account has been credited with ${data.amount} ${data.currency} from Tesla Equity.\n\nIf you do not recognise this transaction, please contact Flexiq Verve Support.`,
+            }),
+          });
+          if (!mail.ok) console.error("credit email failed", mail.status, await mail.text());
+          else {
+            const r = await mail.json().catch(() => ({}));
+            if (r?.error || r?.statusCode >= 400) console.error("credit email rejected", JSON.stringify(r));
+          }
+        } catch (e) {
+          console.error("credit email error", (e as Error).message);
+        }
       }
       return json(data);
     }

@@ -1,4 +1,16 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.74.0";
+
+// Current API keys first; the older ones only if no current key exists.
+const apiKeys = (name: string): string[] => {
+  try {
+    const all = JSON.parse(Deno.env.get(name) ?? "{}");
+    return [all.default, ...Object.values(all)].filter((k): k is string => typeof k === "string" && !!k);
+  } catch {
+    return [];
+  }
+};
+
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 const SUPPORT = "support@flexiqverve.com";
@@ -13,15 +25,22 @@ const cors = {
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...cors } });
 
-// verify_jwt is on, so the token signature is already checked; we only read the role claim.
-function callerRole(req: Request): string {
-  try {
-    const t = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-    const payload = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    return String(payload.role ?? "");
-  } catch {
-    return "";
+// verify_jwt is off (the current API keys are not JWTs), so every caller is checked here.
+const SECRET_KEYS = apiKeys("SUPABASE_SECRET_KEYS");
+const PUBLIC_KEYS = [...apiKeys("SUPABASE_PUBLISHABLE_KEYS"), Deno.env.get("SUPABASE_ANON_KEY") ?? ""].filter(Boolean);
+// The legacy service_role key leaked: it is only honoured while no secret key exists.
+const SERVICE_KEYS = SECRET_KEYS.length ? SECRET_KEYS : [Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""].filter(Boolean);
+
+async function callerRole(req: Request): Promise<"service" | "user" | "anon" | "none"> {
+  const apikey = req.headers.get("apikey") ?? "";
+  const bearer = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (SERVICE_KEYS.includes(apikey) || SERVICE_KEYS.includes(bearer)) return "service";
+  if (bearer.split(".").length === 3 && !PUBLIC_KEYS.includes(bearer) && PUBLIC_KEYS.length) {
+    const client = createClient(Deno.env.get("SUPABASE_URL")!, PUBLIC_KEYS[0], { auth: { persistSession: false } });
+    const { data } = await client.auth.getUser(bearer);
+    if (data?.user) return "user";
   }
+  return PUBLIC_KEYS.includes(apikey) || PUBLIC_KEYS.includes(bearer) ? "anon" : "none";
 }
 
 const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -42,8 +61,9 @@ serve(async (req) => {
     const body = typeof message === "string" ? message : "";
     if (body.length > 20000) return reply(400, { error: "Message too long" });
 
-    const role = callerRole(req);
-    const signedIn = role === "authenticated" || role === "service_role";
+    const role = await callerRole(req);
+    if (role === "none") return reply(401, { error: "Not allowed" });
+    const signedIn = role === "user" || role === "service";
     if (!signedIn) {
       const allowed =
         recipients.length === 1 && (recipients[0].toLowerCase() === SUPPORT || ANON_SUBJECTS.some((re) => re.test(subject)));

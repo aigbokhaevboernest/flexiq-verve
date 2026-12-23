@@ -14,7 +14,7 @@ import { recordLoginEvent } from "@/lib/loginEvents";
 import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const SUPABASE_ANON_KEY = [import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY].find((k) => k?.startsWith("sb_publishable_")) ?? "sb_publishable_MxaFuewpkwMEa8aenFsrQA_C5eBpFwH";
 
 const generateCode = () => Math.floor(100000 + Math.random() * 900000).toString();
 
