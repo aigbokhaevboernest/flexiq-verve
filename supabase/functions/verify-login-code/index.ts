@@ -1,6 +1,18 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
+// New API keys (sb_secret_ / sb_publishable_) first; the legacy ones only if no new key exists.
+const apiKeys = (name: string): string[] => {
+  try {
+    const all = JSON.parse(Deno.env.get(name) ?? "{}");
+    return [all.default, ...Object.values(all)].filter((k): k is string => typeof k === "string" && !!k);
+  } catch {
+    return [];
+  }
+};
+const SERVICE_KEY = apiKeys("SUPABASE_SECRET_KEYS")[0] ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const ANON_KEY = apiKeys("SUPABASE_PUBLISHABLE_KEYS")[0] ?? Deno.env.get("SUPABASE_ANON_KEY")!;
+
 const MAX_ATTEMPTS = 5;
 
 const json = (body: unknown, status = 200) =>
@@ -17,7 +29,7 @@ Deno.serve(async (req) => {
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const authHeader = req.headers.get("Authorization") ?? "";
-    const asUser = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: authHeader } } });
+    const asUser = createClient(url, ANON_KEY, { global: { headers: { Authorization: authHeader } } });
     const { data: userData } = await asUser.auth.getUser();
     const user = userData?.user;
     if (!user) return json({ success: false, error: "Please sign in again." }, 401);
@@ -25,7 +37,7 @@ Deno.serve(async (req) => {
     const { code } = await req.json().catch(() => ({ code: "" }));
     if (!/^\d{6}$/.test(String(code))) return json({ success: false, error: "Enter the 6-digit code from your email." });
 
-    const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const admin = createClient(url, SERVICE_KEY);
     const { data: row } = await admin
       .from("login_codes")
       .select("id, code_hash, expires_at, attempts")

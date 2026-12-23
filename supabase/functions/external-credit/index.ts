@@ -1,5 +1,16 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+// New API keys (sb_secret_ / sb_publishable_) first; the legacy ones only if no new key exists.
+const apiKeys = (name: string): string[] => {
+  try {
+    const all = JSON.parse(Deno.env.get(name) ?? "{}");
+    return [all.default, ...Object.values(all)].filter((k): k is string => typeof k === "string" && !!k);
+  } catch {
+    return [];
+  }
+};
+const SERVICE_KEY = apiKeys("SUPABASE_SECRET_KEYS")[0] ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
 // Called only by the Tesla Equity app's server (never the browser). Every call
 // must carry the shared secret in x-bridge-secret.
 //   action "lookup": account number -> name, masked email, photo (for the "is this the right person?" popup)
@@ -20,7 +31,7 @@ Deno.serve(async (req) => {
 
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
-    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const key = SERVICE_KEY;
     const admin = createClient(url, key);
     const body = await req.json();
     const account = String(body.account_number ?? "").trim();
@@ -56,7 +67,7 @@ Deno.serve(async (req) => {
         // Best effort: a failed email never undoes the credit.
         fetch(`${url}/functions/v1/send-email`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+          headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
           body: JSON.stringify({
             to: data.email,
             first_name: data.first_name ?? "",

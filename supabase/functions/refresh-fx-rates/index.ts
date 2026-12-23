@@ -4,6 +4,17 @@
 // than an hour, and it only ever pulls from the public rate service.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.74.0";
 
+// New API keys (sb_secret_ / sb_publishable_) first; the legacy ones only if no new key exists.
+const apiKeys = (name: string): string[] => {
+  try {
+    const all = JSON.parse(Deno.env.get(name) ?? "{}");
+    return [all.default, ...Object.values(all)].filter((k): k is string => typeof k === "string" && !!k);
+  } catch {
+    return [];
+  }
+};
+const SERVICE_KEY = apiKeys("SUPABASE_SECRET_KEYS")[0] ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -25,7 +36,7 @@ Deno.serve(async (req) => {
   try {
     const admin = createClient(
       Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      SERVICE_KEY,
     );
 
     // Skip when the stored rates are already fresh
