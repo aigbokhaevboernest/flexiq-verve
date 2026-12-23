@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.74.0";
 
-// New API keys (sb_secret_ / sb_publishable_) first; the legacy ones only if no new key exists.
+// Current API keys first; the older ones only if no current key exists.
 const apiKeys = (name: string): string[] => {
   try {
     const all = JSON.parse(Deno.env.get(name) ?? "{}");
@@ -14,7 +14,7 @@ const apiKeys = (name: string): string[] => {
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 
-// verify_jwt is off (new API keys are not JWTs): require a public key or a signed-in user.
+// verify_jwt is off (the current API keys are not JWTs): require a public key or a signed-in user.
 const PUBLIC_KEYS = [...apiKeys("SUPABASE_PUBLISHABLE_KEYS"), Deno.env.get("SUPABASE_ANON_KEY") ?? ""].filter(Boolean);
 
 async function allowed(req: Request): Promise<boolean> {

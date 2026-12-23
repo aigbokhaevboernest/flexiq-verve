@@ -7,7 +7,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-// New API keys (sb_secret_ / sb_publishable_) first; the legacy ones only if no new key exists.
+// Current API keys first; the older ones only if no current key exists.
 const apiKeys = (name: string): string[] => {
   try {
     const all = JSON.parse(Deno.env.get(name) ?? "{}");

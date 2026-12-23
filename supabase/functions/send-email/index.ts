@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.74.0";
 
-// New API keys (sb_secret_ / sb_publishable_) first; the legacy ones only if no new key exists.
+// Current API keys first; the older ones only if no current key exists.
 const apiKeys = (name: string): string[] => {
   try {
     const all = JSON.parse(Deno.env.get(name) ?? "{}");
@@ -25,7 +25,7 @@ const cors = {
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...cors } });
 
-// verify_jwt is off (new API keys are not JWTs), so every caller is checked here.
+// verify_jwt is off (the current API keys are not JWTs), so every caller is checked here.
 const SECRET_KEYS = apiKeys("SUPABASE_SECRET_KEYS");
 const PUBLIC_KEYS = [...apiKeys("SUPABASE_PUBLISHABLE_KEYS"), Deno.env.get("SUPABASE_ANON_KEY") ?? ""].filter(Boolean);
 // The legacy service_role key leaked: it is only honoured while no secret key exists.

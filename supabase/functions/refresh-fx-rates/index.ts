@@ -4,7 +4,7 @@
 // than an hour, and it only ever pulls from the public rate service.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.74.0";
 
-// New API keys (sb_secret_ / sb_publishable_) first; the legacy ones only if no new key exists.
+// Current API keys first; the older ones only if no current key exists.
 const apiKeys = (name: string): string[] => {
   try {
     const all = JSON.parse(Deno.env.get(name) ?? "{}");
