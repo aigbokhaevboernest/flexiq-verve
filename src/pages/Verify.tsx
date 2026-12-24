@@ -9,6 +9,7 @@ import { ShieldCheck, ExternalLink, CheckCircle2, Lock, Clock, ArrowLeft, BadgeC
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { sendEmail } from "@/lib/sendEmail";
+import { sendIdentitySubmittedEmail } from "@/lib/identitySubmittedEmail";
 
 const IDME_URL = "https://www.id.me/";
 const SUPPORT_EMAIL = "support@flexiqverve.com";
@@ -107,6 +108,7 @@ const Verify = () => {
       description: "Our team will review your ID.me verification shortly.",
     });
     qc.invalidateQueries({ queryKey });
+    void sendIdentitySubmittedEmail(user, "idme");
 
     try {
       const { data: prof } = await (supabase as any)
