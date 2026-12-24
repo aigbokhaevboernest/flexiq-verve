@@ -37,6 +37,9 @@ import AccountCarousel from "@/components/dashboard/AccountCarousel";
 import { SendChooserModal } from "@/components/dashboard/SendChooserModal";
 import FitAmount from "@/components/FitAmount";
 import CardFace, { cardThemes } from "@/components/cards/CardFace";
+import FocusHome from "@/components/dashboard/FocusHome";
+
+const STYLE_KEY = "flexiq:home-style";
 
 // Dashboard card is shown small: drawn at 340px wide, scaled to ~72%
 const CARD_W = 340;
@@ -91,6 +94,15 @@ const maskAccountNumber = (raw?: string | null): string => {
 const DashboardHome = () => {
   const [hidden, setHidden] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
+  // Home style ("classic" or "focus"), remembered on this device
+  const [homeStyle, setHomeStyle] = useState(() => {
+    try { return localStorage.getItem(STYLE_KEY) === "focus" ? "focus" : "classic"; } catch { return "classic"; }
+  });
+  const switchStyle = () => {
+    const next = homeStyle === "focus" ? "classic" : "focus";
+    setHomeStyle(next);
+    try { localStorage.setItem(STYLE_KEY, next); } catch { /* ignore */ }
+  };
   const [cardIndex, setCardIndex] = useState(0);
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -291,10 +303,44 @@ const DashboardHome = () => {
 
   const goToWallets = () => navigate("/dashboard/wallets");
 
+  if (homeStyle === "focus") {
+    const card = cards[0];
+    return (
+      <>
+        <FocusHome
+          firstName={firstName}
+          accountType={(profile as any)?.account_type || "Personal"}
+          lastFour={lastFour}
+          currency={currency || "USD"}
+          total={balanceKnown && currency ? balanceValue : null}
+          secondaryTypes={secondaryAccountTypes}
+          accountStates={accountStates}
+          onOpenAccount={handleOpenAccount}
+          actions={quickActions}
+          onSend={() => setSendOpen(true)}
+          onFrozen={handleFrozenAction}
+          onUnavailable={() => toast.error("Feature not available", { description: "Please contact support for assistance." })}
+          onSwitch={switchStyle}
+          isFrozen={isFrozen}
+          cardNumber={card?.card_number || (profile as any)?.card_number || null}
+          cardInactive={isFrozen || !!card?.frozen || (!!card?.status && card.status !== "active")}
+          cardLoading={cardLoading || profLoading}
+          moneyIn={Number(stats?.inSum ?? 0)}
+          moneyOut={Math.abs(Number(stats?.outSum ?? 0))}
+          txs={txs || []}
+        />
+        <SendChooserModal open={sendOpen} onOpenChange={setSendOpen} />
+      </>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-sm text-muted-foreground">
+      <div className="relative">
+        <button type="button" onClick={switchStyle} className="absolute right-0 top-0 flex h-9 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-semibold">
+          <ArrowLeftRight className="h-3.5 w-3.5" /> Focus
+        </button>
+        <p className="pr-24 text-sm text-muted-foreground">
           {firstName ? (
             <>Welcome back, {firstName} 👋</>
           ) : profileReady ? (
