@@ -472,45 +472,48 @@ const LocalTransfer = () => {
     refreshAll();
 
     // ── Emails ──
-    try {
-      const { data: prof } = await (supabase as any)
-        .from("profiles").select("first_name,last_name,email").eq("id", user.id).maybeSingle();
-      const fn = prof?.first_name || "";
-      const senderFull = `${prof?.first_name || ""} ${prof?.last_name || ""}`.trim() || "a Flexiq Verve user";
-      const em = prof?.email || user.email || "";
-      const footer = `For more information or complaints, please contact support@flexiqverve.com or make use of the Live Chat on your dashboard for assistance.
+    // Emails go out in the background so the result screen appears at once
+    void (async () => {
+      try {
+        const { data: prof } = await (supabase as any)
+          .from("profiles").select("first_name,last_name,email").eq("id", user.id).maybeSingle();
+        const fn = prof?.first_name || "";
+        const senderFull = `${prof?.first_name || ""} ${prof?.last_name || ""}`.trim() || "a Flexiq Verve user";
+        const em = prof?.email || user.email || "";
+        const footer = `For more information or complaints, please contact support@flexiqverve.com or make use of the Live Chat on your dashboard for assistance.
 
 Kind Regards,
 Flexiq Verve Support Team`;
-      // What the receiver actually gets, in their own currency
-      const receivedText = fx ? `${fx.converted} ${fx.currency}` : `${amtCopy} ${currency}`;
+        // What the receiver actually gets, in their own currency
+        const receivedText = fx ? `${fx.converted} ${fx.currency}` : `${amtCopy} ${currency}`;
 
-      if (em) {
-        await sendEmail({
-          email: em, first_name: fn,
-          subject: "Local Transfer — Flexiq Verve",
-          message: isInternal && finalStatus === "Completed"
-            ? `Your transfer of ${amtCopy} ${currency} to ${recCopy} (Flexiq Verve account) has been completed.${fx ? ` They received ${receivedText}.` : ""}
+        if (em) {
+          await sendEmail({
+            email: em, first_name: fn,
+            subject: "Local Transfer — Flexiq Verve",
+            message: isInternal && finalStatus === "Completed"
+              ? `Your transfer of ${amtCopy} ${currency} to ${recCopy} (Flexiq Verve account) has been completed.${fx ? ` They received ${receivedText}.` : ""}
 
 ${footer}`
-            : `This is to inform you that your local transfer of ${amtCopy} ${currency} to ${recCopy} has been submitted and is currently pending review.
+              : `This is to inform you that your local transfer of ${amtCopy} ${currency} to ${recCopy} has been submitted and is currently pending review.
 
 Please wait while we process your request. You will receive a notification regarding the status of your transfer.
 
 ${footer}`,
-        });
-      }
+          });
+        }
 
-      if (isInternal && finalStatus === "Completed" && receiver?.email) {
-        await sendEmail({
-          email: receiver.email, first_name: receiver.first_name || "",
-          subject: "You received money — Flexiq Verve",
-          message: `You have received ${receivedText} from ${senderFull}. The funds are now available in your account.
+        if (isInternal && finalStatus === "Completed" && receiver?.email) {
+          await sendEmail({
+            email: receiver.email, first_name: receiver.first_name || "",
+            subject: "You received money — Flexiq Verve",
+            message: `You have received ${receivedText} from ${senderFull}. The funds are now available in your account.
 
 ${footer}`,
-        });
-      }
-    } catch {}
+          });
+        }
+      } catch {}
+    })();
 
     const summaryRecipient = recCopy;
     const summaryAccount = accNumber;

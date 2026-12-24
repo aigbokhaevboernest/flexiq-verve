@@ -390,7 +390,7 @@ const Profile = () => {
                 <Button
                   variant="outline"
                   className="w-full"
-                  onClick={() => navigate(verification?.provider === "idme" ? "/dashboard/verify" : "/dashboard/kyc")}
+                  onClick={() => setVerifyOpen(true)}
                 >
                   View verification
                 </Button>

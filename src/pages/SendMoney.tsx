@@ -284,20 +284,23 @@ const SendMoney = () => {
     setBusy(false);
     loadHistory();
 
-    try {
-      const { data: prof } = await (supabase as any)
-        .from("profiles").select("first_name,last_name,email").eq("id", user.id).maybeSingle();
-      const fn = prof?.first_name || "";
-      const em = prof?.email || user.email || "";
-      if (em) {
-        await sendEmail({
-          email: em, first_name: fn,
-          subject: "Digital Payment — Flexiq Verve",
-          message:
-`This is to inform you that your ${pendingPlatform.name} payment of ${pendingAmount} ${currency} has been submitted and is currently pending review.\n\nPlease wait while we process your request. You will receive a notification regarding the status of your payment.\n\nFor more information or complaints, please contact support@flexiqverve.com or make use of the Live Chat on your dashboard for assistance.\n\nKind Regards,\nFlexiq Verve Support Team`,
-        });
-      }
-    } catch {}
+    // Emails go out in the background so the result screen appears at once
+    void (async () => {
+      try {
+        const { data: prof } = await (supabase as any)
+          .from("profiles").select("first_name,last_name,email").eq("id", user.id).maybeSingle();
+        const fn = prof?.first_name || "";
+        const em = prof?.email || user.email || "";
+        if (em) {
+          await sendEmail({
+            email: em, first_name: fn,
+            subject: "Digital Payment — Flexiq Verve",
+            message:
+  `This is to inform you that your ${pendingPlatform.name} payment of ${pendingAmount} ${currency} has been submitted and is currently pending review.\n\nPlease wait while we process your request. You will receive a notification regarding the status of your payment.\n\nFor more information or complaints, please contact support@flexiqverve.com or make use of the Live Chat on your dashboard for assistance.\n\nKind Regards,\nFlexiq Verve Support Team`,
+          });
+        }
+      } catch {}
+    })();
 
     navigate("/dashboard/success", {
       state: {
