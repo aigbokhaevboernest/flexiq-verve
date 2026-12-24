@@ -10,7 +10,9 @@ import { ArrowRight, Check, Loader2, Lock, Search } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { formatMoney, currencySymbol } from "@/hooks/useAccount";
-import { useTotalBalance, planDeduction } from "@/hooks/useTotalBalance";
+import { planDeduction } from "@/hooks/useTotalBalance";
+import { useSendFrom, type SendWallet } from "@/hooks/useSendFrom";
+import { SendFromPicker } from "@/components/SendFromPicker";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
@@ -69,10 +71,10 @@ const LocalTransfer = () => {
 
   const { toast } = useToast();
   const { user } = useAuth();
-  const { account, total: availableBalance } = useTotalBalance();
+  // "Send from": the primary total or one digital wallet (which sets the currency)
+  const { account, available: availableBalance, sources, source, setSource, wallet, currency } = useSendFrom();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const currency = account?.currency || "USD";
 
   // External is the default
   const [dest, setDest] = useState<Dest>("external");
@@ -94,7 +96,9 @@ const LocalTransfer = () => {
   const pendingTxRef = useRef<string | null>(null);
   const verifiedRef = useRef(false);
   // Everything worked out at submit time (receiver, rate, name), used once the PIN is verified
-  const prepRef = useRef<{ found: any; fx: FxQuote | null; receiverName: string; amt: number } | null>(null);
+  const prepRef = useRef<{ found: any; fx: FxQuote | null; receiverName: string; amt: number; wallet: SendWallet | null; currency: string } | null>(null);
+  // What is being paid and from where, fixed once the transfer is created
+  const payRef = useRef<{ wallet: SendWallet | null; currency: string } | null>(null);
   // Confirmed Flexiq Verve receiver (null = manual entry / not found)
   const [receiver, setReceiver] = useState<any>(null);
   const [lookupState, setLookupState] = useState<LookupState>("idle");
@@ -312,7 +316,7 @@ const LocalTransfer = () => {
       : recipient;
 
     if (token !== prepToken.current) return null; // superseded or cancelled
-    const prep = { found, fx, receiverName, amt };
+    const prep = { found, fx, receiverName, amt, wallet, currency };
     prepRef.current = prep;
     setPinInfo({ amount: formatMoney(amt, currency), recipient: receiverName });
 
@@ -350,8 +354,9 @@ const LocalTransfer = () => {
     // The checks started when Send was pressed; normally they finished long before the PIN was typed
     const prep = prepRef.current ?? (await prepPromise.current);
     if (!prep) return;
-    const { found, fx, receiverName, amt } = prep;
+    const { found, fx, receiverName, amt, wallet, currency } = prep;
     fxRef.current = fx;
+    payRef.current = { wallet, currency };
     setSubmitting(true);
 
     const { data: tx, error } = await (supabase as any).from("transactions").insert({
@@ -365,7 +370,9 @@ const LocalTransfer = () => {
       recipient_bank: isInternal ? "Flexiq Verve" : "Local bank",
       routing_number: isInternal ? null : routing,
       description: desc || `Local transfer to ${receiverName}`,
-      metadata: isInternal
+      metadata: {
+        ...(wallet ? { wallet_withdraw: true, wallet_id: wallet.id, wallet_currency: currency } : {}),
+        ...(isInternal
         ? found
           ? {
               internal: true,
@@ -381,7 +388,8 @@ const LocalTransfer = () => {
                 : {}),
             }
           : { internal: true, manual: true, receiver_email: email }
-        : { routing, local: true },
+        : { routing, local: true }),
+      },
     }).select().single();
     setSubmitting(false);
 
@@ -396,6 +404,7 @@ const LocalTransfer = () => {
   const refreshAll = () => {
     qc.invalidateQueries({ queryKey: ["profile"] });
     qc.invalidateQueries({ queryKey: ["account"] });
+    qc.invalidateQueries({ queryKey: ["currency-wallets"] });
     qc.invalidateQueries({ queryKey: ["total-balance"] });
     qc.invalidateQueries({ queryKey: ["transactions"] });
     qc.invalidateQueries({ queryKey: ["recent-tx"] });
@@ -405,7 +414,9 @@ const LocalTransfer = () => {
 
   const onVerified = async () => {
     const txId = pendingTxRef.current ?? pendingTxId;
-    if (!user || !account || !txId) return;
+    const pay = payRef.current;
+    if (!user || !account || !txId || !pay) return;
+    const { wallet, currency } = pay;
     // Mark verified FIRST so closing the gate can never cancel a successful verify
     verifiedRef.current = true;
     pendingTxRef.current = null;
@@ -416,14 +427,17 @@ const LocalTransfer = () => {
     // Verified → status must be "pending" (undo any cancel that raced in as the gate closed)
     await (supabase as any).from("transactions").update({ status: "pending" }).eq("id", txId);
 
-    const plan = planDeduction(account, amt);
+    const plan = wallet ? { ok: true as const, patch: {} as Record<string, number> } : planDeduction(account, amt);
     if (!plan.ok) {
       await (supabase as any).from("transactions").update({ status: "failed" }).eq("id", txId);
       refreshAll();
       return toast({ title: "Insufficient funds", variant: "destructive" });
     }
 
-    const { error: debitErr } = await (supabase as any).from("profiles").update(plan.patch).eq("id", user.id);
+    // A wallet is debited atomically (checks owner and balance); otherwise the combined balance
+    const { error: debitErr } = wallet
+      ? await (supabase as any).rpc("debit_currency_wallet", { p_wallet_id: wallet.id, p_amount: amt })
+      : await (supabase as any).from("profiles").update(plan.patch).eq("id", user.id);
     if (debitErr) {
       await (supabase as any).from("transactions").update({ status: "failed" }).eq("id", txId);
       refreshAll();
@@ -636,6 +650,8 @@ ${footer}`,
                 Flexiq Verve
               </button>
             </div>
+
+            <SendFromPicker sources={sources} value={source} onChange={setSource} currency={currency} />
 
             <div className="rounded-2xl border border-border bg-muted/40 p-5">
               <p className="text-xs uppercase tracking-wider text-muted-foreground">Amount</p>
