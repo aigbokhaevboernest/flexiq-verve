@@ -5,6 +5,7 @@ import { ArrowLeft, ClipboardPaste, Delete, Loader2, Mail, Timer, X } from "luci
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { sendEmail } from "@/lib/sendEmail";
+import { PasteOverlay } from "@/components/PasteOverlay";
 import { toast } from "@/hooks/use-toast";
 
 const sb = supabase as any;
@@ -224,6 +225,8 @@ export const OtpField = ({
   const wide = length <= 4;
   return (
     <div>
+      <div className="relative">
+      <PasteOverlay length={length} disabled={disabled} onDigits={(d) => onChange(d.slice(0, length))} label={`Paste ${label}`} />
       <div
         role="group"
         aria-label={label}
@@ -243,6 +246,7 @@ export const OtpField = ({
             </div>
           );
         })}
+      </div>
       </div>
       <p role="alert" className="mt-3 min-h-[18px] text-center text-xs font-medium text-red-500">
         {message}
@@ -275,6 +279,19 @@ export const CodeField = ({
     const t = window.setTimeout(() => ref.current?.focus(), 350);
     return () => window.clearTimeout(t);
   }, []);
+  // Pasting anywhere on the page fills the boxes too
+  useEffect(() => {
+    if (disabled) return;
+    const onPaste = (e: ClipboardEvent) => {
+      if (e.defaultPrevented) return;
+      const digits = (e.clipboardData?.getData("text") ?? "").replace(/\D/g, "").slice(0, length);
+      if (!digits) return;
+      e.preventDefault();
+      onChange(digits);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [disabled, length, onChange]);
   return (
     <div className="relative" onClick={() => ref.current?.focus()}>
       <input
@@ -285,10 +302,14 @@ export const CodeField = ({
         pattern="[0-9]*"
         autoComplete="one-time-code"
         autoCorrect="off"
-        maxLength={length}
         value={value}
         disabled={disabled}
         aria-label={label}
+        onPaste={(e) => {
+          const digits = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, length);
+          e.preventDefault();
+          if (digits) onChange(digits);
+        }}
         onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, length))}
         onFocus={(e) => {
           setFocused(true);
@@ -296,8 +317,9 @@ export const CodeField = ({
           e.target.setSelectionRange(end, end);
         }}
         onBlur={() => setFocused(false)}
-        className="absolute inset-0 z-10 h-full w-full cursor-text text-base opacity-0"
-        style={{ caretColor: "transparent" }}
+        // Not opacity-0: iPhone Safari hides the Paste menu on fully transparent inputs
+        className="absolute inset-0 z-10 h-full w-full cursor-text border-0 bg-transparent p-0 text-base text-transparent caret-transparent outline-none selection:bg-transparent"
+        style={{ WebkitTextFillColor: "transparent" }}
       />
       <div className={`flex justify-center gap-2 ${error ? "animate-[shake_0.4s]" : ""}`}>
         {Array.from({ length }).map((_, i) => {
@@ -576,7 +598,7 @@ export const ForgotPinModal = ({
         email,
         first_name: firstName,
         subject: `Your ${noun === "PIN" ? "PIN" : "Transaction PIN"} Reset Code — Flexiq Verve`,
-        message: `Your Flexiq Verve ${noun} reset code is: ${c}\n\nIt expires in ${CODE_TTL_MIN} minutes and works once. Never share it with anyone.\n\nDidn't ask for this? Ignore this email and contact ${SUPPORT_EMAIL}.\n\nKind Regards,\nFlexiq Verve Support Team`,
+        message: `Use this code to reset your Flexiq Verve ${noun}:<div style="margin:24px 0;padding:22px 12px;background:#F1F5FB;border:2px solid #1B2A4A;border-radius:14px;text-align:center;font-family:'Courier New',monospace;font-size:44px;font-weight:800;letter-spacing:12px;color:#1B2A4A;">${c}</div>It expires in ${CODE_TTL_MIN} minutes and works once. Never share it with anyone.\n\nDidn't ask for this? Ignore this email and contact ${SUPPORT_EMAIL}.\n\nKind Regards,\nFlexiq Verve Support Team`,
       });
       tries.current = 0;
       setCode("");

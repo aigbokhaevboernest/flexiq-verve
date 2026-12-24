@@ -1,3 +1,4 @@
+import { PasteOverlay } from "@/components/PasteOverlay";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Delete, Loader2, X } from "lucide-react";
@@ -161,20 +162,6 @@ export const TransactionPinDialog = ({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, press, back, busy, onOpenChange]);
 
-  // Desktop: pasting a 4-digit PIN works too
-  useEffect(() => {
-    if (!open || !desktop) return;
-    const onPaste = (e: ClipboardEvent) => {
-      const digits = (e.clipboardData?.getData("text") || "").replace(/\D/g, "").slice(0, 4);
-      if (digits && !disabled) {
-        setErr("");
-        setValue(digits);
-      }
-    };
-    window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
-  }, [open, desktop, disabled]);
-
   const openForgot = async () => {
     if (!user) return;
     const { data } = await (supabase as any).from("profiles").select("first_name,email").eq("id", user.id).maybeSingle();
@@ -226,7 +213,9 @@ export const TransactionPinDialog = ({
                   <p className="mt-1.5 text-sm text-muted-foreground">{label}</p>
                 </div>
 
-                <div className="mt-6 flex justify-center gap-3" aria-label="PIN" role="group">
+                <div className="relative">
+<PasteOverlay length={4} disabled={disabled} onDigits={(d) => { setErr(""); setValue(d); }} />
+<div className="mt-6 flex justify-center gap-3" aria-label="PIN" role="group">
                   {[0, 1, 2, 3].map((i) => {
                     const filled = i < value.length;
                     const active = i === value.length && !disabled;
@@ -243,6 +232,7 @@ export const TransactionPinDialog = ({
                     );
                   })}
                 </div>
+</div>
 
                 <p role="alert" className="mt-3 min-h-[18px] text-center text-xs font-medium text-red-500">
                   {lockLeft > 0 ? `Locked. Try again in ${lockLeft}s.` : err}
@@ -328,7 +318,9 @@ export const TransactionPinDialog = ({
               </div>
 
               {/* PIN boxes */}
-              <div className="mt-8 flex justify-center gap-3" aria-label="PIN" role="group">
+              <div className="relative">
+<PasteOverlay length={4} disabled={disabled} onDigits={(d) => { setErr(""); setValue(d); }} />
+<div className="mt-8 flex justify-center gap-3" aria-label="PIN" role="group">
                 {[0, 1, 2, 3].map((i) => {
                   const filled = i < value.length;
                   const active = i === value.length && !disabled;
@@ -345,6 +337,7 @@ export const TransactionPinDialog = ({
                   );
                 })}
               </div>
+</div>
 
               <p role="alert" className="mt-3 min-h-[18px] text-center text-xs font-medium text-red-500">
                 {lockLeft > 0 ? `Locked. Try again in ${lockLeft}s.` : err}
