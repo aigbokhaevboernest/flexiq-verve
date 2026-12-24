@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { sendIdentitySubmittedEmail } from "@/lib/identitySubmittedEmail";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -244,6 +245,7 @@ export default function Kyc() {
       qc.invalidateQueries({ queryKey: ["id-verification", user.id] });
       qc.invalidateQueries({ queryKey: ["profile"] });
       toast.success("KYC submitted. Pending review.");
+      void sendIdentitySubmittedEmail(user, "kyc");
     } catch (e) {
       console.error("KYC submit failed:", e);
       toast.error(errorMessage(e));
