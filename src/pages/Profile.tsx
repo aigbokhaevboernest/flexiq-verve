@@ -386,7 +386,19 @@ const Profile = () => {
             <h3 className="font-display text-lg font-bold">Verification</h3>
             <div className="mt-4 space-y-3">
               <Row label="Status" value={verifStatus.replace(/_/g, " ")} icon={BadgeCheck} />
-              {verifStatus !== "approved" && (
+              {verifStatus === "approved" || verifStatus === "pending" || verifStatus === "submitted" ? (
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => navigate(verification?.provider === "idme" ? "/dashboard/verify" : "/dashboard/kyc")}
+                >
+                  View verification
+                </Button>
+              ) : verifStatus === "rejected" ? (
+                <Button className="w-full bg-gradient-primary" onClick={() => setVerifyOpen(true)}>
+                  Resubmit verification
+                </Button>
+              ) : (
                 <Button className="w-full bg-gradient-primary" onClick={() => setVerifyOpen(true)}>
                   Complete verification
                 </Button>

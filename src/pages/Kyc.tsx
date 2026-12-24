@@ -223,6 +223,8 @@ export default function Kyc() {
             .maybeSingle();
 
       if (error) throw error;
+      // No row came back: the save was refused, so don't show "pending" that would vanish on refresh
+      if (!data) throw new Error("Your submission could not be saved. Please refresh the page and try again.");
 
       // The profile's KYC status moves from "not started" to "pending" once documents are submitted
       try {

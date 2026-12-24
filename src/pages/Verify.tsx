@@ -90,15 +90,23 @@ const Verify = () => {
       .limit(1)
       .maybeSingle();
 
-    const { error } = existing
+    const { data: changedRows, error } = existing
       ? await (supabase as any)
           .from("id_verifications")
           .update({ status: "pending", submitted_at: now, reviewed_at: null, rejection_reason: null })
           .eq("id", existing.id)
+          .select("id")
       : await (supabase as any)
           .from("id_verifications")
-          .insert({ user_id: user.id, provider: "idme", status: "pending", submitted_at: now });
+          .insert({ user_id: user.id, provider: "idme", status: "pending", submitted_at: now })
+          .select("id");
     setSubmitting(false);
+
+    // An update that changed nothing means it was refused: say so instead of pretending it worked
+    if (!error && (!changedRows || changedRows.length === 0)) {
+      qc.invalidateQueries({ queryKey });
+      return toast.error("Couldn't submit your request", { description: "Please refresh the page and try again." });
+    }
 
     if (error && error.code !== "23505") {
       return toast.error("Couldn't submit your request", { description: error.message });
@@ -125,6 +133,17 @@ const Verify = () => {
       });
     } catch {}
   };
+
+  // Wait for the real status first, so the instructions page never flashes before the result
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-6 pb-28">
+        <div className="h-9 w-40 animate-pulse rounded-lg bg-muted" />
+        <div className="mx-auto h-10 w-64 animate-pulse rounded-lg bg-muted" />
+        <div className="h-64 animate-pulse rounded-3xl bg-muted" />
+      </div>
+    );
+  }
 
   // Under review or verified: hide the how-it-works instructions
   if (inReview || verified) {
