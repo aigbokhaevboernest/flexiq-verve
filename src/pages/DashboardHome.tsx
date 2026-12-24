@@ -486,7 +486,7 @@ const DashboardHome = () => {
     <div className="space-y-6">
       <div className="relative">
         <button type="button" onClick={switchStyle} className="absolute right-0 top-0 flex h-9 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-semibold">
-          <ArrowLeftRight className="h-3.5 w-3.5" /> Focus
+          <ArrowLeftRight className="h-3.5 w-3.5" /> Classic
         </button>
         <p className="pr-24 text-sm text-muted-foreground">
           {firstName ? (
