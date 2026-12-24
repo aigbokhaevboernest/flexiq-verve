@@ -38,9 +38,8 @@ const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 const daysLeft = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / DAY));
 const refOf = (id: string) => id.slice(0, 8).toUpperCase();
-// 730 -> "2 years", 365 -> "1 year", anything else -> "N days"
-const durationLabel = (d: number) =>
-  d % 365 === 0 ? `${d / 365} year${d / 365 > 1 ? "s" : ""}` : `${d} days`;
+// Always shown in days (365 days, not "1 year")
+const durationLabel = (d: number) => `${d} days`;
 const progressOf = (l: LockRow) => {
   const start = new Date(l.created_at).getTime();
   const end = new Date(l.maturity_at).getTime();

@@ -22,6 +22,18 @@ import { supabase } from "@/integrations/supabase/client";
 import { sendEmail } from "@/lib/sendEmail";
 
 const SUPPORT_EMAIL = "support@flexiqverve.com";
+
+// Open the Chatwoot live chat (dashboard pages normally hide the bubble)
+const openLiveChat = () => {
+  document.documentElement.classList.remove("chat-hidden");
+  try {
+    const cw = (window as any).$chatwoot;
+    cw?.toggleBubbleVisibility?.("show");
+    cw?.toggle?.("open");
+  } catch {
+    /* SDK not ready */
+  }
+};
 const ADMIN_NOTIFY_EMAIL = SUPPORT_EMAIL;
 // Any 3-letter ISO code is valid; ownership is checked against currency_wallets below.
 const ISO_CODE = /^[A-Z]{3}$/;
@@ -311,7 +323,7 @@ Please verify if the deposit was actually received and log in to the admin dashb
       {step === "choose" && (
         <div key="choose" className="w-full min-w-0 animate-in fade-in slide-in-from-bottom-2 space-y-4 duration-300">
           {methodCard("crypto", "Crypto", "BTC, ETH, USDT", Bitcoin)}
-          {methodCard("bank", "Bank transfer", "Wire or ACH", Landmark)}
+          {methodCard("bank", "Bank transfer", "Send money from your bank", Landmark)}
 
           <div className="w-full min-w-0">
             <Input
@@ -440,16 +452,20 @@ Please verify if the deposit was actually received and log in to the admin dashb
           </p>
 
           <div className="mx-auto mt-6 max-w-md space-y-3">
+            <button
+              type="button"
+              onClick={openLiveChat}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium transition hover:bg-muted"
+            >
+              <MessageCircle className="h-4 w-4" /> Contact Live Chat support ›
+            </button>
+            <p className="text-xs text-muted-foreground">or</p>
             <a
               href={`mailto:${SUPPORT_EMAIL}`}
               className="flex items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium hover:bg-muted"
             >
-              <Mail className="h-4 w-4" /> {SUPPORT_EMAIL}
+              <Mail className="h-4 w-4" /> Contact {SUPPORT_EMAIL} ›
             </a>
-            <p className="text-xs text-muted-foreground">or</p>
-            <div className="flex items-center justify-center gap-2 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm font-medium">
-              <MessageCircle className="h-4 w-4" /> Use the Live Chat on your dashboard
-            </div>
           </div>
         </Card>
       )}

@@ -334,7 +334,7 @@ const Settings = () => {
         <Row icon={Palette} title="Appearance" hint={`${modeLabel} theme · colours · text size`} onClick={() => go("appearance")} />
         <Row icon={Bell} title="Notifications" onClick={() => go("notifications")} />
         <Row icon={Eye} title="Privacy" onClick={() => go("privacy")} />
-        <Row icon={Globe} title="Language & region" hint={`${langLabel} · ${currency}`} onClick={() => go("region")} />
+        <Row icon={Globe} title="Language & region" hint={langLabel} onClick={() => go("region")} />
       </Group>
       <Group title="Session">
         <Row icon={LogOut} title="Log out" onClick={() => setModal("logout")} danger />
@@ -647,20 +647,6 @@ const Settings = () => {
             <optgroup label="All languages A–Z">{allLangs.map((l: any) => <option className={OPT} key={l.code} value={l.code}>{l.label}</option>)}</optgroup>
           </select>
           <p className="text-xs text-muted-foreground">Applies right away. Switching back to English reloads the page.</p>
-        </div>
-      </Group>
-      <Group title="Display currency">
-        <div className="space-y-2 p-4">
-          <p className="text-xs text-muted-foreground">Account currency: <strong translate="no" className="text-foreground">{accountCurrency}</strong></p>
-          <select className={SELECT_CLS} value={currency} onChange={async (e) => {
-            const code = e.target.value;
-            setCurrency(code);
-            if (user) { try { await sb.from("profiles").update({ display_currency: code }).eq("id", user.id); qc.invalidateQueries({ queryKey: ["profile"] }); } catch { /* ignore */ } }
-            toast({ title: "Currency updated", description: code });
-          }}>
-            <optgroup label="Popular">{allCurrencies.top.map((c: any) => <option className={OPT} key={c.code} value={c.code}>{`${c.code} — ${c.name} (${c.symbol})`}</option>)}</optgroup>
-            <optgroup label="All currencies A–Z">{allCurrencies.rest.map((c: any) => <option className={OPT} key={c.code} value={c.code}>{`${c.code} — ${c.name} (${c.symbol})`}</option>)}</optgroup>
-          </select>
         </div>
       </Group>
     </>

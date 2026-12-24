@@ -42,6 +42,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { sendEmail } from "@/lib/sendEmail";
+import { SendChooserModal } from "@/components/dashboard/SendChooserModal";
 
 const SUPPORT_EMAIL = "support@flexiqverve.com";
 
@@ -55,13 +56,12 @@ const CATEGORIES = [
   { value: "others", label: "Others" },
 ];
 
-type Feature = { title: string; body: string; to: string; icon: LucideIcon; tone: string };
+type Feature = { title: string; body: string; to: string; icon: LucideIcon; tone: string; action?: "send" };
 
 // Matches the sidebar / menu, so every tile opens the page it describes.
 const FEATURES: Feature[] = [
   { title: "Add money", body: "See your deposit details and top up your balance. Funds show once the deposit is confirmed.", to: "/dashboard/receive", icon: Wallet, tone: "from-sky-500 to-blue-600" },
-  { title: "Send money", body: "Digital Payments, Wire Transfer or FX Transfer. Review the details, then confirm with your PIN.", to: "/dashboard/send", icon: Send, tone: "from-emerald-500 to-green-600" },
-  { title: "Bank transfer", body: "Send to a local bank account using the recipient's account details.", to: "/dashboard/local", icon: Building2, tone: "from-emerald-500 to-green-600" },
+  { title: "Send money", body: "Bank transfer, Digital Payments, Wire Transfer or FX Transfer. Review the details, then confirm with your PIN.", to: "/dashboard/send", icon: Send, tone: "from-emerald-500 to-green-600", action: "send" },
   { title: "Convert", body: "Swap between your currency balances at the rate shown before you confirm.", to: "/dashboard/convert", icon: ArrowLeftRight, tone: "from-sky-500 to-blue-600" },
   { title: "Wallets", body: "Hold balances in different currencies. Open a wallet to see its activity or deposit into it.", to: "/dashboard/wallets", icon: WalletCards, tone: "from-sky-500 to-blue-600" },
   { title: "Lock funds", body: "Set money aside for a period you choose. It can't be spent until the lock ends.", to: "/dashboard/locks", icon: Lock, tone: "from-sky-500 to-blue-600" },
@@ -72,9 +72,9 @@ const FEATURES: Feature[] = [
 ];
 
 const STEPS = [
-  { title: "Verify your identity", body: "Unlocks every feature and keeps your account safe.", to: "/dashboard/verify" },
-  { title: "Add money", body: "Fund your account from the Add money page.", to: "/dashboard/receive" },
-  { title: "Send, convert or save", body: "Move money, swap currencies or lock funds.", to: "/dashboard/send" },
+  { title: "Verify your identity", body: "Unlock every feature.", to: "/dashboard/verify" },
+  { title: "Add money", body: "Fund your account.", to: "/dashboard/receive" },
+  { title: "Send, convert or save", body: "Start using your money.", to: "/dashboard" },
 ];
 
 type Article = { topic: string; title: string; body: string; link?: { to: string; label: string } };
@@ -182,11 +182,9 @@ const Support = () => {
     (a) => (topic === "All" || a.topic === topic) && (!q || `${a.title} ${a.body}`.toLowerCase().includes(q)),
   );
 
-  const goToTicket = () => {
-    const el = document.getElementById("create-ticket");
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
-    window.setTimeout(() => document.getElementById("ticket-subject")?.focus({ preventScroll: true }), 450);
-  };
+  const [ticketOpen, setTicketOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
+  const goToTicket = () => setTicketOpen(true);
   const [profile, setProfile] = useState<{ first_name?: string; last_name?: string; email?: string } | null>(null);
 
   const isOthers = category === "others";
@@ -280,6 +278,7 @@ ${message}`,
     }
 
     resetForm();
+    setTicketOpen(false);
     setSuccessOpen(true);
   };
 
@@ -354,24 +353,33 @@ ${message}`,
           </ol>
 
           <div className="mt-6 grid gap-3 sm:grid-cols-2">
-            {FEATURES.map((f) => (
-              <Link
-                key={f.title}
-                to={f.to}
-                className="group flex items-start gap-3 rounded-2xl border border-border/60 p-4 transition-colors hover:border-primary/40 hover:bg-muted/40"
-              >
-                <span
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm ${f.tone}`}
-                >
-                  <f.icon className="h-5 w-5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold">{f.title}</span>
-                  <span className="mt-0.5 block text-[13px] leading-snug text-muted-foreground">{f.body}</span>
-                </span>
-                <ChevronRight className="mt-2.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-              </Link>
-            ))}
+            {FEATURES.map((f) => {
+              const inner = (
+                <>
+                  <span
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm ${f.tone}`}
+                  >
+                    <f.icon className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">{f.title}</span>
+                    <span className="mt-0.5 block text-[13px] leading-snug text-muted-foreground">{f.body}</span>
+                  </span>
+                  <ChevronRight className="mt-2.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                </>
+              );
+              const cls =
+                "group flex items-start gap-3 rounded-2xl border border-border/60 p-4 text-left transition-colors hover:border-primary/40 hover:bg-muted/40";
+              return f.action === "send" ? (
+                <button key={f.title} type="button" onClick={() => setSendOpen(true)} className={cls}>
+                  {inner}
+                </button>
+              ) : (
+                <Link key={f.title} to={f.to} className={cls}>
+                  {inner}
+                </Link>
+              );
+            })}
           </div>
         </Card>
       </section>
@@ -435,11 +443,15 @@ ${message}`,
         </Card>
       </section>
 
-      {/* Ticket form */}
-      <section id="create-ticket" className="scroll-mt-24">
-        <Card className="rounded-3xl border-border/60 p-6 shadow-card sm:p-8">
+      {/* Ticket form (modal) */}
+      <Dialog open={ticketOpen} onOpenChange={setTicketOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto font-sans sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Create a ticket</DialogTitle>
+            <DialogDescription>Tell us what you need and we'll reply by email.</DialogDescription>
+          </DialogHeader>
           <form onSubmit={submit} className="space-y-4">
-            <h2 className="font-display text-lg font-bold">Create a ticket</h2>
+            
 
             <div className="space-y-2">
               <Label>Category</Label>
@@ -485,8 +497,10 @@ ${message}`,
               <Send className="h-4 w-4" /> <span>{sending ? "Creating ticket…" : "Create ticket"}</span>
             </Button>
           </form>
-        </Card>
-      </section>
+        </DialogContent>
+      </Dialog>
+
+      <SendChooserModal open={sendOpen} onOpenChange={setSendOpen} />
 
       {/* Success modal */}
       <Dialog open={successOpen} onOpenChange={setSuccessOpen}>
