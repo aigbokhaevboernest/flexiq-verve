@@ -261,17 +261,19 @@ Flexiq Verve Support Team`,
       description: `${formatMoney(Number(loan.amount), loan.currency)} added to your balance.`,
     });
 
-    try {
-      const { data: prof } = await (supabase as any)
-        .from("profiles").select("first_name,email").eq("id", user.id).maybeSingle();
-      const fn = prof?.first_name || "";
-      const em = prof?.email || user.email || "";
-      if (em) {
-        await sendEmail({
-          email: em, first_name: fn,
-          subject: "Loan Application Approved — Flexiq Verve",
-          message:
-`Great news! Your loan request of ${loan.currency} ${loan.amount} for ${loan.term_months} months has been approved and successfully disbursed into your account.
+    // Emails go out in the background so the result screen appears at once
+    void (async () => {
+      try {
+        const { data: prof } = await (supabase as any)
+          .from("profiles").select("first_name,email").eq("id", user.id).maybeSingle();
+        const fn = prof?.first_name || "";
+        const em = prof?.email || user.email || "";
+        if (em) {
+          await sendEmail({
+            email: em, first_name: fn,
+            subject: "Loan Application Approved — Flexiq Verve",
+            message:
+  `Great news! Your loan request of ${loan.currency} ${loan.amount} for ${loan.term_months} months has been approved and successfully disbursed into your account.
 
 You can log in to your dashboard to view your updated balance.
 
@@ -279,9 +281,10 @@ For more information or complaints, please contact support@flexiqverve.com or ma
 
 Kind Regards,
 Flexiq Verve Support Team`,
-        });
-      }
-    } catch {}
+          });
+        }
+      } catch {}
+    })();
 
     setPendingLoanId(null);
     setAmount("");
