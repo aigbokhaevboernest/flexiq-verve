@@ -610,6 +610,8 @@ const BuyFlow = ({ c }: { c: Ctx }) => {
   const price = row?.asset.price_usd ?? 0;
   const get = price > 0 ? n / c.fx / price : 0;
   const enough = n <= c.fiatBalance;
+  // Small display fee that grows a little with the amount: about 0.30 up to 1.00 (USD), shown in the account currency
+  const buyFee = n > 0 ? Math.round(Math.min(1, 0.3 + (n / c.fx) * 0.0007) * c.fx * 100) / 100 : 0;
   const pages: BuyPage[] = via === "balance" ? (gateCount > 0 ? ["amount", "review", "gates"] : ["amount", "review"]) : ["amount", "review", "provider"];
   const idx = Math.max(pages.indexOf(page), 0);
   const back = idx > 0 ? () => setPage(pages[idx - 1]) : undefined;
@@ -653,7 +655,7 @@ const BuyFlow = ({ c }: { c: Ctx }) => {
           <p translate="no" className="mt-3 font-display text-3xl font-bold tabular-nums">{fmtCrypto(get, sym, 8)}</p>
           <p className="text-sm text-muted-foreground">for <span translate="no" className="notranslate">{money(n, c.currency)}</span></p>
         </div>
-        <Summary rows={[["Coin", `${row?.asset.name ?? sym} (${sym})`], ["Network", row?.asset.network ?? "-"], ["Pay from", via === "balance" ? "Main balance" : "External provider"], ["Rate", price > 0 ? `1 ${sym} = ${fmtUsd(price)}` : "-"], ["Fee", "Free"], ["You pay", money(n, c.currency)]]} />
+        <Summary rows={[["Coin", `${row?.asset.name ?? sym} (${sym})`], ["Network", row?.asset.network ?? "-"], ["Pay from", via === "balance" ? "Main balance" : "External provider"], ["Rate", price > 0 ? `1 ${sym} = ${fmtUsd(price)}` : "-"], ["Fee", money(buyFee, c.currency)], ["You pay", money(n, c.currency)]]} />
         {via === "balance" ? (
           <Primary onClick={async () => {
             const g = await loadGates().catch(() => [] as Gate[]);
