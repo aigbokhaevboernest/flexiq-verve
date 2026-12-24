@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Menu, X } from "lucide-react";
+import { X } from "lucide-react";
+import { MenuIcon } from "@/components/MenuIcon";
 import { useState } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
 
@@ -58,7 +59,7 @@ export const Navbar = () => {
           onClick={() => setOpen((o) => !o)}
           className="h-12 w-12 text-white hover:bg-white/10 hover:text-white lg:hidden"
         >
-          {open ? <X className="!h-8 !w-8" /> : <Menu className="!h-8 !w-8" />}
+          {open ? <X className="!h-8 !w-8" /> : <MenuIcon className="!h-8 !w-8" />}
         </Button>
       </div>
 
