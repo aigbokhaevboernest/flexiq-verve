@@ -6,15 +6,22 @@ import { Button } from "@/components/ui/button";
 import {
   ArrowDownLeft,
   ArrowLeftRight,
+  WalletCards,
   ArrowUpRight,
+  Banknote,
   ChevronRight,
+  CreditCard,
+  Eye,
+  EyeOff,
   FileText,
+  Landmark,
   Receipt,
   Send,
   Snowflake,
+  TrendingUp,
   Wallet,
 } from "lucide-react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -26,9 +33,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/EmptyState";
-import { HomeHero, HeroAction, WalletStrip, AccountsStrip } from "@/components/dashboard/HomeHero";
+import AccountCarousel from "@/components/dashboard/AccountCarousel";
 import { SendChooserModal } from "@/components/dashboard/SendChooserModal";
+import FitAmount from "@/components/FitAmount";
 import CardFace, { cardThemes } from "@/components/cards/CardFace";
+import FocusHome from "@/components/dashboard/FocusHome";
+
+const STYLE_KEY = "flexiq:home-style";
 
 // Dashboard card is shown small: drawn at 340px wide, scaled to ~72%
 const CARD_W = 340;
@@ -51,6 +62,23 @@ const quickActions: Array<{
   { icon: ArrowLeftRight, label: "Convert", to: "/dashboard/convert" },
 ];
 
+/**
+ * Primary card theme: the app theme colour (see applyTheme) with white text in both light and
+ * dark mode. Solid colors only — no
+ * gradients, blur or stacked translucent layers.
+ */
+const cardTheme = {
+  surface: "bg-[hsl(var(--card-surface))] text-white border border-white/10",
+  muted: "text-white/70",
+  eyeBtn: "border border-white/30 hover:bg-white/15",
+  tile: "bg-white/15 hover:bg-white/20",
+  iconChip: "bg-white/20 text-white",
+  skeleton: "bg-white/25",
+  // Darker shade of the theme colour behind "View currency wallet"
+  footer:
+    "bg-[hsl(var(--card-surface-dark))] border-t border-white/15 hover:bg-[hsl(var(--card-surface-darker))]",
+};
+
 /** Mask account number — show only last 4 digits: •••• •••• 7890 */
 const maskAccountNumber = (raw?: string | null): string => {
   if (!raw) return "—";
@@ -66,6 +94,16 @@ const maskAccountNumber = (raw?: string | null): string => {
 const DashboardHome = () => {
   const [hidden, setHidden] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
+  // Home style ("classic" or "focus"), remembered on this device
+  const [homeStyle, setHomeStyle] = useState(() => {
+    try { return localStorage.getItem(STYLE_KEY) === "focus" ? "focus" : "classic"; } catch { return "classic"; }
+  });
+  const reduceMotion = useReducedMotion();
+  const switchStyle = () => {
+    const next = homeStyle === "focus" ? "classic" : "focus";
+    setHomeStyle(next);
+    try { localStorage.setItem(STYLE_KEY, next); } catch { /* ignore */ }
+  };
   const [cardIndex, setCardIndex] = useState(0);
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -264,221 +302,257 @@ const DashboardHome = () => {
     });
   };
 
-  // Currency wallets shown under the hero (same table and query key as the Wallets page).
-  const { data: walletRows = [], isLoading: walletsLoading } = useQuery<
-    Array<{ id: string; currency: string; balance: number }>
-  >({
-    queryKey: ["currency-wallets", user?.id],
-    enabled: !!user,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("currency_wallets")
-        .select("id,currency,balance")
-        .eq("user_id", user!.id)
-        .order("created_at");
-      if (error) throw error;
-      return data || [];
-    },
-  });
+  const goToWallets = () => navigate("/dashboard/wallets");
 
-  const primaryCurrency = currency ? String(currency).toUpperCase() : null;
-  const walletTiles = useMemo(
-    () =>
-      walletRows.map((w) => {
-        const code = String(w.currency).toUpperCase();
-        const isPrimary = !!primaryCurrency && code === primaryCurrency;
-        // The primary wallet shows the total across all accounts, same as the Wallets page
-        return { id: w.id, currency: code, balance: isPrimary ? balanceValue : Number(w.balance), primary: isPrimary };
-      }),
-    [walletRows, primaryCurrency, balanceValue],
-  );
-
-  const openWallet = (w: { currency: string }) => {
-    if (isFrozen) return handleFrozenAction();
-    navigate(`/dashboard/wallets/${w.currency}`);
-  };
-
-  // One round quick-action button. Same rules as before: frozen accounts stay faint (Add money
-  // still opens), Bills is "not available", and Send opens the Local / Digital / Wire / FX chooser.
-  const renderAction = (a: (typeof quickActions)[number]) => {
-    const primary = a.action === "send";
-
-    if (isFrozen && a.allowWhenFrozen) {
-      return (
-        <Link key={a.label} to={a.to} className="rounded-2xl outline-none">
-          <HeroAction icon={a.icon} label={a.label} faint />
-        </Link>
-      );
-    }
-
-    if (isFrozen || a.disabled) {
-      return (
-        <button
-          key={a.label}
-          type="button"
-          onClick={
-            isFrozen
-              ? handleFrozenAction
-              : () => {
-                  toast.error("Feature not available", {
-                    description: "Please contact support for assistance.",
-                  });
-                }
-          }
-          className="cursor-not-allowed rounded-2xl outline-none"
-        >
-          <HeroAction icon={a.icon} label={a.label} faint />
-        </button>
-      );
-    }
-
-    if (a.action === "send") {
-      return (
-        <button key={a.label} type="button" onClick={() => setSendOpen(true)} className="rounded-2xl outline-none">
-          <HeroAction icon={a.icon} label={a.label} primary={primary} />
-        </button>
-      );
-    }
-
+  const renderFocus = () => {
+    const card = cards[0];
     return (
-      <Link key={a.label} to={a.to} className="rounded-2xl outline-none">
-        <HeroAction icon={a.icon} label={a.label} />
-      </Link>
+        <FocusHome
+          firstName={firstName}
+          accountType={(profile as any)?.account_type || "Personal"}
+          lastFour={lastFour}
+          currency={currency || "USD"}
+          total={balanceKnown && currency ? balanceValue : null}
+          secondaryTypes={secondaryAccountTypes}
+          accountStates={accountStates}
+          onOpenAccount={handleOpenAccount}
+          actions={quickActions}
+          onSend={() => setSendOpen(true)}
+          onFrozen={handleFrozenAction}
+          onUnavailable={() => toast.error("Feature not available", { description: "Please contact support for assistance." })}
+          onSwitch={switchStyle}
+          isFrozen={isFrozen}
+          cardNumber={card?.card_number || (profile as any)?.card_number || null}
+          cardInactive={isFrozen || !!card?.frozen || (!!card?.status && card.status !== "active")}
+          cardLoading={cardLoading || profLoading}
+          moneyIn={Number(stats?.inSum ?? 0)}
+          moneyOut={Math.abs(Number(stats?.outSum ?? 0))}
+          txs={txs || []}
+        />
     );
   };
 
-  return (
-    <div className="space-y-7">
-      {/* data-balance-card: kept as a marker for the balance area */}
-      <div data-balance-card>
-        <HomeHero
-          firstName={firstName}
-          profileReady={profileReady}
-          accountType={(profile as any)?.account_type || "Personal"}
-          lastFour={lastFour}
-          balanceText={currency ? formatMoney(balanceValue, currency) : ""}
-          balanceKnown={!!balanceKnown && !!currency}
-          hidden={hidden}
-          onToggleHidden={() => setHidden((h) => !h)}
-          isFrozen={isFrozen}
-        >
-          {quickActions.map(renderAction)}
-        </HomeHero>
+  const renderClassic = () => (
+    <div className="space-y-6">
+      <div className="relative">
+        <button type="button" onClick={switchStyle} className="absolute right-0 top-0 flex h-9 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-semibold">
+          <ArrowLeftRight className="h-3.5 w-3.5" /> Focus
+        </button>
+        <p className="pr-24 text-sm text-muted-foreground">
+          {firstName ? (
+            <>Welcome back, {firstName} 👋</>
+          ) : profileReady ? (
+            <>Welcome back 👋</>
+          ) : (
+            <Skeleton className="inline-block h-4 w-44 align-middle" />
+          )}
+        </p>
+        <h1 className="mt-1 font-display text-2xl font-bold sm:text-3xl">
+          Your financial overview
+        </h1>
       </div>
 
-      {/* Pulled up into the fade at the bottom of the hero so the two blend together */}
-      <div className="relative z-10 mx-auto -mt-14 w-full max-w-6xl space-y-7">
-        {isFrozen && (
-          <div
-            className="flex items-center gap-3 rounded-2xl px-5 py-4"
-            style={{
-              border: "1.5px solid #A7E8FF",
-              backgroundColor: "rgba(167, 232, 255, 0.25)",
-            }}
-          >
-            <Snowflake className="h-6 w-6 shrink-0" style={{ color: "#0B6E99" }} aria-hidden />
-            <div>
-              <p className="text-sm font-semibold" style={{ color: "#0B6E99" }}>
-                Account Frozen
-              </p>
-              <p className="text-xs" style={{ color: "#1A7FA8" }}>
-                Your account has been frozen. All transactions and features are
-                disabled. Please contact support.
-              </p>
-            </div>
+      {isFrozen && (
+        <div
+          className="flex items-center gap-3 rounded-2xl px-5 py-4"
+          style={{
+            border: "1.5px solid #A7E8FF",
+            backgroundColor: "rgba(167, 232, 255, 0.25)",
+          }}
+        >
+          <Snowflake
+            className="h-6 w-6 shrink-0"
+            style={{ color: "#0B6E99" }}
+            aria-hidden
+          />
+          <div>
+            <p className="text-sm font-semibold" style={{ color: "#0B6E99" }}>
+              Account Frozen
+            </p>
+            <p className="text-xs" style={{ color: "#1A7FA8" }}>
+              Your account has been frozen. All transactions and features are
+              disabled. Please contact support.
+            </p>
           </div>
-        )}
+        </div>
+      )}
 
-        <WalletStrip
-          wallets={walletTiles}
-          lastFour={lastFour}
-          hidden={hidden}
-          loading={!user || walletsLoading || profLoading}
-          onOpen={openWallet}
-          addTo="/dashboard/wallets"
-        />
-
-        <AccountsStrip
-          types={secondaryAccountTypes}
-          states={accountStates}
-          currency={currency || "USD"}
-          hidden={hidden}
-          formatMoney={formatMoney}
-          onOpen={handleOpenAccount}
-          opening={openAccount.isPending}
-        />
-
-        {/* Credit / Debit / Net in one card (figures shrink to fit, never cut off) */}
-        <FlowStatsCard
-          currency={currency || "USD"}
-          inSum={Number(stats?.inSum ?? 0)}
-          outSum={Math.abs(Number(stats?.outSum ?? 0))}
-          net={Number(stats?.net ?? 0)}
-          loading={statsLoading || stats == null}
-        />
-
-        <div className="grid gap-5 lg:grid-cols-3">
-        <Card className="rounded-3xl border-border/60 p-6 shadow-card lg:col-span-2">
-          <h2 className="font-display text-lg font-bold">Recent activity</h2>
-          <div className="mt-4 divide-y divide-border/60">
-            {(txs || []).length === 0 && (
-              <EmptyState
-                icon={Receipt}
-                title="No transactions yet"
-                description="Your activity will show here as you spend, send, or receive money."
-                ctaLabel="Send Money"
-                ctaTo="/dashboard/send"
-              />
-            )}
-            {(txs || []).slice(0, 4).map((t: any) => {
-              const positive = txDirection(t) === "in";
-              const displayStatus = txStatusKey(t);
-              return (
-                <div key={t.id} className="flex items-center gap-4 py-4">
-                  <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${positive ? "bg-success/15 text-success" : "bg-muted text-foreground/70"}`}>
-                    {positive ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="break-words text-sm font-medium">
-                      {t.description || t.recipient_name || (t.type === "transfer_in" ? "Credit" : t.type === "transfer_out" ? "Debit" : t.type.replace(/_/g, " "))}
-                    </p>
-                    <p className="text-xs text-muted-foreground capitalize">
-                      {t.type === "transfer_in" ? "Credit" : t.type === "transfer_out" ? "Debit" : t.type.replace(/_/g, " ")} • {new Date(t.created_at).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className={`font-display text-sm font-bold ${positive ? "text-success" : ""}`}>
-                      {positive ? "+" : "−"}
-                      {formatMoney(Math.abs(Number(t.amount)), t.currency || currency || "USD")}
-                    </p>
-                    {/* Stable status badge — inline styles avoid purple background contrast issues */}
-                    <p
-                      className="text-xs capitalize font-medium"
-                      style={{
-                        color:
-                          displayStatus === "pending" ? "#f59e0b" :
-                          displayStatus === "processing" ? "#3b82f6" :
-                          displayStatus === "failed" ? "#ef4444" :
-                          displayStatus === "completed" ? "#10b981" :
-                          "#94a3b8",
-                      }}
+      <div className="grid gap-5 lg:grid-cols-3">
+        {/* data-balance-card: kept as a marker for the balance card */}
+        <div className="lg:col-span-2 min-w-0" data-balance-card>
+          <AccountCarousel
+            secondaryTypes={secondaryAccountTypes}
+            accountStates={accountStates}
+            onOpenAccount={handleOpenAccount}
+            maskedAccountNumber={maskedAccountNumber}
+            currency={currency || "USD"}
+            formatMoney={formatMoney}
+            primarySlide={
+              <div
+                className={`flex h-full flex-col overflow-hidden rounded-3xl shadow-elev ${cardTheme.surface}`}
+              >
+                {/* Main content. Compact spacing so nothing is clipped and there's no dead space. */}
+                <div className="flex min-h-0 flex-1 flex-col justify-evenly px-5 py-2 sm:px-6">
+                  <div>
+                  {/* Header: icon chip + account name/number, eye toggle on the right */}
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${cardTheme.iconChip}`}
+                      >
+                        <Landmark className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-lg font-medium capitalize leading-tight">
+                          {(profile as any)?.account_type || "Personal"}
+                        </p>
+                        <p className={`mt-0.5 text-sm ${cardTheme.muted}`}>
+                          {!profileReady ? (
+                            <Skeleton
+                              className={`inline-block h-3 w-20 align-middle ${cardTheme.skeleton}`}
+                            />
+                          ) : (
+                            <>●●●● {lastFour}</>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={hidden ? "Show balance" : "Hide balance"}
+                      onClick={() => setHidden((h) => !h)}
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-smooth ${cardTheme.eyeBtn}`}
                     >
-                      {TX_STATUS[displayStatus].label}
-                    </p>
+                      {hidden ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    </button>
+                  </div>
+
+                  {isFrozen && (
+                    <span
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-white"
+                      style={{ backgroundColor: "#ff8503" }}
+                    >
+                      <Snowflake className="h-3.5 w-3.5" />
+                      Account Frozen
+                    </span>
+                  )}
+
+                  </div>
+
+                  <div>
+                  {/* Balance */}
+                  <p className={`text-base ${cardTheme.muted}`}>Available balance</p>
+                  {/* Fixed-height slot: the amount and the hidden bullets share it, so toggling
+                      hide/show never changes the card height or moves the controls below. */}
+                  <div className="mt-0.5 flex h-12 items-center overflow-hidden tabular-nums">
+                    {!balanceKnown || !currency ? (
+                      <Skeleton className={`h-10 w-56 ${cardTheme.skeleton}`} />
+                    ) : (
+                      <div className="w-full min-w-0">
+                        <FitAmount
+                          variant="hero"
+                          text={hidden ? "••••••" : formatMoney(balanceValue, currency)}
+                          title={formatMoney(balanceValue, currency)}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2 sm:gap-3">
+                    {quickActions.map((a) => {
+                      const Icon = a.icon;
+                      const cls = `group flex flex-col items-center gap-1.5 rounded-2xl p-2.5 text-center transition-smooth ${cardTheme.tile}`;
+                      const inner = (
+                        <>
+                          <span
+                            className={`flex h-9 w-9 items-center justify-center rounded-xl ${cardTheme.iconChip}`}
+                          >
+                            <Icon className="h-4 w-4" />
+                          </span>
+                          <span className="whitespace-nowrap text-xs font-medium">{a.label}</span>
+                        </>
+                      );
+
+                      // Add money: faint when frozen/suspended, but still opens the add-funds page
+                      if (isFrozen && a.allowWhenFrozen) {
+                        return (
+                          <Link key={a.label} to={a.to} className={cls + " opacity-50"}>
+                            {inner}
+                          </Link>
+                        );
+                      }
+
+                      if (isFrozen || a.disabled) {
+                        return (
+                          <button
+                            key={a.label}
+                            type="button"
+                            onClick={
+                              isFrozen
+                                ? handleFrozenAction
+                                : () => {
+                                    toast.error("Feature not available", {
+                                      description: "Please contact support for assistance.",
+                                    });
+                                  }
+                            }
+                            className={cls + " cursor-not-allowed opacity-50"}
+                          >
+                            {inner}
+                          </button>
+                        );
+                      }
+
+                      // Send: choose Local / Digital / Wire / FX first
+                      if (a.action === "send") {
+                        return (
+                          <button
+                            key={a.label}
+                            type="button"
+                            onClick={() => setSendOpen(true)}
+                            className={cls}
+                          >
+                            {inner}
+                          </button>
+                        );
+                      }
+
+                      return (
+                        <Link key={a.label} to={a.to} className={cls}>
+                          {inner}
+                        </Link>
+                      );
+                    })}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-          {(txs || []).length > 0 && (
-            <Button variant="outline" className="mt-4 h-11 w-full rounded-2xl font-semibold" asChild>
-              <Link to="/dashboard/transactions">
-                Transaction history
-                <ChevronRight className="ml-1 h-4 w-4" />
-              </Link>
-            </Button>
-          )}
-        </Card>
+
+                <div
+                  role="link"
+                  tabIndex={0}
+                  onClick={goToWallets}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") goToWallets();
+                  }}
+                  className={`flex shrink-0 cursor-pointer items-center justify-center gap-2 px-6 text-sm font-medium leading-none transition-colors ${cardTheme.footer} ${
+                    isFrozen ? "h-9" : "h-11"
+                  }`}
+                >
+                  <WalletCards className="h-4 w-4 shrink-0" />
+                  <span>View currency wallet</span>
+                  <motion.span
+                    className="flex shrink-0"
+                    animate={{ x: [0, 4, 0] }}
+                    transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </motion.span>
+                </div>
+              </div>
+            }
+          />
+        </div>
 
         {/* Your card: swipeable stack, same behaviour as the Cards page */}
         <Card className="relative flex flex-col overflow-hidden rounded-3xl border-border/60 px-4 pb-3 pt-4 shadow-card">
@@ -615,11 +689,95 @@ const DashboardHome = () => {
             );
           })()}
         </Card>
-        </div>
       </div>
 
-      <SendChooserModal open={sendOpen} onOpenChange={setSendOpen} />
+      {/* Credit / Debit / Net in one card (figures shrink to fit, never cut off) */}
+      <FlowStatsCard
+        currency={currency || "USD"}
+        inSum={Number(stats?.inSum ?? 0)}
+        outSum={Math.abs(Number(stats?.outSum ?? 0))}
+        net={Number(stats?.net ?? 0)}
+        loading={statsLoading || stats == null}
+      />
+
+      <Card className="rounded-3xl border-border/60 p-6 shadow-card">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-lg font-bold">Recent activity</h2>
+          <Button variant="ghost" size="sm" asChild>
+            <Link to="/dashboard/transactions">View all</Link>
+          </Button>
+        </div>
+        <div className="mt-4 divide-y divide-border/60">
+          {(txs || []).length === 0 && (
+            <EmptyState
+              icon={Receipt}
+              title="No transactions yet"
+              description="Your activity will show here as you spend, send, or receive money."
+              ctaLabel="Send Money"
+              ctaTo="/dashboard/send"
+            />
+          )}
+          {(txs || []).map((t: any) => {
+            const positive = txDirection(t) === "in";
+            const displayStatus = txStatusKey(t);
+            return (
+              <div key={t.id} className="flex items-center gap-4 py-4">
+                <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${positive ? "bg-success/15 text-success" : "bg-muted text-foreground/70"}`}>
+                  {positive ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="break-words text-sm font-medium">
+                    {t.description || t.recipient_name || (t.type === "transfer_in" ? "Credit" : t.type === "transfer_out" ? "Debit" : t.type.replace(/_/g, " "))}
+                  </p>
+                  <p className="text-xs text-muted-foreground capitalize">
+                    <span>{t.type === "transfer_in" ? "Credit" : t.type === "transfer_out" ? "Debit" : t.type.replace(/_/g, " ")}</span> • {new Date(t.created_at).toLocaleDateString()}
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className={`font-display text-sm font-bold ${positive ? "text-success" : ""}`}>
+                    {positive ? "+" : "−"}
+                    <span translate="no" className="notranslate">{formatMoney(Math.abs(Number(t.amount)), t.currency || currency || "USD")}</span>
+                  </p>
+                  {/* Stable status badge — inline styles avoid purple background contrast issues */}
+                  <p
+                    className="text-xs capitalize font-medium"
+                    style={{
+                      color:
+                        displayStatus === "pending" ? "#f59e0b" :
+                        displayStatus === "processing" ? "#3b82f6" :
+                        displayStatus === "failed" ? "#ef4444" :
+                        displayStatus === "completed" ? "#10b981" :
+                        "#94a3b8",
+                    }}
+                  >
+                    {TX_STATUS[displayStatus].label}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
     </div>
+  );
+
+  // Old style slides out, new one slides in (a plain fade if the device asks for less motion)
+  const offset = homeStyle === "focus" ? 32 : -32;
+  return (
+    <>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={homeStyle}
+          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: offset, scale: 0.98 }}
+          animate={{ opacity: 1, x: 0, scale: 1 }}
+          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: offset, scale: 0.98 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {homeStyle === "focus" ? renderFocus() : renderClassic()}
+        </motion.div>
+      </AnimatePresence>
+      <SendChooserModal open={sendOpen} onOpenChange={setSendOpen} />
+    </>
   );
 };
 
