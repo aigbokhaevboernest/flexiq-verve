@@ -21,7 +21,7 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -98,6 +98,7 @@ const DashboardHome = () => {
   const [homeStyle, setHomeStyle] = useState(() => {
     try { return localStorage.getItem(STYLE_KEY) === "focus" ? "focus" : "classic"; } catch { return "classic"; }
   });
+  const reduceMotion = useReducedMotion();
   const switchStyle = () => {
     const next = homeStyle === "focus" ? "classic" : "focus";
     setHomeStyle(next);
@@ -303,10 +304,9 @@ const DashboardHome = () => {
 
   const goToWallets = () => navigate("/dashboard/wallets");
 
-  if (homeStyle === "focus") {
+  const renderFocus = () => {
     const card = cards[0];
     return (
-      <>
         <FocusHome
           firstName={firstName}
           accountType={(profile as any)?.account_type || "Personal"}
@@ -329,12 +329,10 @@ const DashboardHome = () => {
           moneyOut={Math.abs(Number(stats?.outSum ?? 0))}
           txs={txs || []}
         />
-        <SendChooserModal open={sendOpen} onOpenChange={setSendOpen} />
-      </>
     );
-  }
+  };
 
-  return (
+  const renderClassic = () => (
     <div className="space-y-6">
       <div className="relative">
         <button type="button" onClick={switchStyle} className="absolute right-0 top-0 flex h-9 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-semibold">
@@ -760,9 +758,26 @@ const DashboardHome = () => {
           })}
         </div>
       </Card>
-
-      <SendChooserModal open={sendOpen} onOpenChange={setSendOpen} />
     </div>
+  );
+
+  // Old style slides out, new one slides in (a plain fade if the device asks for less motion)
+  const offset = homeStyle === "focus" ? 32 : -32;
+  return (
+    <>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={homeStyle}
+          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: offset, scale: 0.98 }}
+          animate={{ opacity: 1, x: 0, scale: 1 }}
+          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: offset, scale: 0.98 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {homeStyle === "focus" ? renderFocus() : renderClassic()}
+        </motion.div>
+      </AnimatePresence>
+      <SendChooserModal open={sendOpen} onOpenChange={setSendOpen} />
+    </>
   );
 };
 
