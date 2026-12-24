@@ -1,293 +1,356 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/hooks/useAuth";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronRight, CreditCard, Eye, EyeOff, Plus, Search, Snowflake } from "lucide-react";
+import {
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Landmark,
+  PiggyBank,
+  Plus,
+  Snowflake,
+  TrendingUp,
+} from "lucide-react";
+import FitAmount from "@/components/FitAmount";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatMoney, type SecondaryAccountType } from "@/hooks/useAccount";
-import { useSendFrom } from "@/hooks/useSendFrom";
-import { sumTransactions, txDirection } from "@/lib/txStats";
-import { TX_STATUS, txStatusKey } from "@/lib/txStatus";
+import {
+  Flag,
+  PrimaryBadge,
+  formatMoney as formatWalletMoney,
+} from "@/lib/walletCurrencies";
 
-type Action = { icon: any; label: string; to: string; disabled?: boolean; action?: "send"; allowWhenFrozen?: boolean };
+const NO_SCROLLBAR = "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 
-interface Props {
+/* ───────────────────────── Hero (no card: the theme colour fades into the page) ───────────────────────── */
+
+type HeroProps = {
   firstName: string;
+  profileReady: boolean;
   accountType: string;
   lastFour: string;
-  currency: string;
-  /** null while loading */
-  total: number | null;
-  secondaryTypes: SecondaryAccountType[];
-  accountStates: Record<SecondaryAccountType, { opened: boolean; balance: number }>;
-  onOpenAccount: (type: SecondaryAccountType) => void;
-  actions: Action[];
-  onSend: () => void;
-  onFrozen: () => void;
-  onUnavailable: () => void;
-  onSwitch: () => void;
+  balanceText: string; // already formatted, e.g. "$7,837.42"
+  balanceKnown: boolean;
+  hidden: boolean;
+  onToggleHidden: () => void;
   isFrozen: boolean;
-  cardNumber: string | null;
-  cardInactive: boolean;
-  cardLoading: boolean;
-  moneyIn: number;
-  moneyOut: number;
-  txs: any[];
-}
+  /** The quick action buttons (Send, Add money, Bills, Convert) */
+  children: ReactNode;
+};
 
-const NAMES = { primary: "Primary", checking: "Checking", savings: "Savings", retirement: "Retirement" } as const;
-const COLORS = { primary: "#38bdf8", checking: "#818cf8", savings: "#34d399", retirement: "#c084fc" } as const;
-const LIMIT_KEY = "flexiq:monthly-limit";
+export const FocusHome = ({
+  firstName,
+  profileReady,
+  accountType,
+  lastFour,
+  balanceText,
+  balanceKnown,
+  hidden,
+  onToggleHidden,
+  isFrozen,
+  children,
+}: HeroProps) => (
+  <section
+    aria-label="Total balance"
+    // Bleeds to the edges of the page and up to the top bar, so there is no box around it
+    className="relative -mx-4 -mt-4 text-white sm:-mx-6 sm:-mt-6 lg:-mx-8 lg:-mt-8"
+  >
+    <div
+      aria-hidden
+      className="absolute inset-0"
+      style={{
+        // Theme colour behind the content, then a long soft fade to transparent: it lands exactly on
+        // whatever the page background is, so there is no edge where the hero ends.
+        background:
+          "linear-gradient(180deg, hsl(var(--card-surface-dark)) 0%, hsl(var(--card-surface)) 42%, hsl(var(--card-surface)) calc(100% - 190px), hsl(var(--card-surface) / 0.72) calc(100% - 140px), hsl(var(--card-surface) / 0.4) calc(100% - 90px), hsl(var(--card-surface) / 0.14) calc(100% - 45px), hsl(var(--card-surface) / 0) 100%)",
+      }}
+    />
 
-const typeLabel = (type: string) =>
-  type === "transfer_in" ? "Credit" : type === "transfer_out" ? "Debit" : String(type || "").replace(/_/g, " ");
-
-export default function FocusHome(p: Props) {
-  const { user } = useAuth();
-  const { sources } = useSendFrom();
-  const wallets = sources.filter((s) => s.currency);
-  const [hidden, setHidden] = useState(false);
-  const [account, setAccount] = useState<keyof typeof NAMES>("primary");
-  const [day, setDay] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "in" | "out">("all");
-  const [query, setQuery] = useState("");
-  const [limit, setLimit] = useState(() => {
-    try { return Number(localStorage.getItem(`${LIMIT_KEY}:${user?.id}`)) || 0; } catch { return 0; }
-  });
-  const [draft, setDraft] = useState<string | null>(null);
-
-  // Key starts with "recent-tx" so the dashboard's realtime refresh covers it too
-  const { data: history = [] } = useQuery<any[]>({
-    queryKey: ["recent-tx", user?.id, "focus"],
-    enabled: !!user,
-    queryFn: async () => {
-      const { data } = await supabase.from("transactions").select("*").eq("user_id", user!.id)
-        .order("created_at", { ascending: false }).limit(500);
-      return data || [];
-    },
-  });
-
-  const money = (n: number) => (hidden ? "••••" : formatMoney(n, p.currency));
-
-  // Last 7 days of completed spending
-  const week = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (6 - i));
-    const key = d.toDateString();
-    const rows = history.filter((t) => new Date(t.created_at).toDateString() === key);
-    return { key, label: d.toLocaleDateString(undefined, { weekday: "narrow" }), spent: sumTransactions(rows, p.currency).outSum };
-  });
-  const peak = Math.max(...week.map((d) => d.spent), 1);
-  const weekTotal = week.reduce((n, d) => n + d.spent, 0);
-
-  // This month against the user's own limit
-  const now = new Date();
-  const month = sumTransactions(
-    history.filter((t) => {
-      const d = new Date(t.created_at);
-      return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-    }),
-    p.currency,
-  );
-  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
-  const left = limit - month.outSum;
-  const used = limit > 0 ? Math.min(month.outSum / limit, 1) : 0;
-
-  const saveLimit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const n = Math.max(Number(draft) || 0, 0);
-    setLimit(n);
-    setDraft(null);
-    try { localStorage.setItem(`${LIMIT_KEY}:${user?.id}`, String(n)); } catch { /* ignore */ }
-  };
-
-  // Where the money sits. The total includes opened accounts, so primary is the remainder.
-  const opened = p.secondaryTypes.filter((t) => p.accountStates[t].opened);
-  const balances = {
-    primary: (p.total ?? 0) - opened.reduce((n, t) => n + p.accountStates[t].balance, 0),
-    checking: p.accountStates.checking.balance,
-    savings: p.accountStates.savings.balance,
-    retirement: p.accountStates.retirement.balance,
-  };
-  const held = ["primary" as const, ...opened];
-  const heldSum = held.reduce((n, k) => n + Math.max(balances[k], 0), 0);
-  const closed = account !== "primary" && !p.accountStates[account].opened;
-
-  const q = query.trim().toLowerCase();
-  const list = history
-    .filter((t) => !day || new Date(t.created_at).toDateString() === day)
-    .filter((t) => filter === "all" || txDirection(t) === filter)
-    .filter((t) => !q || `${t.description} ${t.recipient_name} ${typeLabel(t.type)}`.toLowerCase().includes(q))
-    .slice(0, day || q ? 30 : 6);
-
-  const panel = "rounded-3xl border border-border/60 bg-card p-5 shadow-card";
-
-  return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <div className="flex items-center gap-3">
-        <p className="min-w-0 truncate font-display text-xl font-bold">{p.firstName ? `${p.firstName}’s money` : "Your money"}</p>
-        <button type="button" onClick={p.onSwitch} className="ml-auto flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-semibold">
-          <ArrowLeftRight className="h-3.5 w-3.5" /> Classic
-        </button>
-      </div>
-
-      {p.isFrozen && (
-        <div className="flex items-center gap-3 rounded-2xl border border-sky-300 bg-sky-500/10 px-4 py-3 text-sm">
-          <Snowflake className="h-5 w-5 shrink-0 text-sky-600" />
-          <p>Your account is frozen. Transactions are disabled. Please contact support.</p>
-        </div>
-      )}
-
-      <section className="rounded-[2rem] bg-slate-950 p-5 text-white dark:border dark:border-white/10">
-        <div className="flex items-center justify-between text-sm text-white/70">
-          <span>Total balance</span>
-          <button type="button" onClick={() => setHidden((h) => !h)} aria-label={hidden ? "Show balance" : "Hide balance"} className="-m-2 p-2">
-            {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+    {/* Same side padding as the page, then the same max width as the sections below it */}
+    <div className="relative px-4 pb-[110px] pt-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-6xl">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 truncate text-sm text-white/75">
+            {firstName ? (
+              <>Welcome back, {firstName} 👋</>
+            ) : profileReady ? (
+              <>Welcome back 👋</>
+            ) : (
+              <Skeleton className="inline-block h-4 w-40 bg-white/25 align-middle" />
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onToggleHidden}
+            aria-label={hidden ? "Show balance" : "Hide balance"}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 active:scale-95"
+          >
+            {hidden ? (
+              <EyeOff className="h-[18px] w-[18px]" />
+            ) : (
+              <Eye className="h-[18px] w-[18px]" />
+            )}
           </button>
         </div>
-        {p.total === null ? <Skeleton className="mt-1 h-10 w-52 bg-white/20" /> : (
-          <p translate="no" className="notranslate break-all font-display text-4xl font-bold tabular-nums">{money(p.total)}</p>
-        )}
-        <p className="mt-5 text-xs text-white/60">
-          {day ? `Spent ${new Date(day).toLocaleDateString()}: ${money(week.find((d) => d.key === day)?.spent ?? 0)}` : `Spent in the last 7 days: ${money(weekTotal)}`}
+
+        <p className="mt-6 text-sm font-medium text-white/70">
+          Total available
         </p>
-        <div className="mt-2 flex h-24 items-end gap-2">
-          {week.map((d) => (
-            <button key={d.key} type="button" aria-pressed={day === d.key} aria-label={`${d.key}, spent ${money(d.spent)}`}
-              onClick={() => setDay(day === d.key ? null : d.key)} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
-              <span className={`w-full rounded-lg transition-all duration-500 ${day === d.key ? "bg-sky-400" : "bg-white/25"}`}
-                style={{ height: `${Math.max((d.spent / peak) * 75, 6)}%` }} />
-              <span className="text-[10px] text-white/60">{d.label}</span>
-            </button>
-          ))}
-        </div>
-      </section>
 
-      <div className="grid grid-cols-4 gap-2 rounded-3xl bg-muted p-2">
-        {p.actions.map((a) => {
-          const Icon = a.icon;
-          const cls = `flex flex-col items-center gap-1 rounded-2xl bg-card py-3 text-xs font-semibold transition-transform active:scale-95${p.isFrozen || a.disabled ? " opacity-50" : ""}`;
-          const inner = (<><Icon className="h-5 w-5 text-primary" /><span className="whitespace-nowrap">{a.label}</span></>);
-          const goes = p.isFrozen ? a.allowWhenFrozen : !a.disabled && a.action !== "send";
-          if (goes) return <Link key={a.label} to={a.to} className={cls}>{inner}</Link>;
-          return (
-            <button key={a.label} type="button" className={cls} onClick={p.isFrozen ? p.onFrozen : a.disabled ? p.onUnavailable : p.onSend}>{inner}</button>
-          );
-        })}
-      </div>
-
-      <section className={`${panel} flex items-center gap-4`}>
-        <div role="img" aria-label={`${Math.round(used * 100)}% of monthly limit used`} className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full"
-          style={{ background: `conic-gradient(${left < 0 ? "#ef4444" : "hsl(var(--primary))"} ${used * 360}deg, hsl(var(--muted)) 0)` }}>
-          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-card text-sm font-bold">{Math.round(used * 100)}%</span>
-        </div>
-        <div className="min-w-0 flex-1">
-          {draft !== null ? (
-            <form onSubmit={saveLimit} className="flex gap-2">
-              <input autoFocus type="number" min="0" inputMode="decimal" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="Monthly limit"
-                className="h-10 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-base" />
-              <button type="submit" className="rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground">Save</button>
-            </form>
+        {/* Fixed-height slot: showing or hiding the amount never moves what is below it */}
+        <div
+          className="mt-1 flex h-14 items-center overflow-hidden tabular-nums"
+          translate="no"
+        >
+          {!balanceKnown ? (
+            <Skeleton className="h-10 w-56 bg-white/25" />
           ) : (
-            <>
-              <p className="text-sm font-semibold">
-                {!limit ? "Set a monthly spending limit" : left < 0 ? `Over your limit by ${money(-left)}` : `${money(left / daysLeft)} a day to stay on track`}
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">Spent this month: {money(month.outSum)}{limit ? ` of ${money(limit)}` : ""}</p>
-              <button type="button" onClick={() => setDraft(limit ? String(limit) : "")} className="mt-1 text-xs font-semibold text-primary">
-                {limit ? "Change limit" : "Set limit"}
-              </button>
-            </>
+            <div className="notranslate w-full min-w-0">
+              <FitAmount
+                variant="hero"
+                text={hidden ? "••••••" : balanceText}
+                title={balanceText}
+              />
+            </div>
           )}
         </div>
-      </section>
 
-      <section className={panel}>
-        <div className="flex items-center justify-between">
-          <h2 className="font-display font-bold">Where your money is</h2>
-          <Link to="/dashboard/wallets" aria-label="View currency wallets" className="text-primary"><Plus className="h-5 w-5" /></Link>
-        </div>
-        <div className="mt-3 flex h-3 gap-0.5 overflow-hidden rounded-full bg-muted">
-          {heldSum > 0 && held.map((k) => (
-            <span key={k} className="transition-all duration-500" style={{ width: `${(Math.max(balances[k], 0) / heldSum) * 100}%`, background: COLORS[k], opacity: account === k ? 1 : 0.55 }} />
-          ))}
-        </div>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {["primary" as const, ...p.secondaryTypes].map((k) => {
-            const isClosed = k !== "primary" && !p.accountStates[k].opened;
-            return (
-              <button key={k} type="button" aria-pressed={account === k} onClick={() => setAccount(k)}
-                className={`rounded-2xl border p-3 text-left ${account === k ? "border-primary bg-primary/5" : "border-border/60"}`}>
-                <span className="flex items-center gap-2 text-xs text-muted-foreground"><i className="h-2 w-2 rounded-full" style={{ background: COLORS[k] }} />{NAMES[k]}</span>
-                <span translate="no" className="notranslate mt-1 block truncate text-sm font-bold">{isClosed ? "Not opened" : money(balances[k])}</span>
-              </button>
-            );
-          })}
-          {wallets.map((w) => (
-            <Link key={w.key} to="/dashboard/wallets" className="rounded-2xl border border-border/60 p-3">
-              <span className="block text-xs text-muted-foreground">{w.currency} wallet</span>
-              <span translate="no" className="notranslate mt-1 block truncate text-sm font-bold">{hidden ? "••••" : formatMoney(w.balance, w.currency)}</span>
-            </Link>
-          ))}
-        </div>
-        {closed && (
-          <button type="button" onClick={() => p.onOpenAccount(account as SecondaryAccountType)} className="mt-3 h-11 w-full rounded-2xl bg-primary text-sm font-semibold text-primary-foreground">
-            Open {NAMES[account]} account
-          </button>
-        )}
-        {account === "retirement" && !closed && (
-          <Link to="/dashboard/financial-services" className="mt-3 block text-xs font-semibold text-primary">Connect a retirement account</Link>
-        )}
-        <p className="mt-3 text-xs capitalize text-muted-foreground">{p.accountType} account •••• {p.lastFour}</p>
-      </section>
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm capitalize text-white/70">
+          <Landmark className="h-3.5 w-3.5" />
+          <span>{accountType || "Personal"}</span>
+          <span className="text-white/40">·</span>
+          <span className="tracking-widest">•••• {lastFour}</span>
+          {isFrozen && (
+            <span
+              className="ml-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold normal-case text-white"
+              style={{ backgroundColor: "#ff8503" }}
+            >
+              <Snowflake className="h-3 w-3" /> Account Frozen
+            </span>
+          )}
+        </p>
 
-      <Link to="/dashboard/cards" className={`${panel} flex items-center gap-3`}>
-        <CreditCard className="h-6 w-6 shrink-0 text-primary" />
-        <span className="min-w-0 text-sm font-semibold">
-          {p.cardLoading ? <Skeleton className="h-4 w-28" /> : p.cardNumber ? `Virtual card •••• ${p.cardNumber.replace(/\D/g, "").slice(-4)}` : "Get virtual card"}
-          {!p.cardLoading && p.cardNumber && p.cardInactive && <span className="block text-xs text-muted-foreground">Frozen or inactive</span>}
-        </span>
-        <ChevronRight className="ml-auto h-4 w-4 shrink-0" />
-      </Link>
-
-      <section className={panel}>
-        <div className="flex items-center justify-between">
-          <h2 className="font-display font-bold">Activity</h2>
-          <Link to="/dashboard/transactions" className="text-xs font-semibold text-primary">View all</Link>
+        {/* Quick actions sit straight under the balance */}
+        <div className="mt-6 grid max-w-md grid-cols-4 gap-2 sm:gap-4">
+          {children}
         </div>
-        <label className="mt-3 flex h-10 items-center gap-2 rounded-xl bg-muted px-3">
-          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name or description" aria-label="Search activity" className="w-full min-w-0 bg-transparent text-base outline-none" />
-        </label>
-        <div className="mt-2 flex gap-2">
-          {(["all", "in", "out"] as const).map((f) => (
-            <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}
-              className={`rounded-full px-4 py-1.5 text-xs font-semibold ${filter === f ? "bg-foreground text-background" : "bg-muted text-muted-foreground"}`}>
-              {f === "all" ? "All" : f === "in" ? "Money in" : "Money out"}
-            </button>
-          ))}
-          {day && <button type="button" onClick={() => setDay(null)} className="ml-auto text-xs font-semibold text-primary">Clear day</button>}
-        </div>
-        {list.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nothing to show</p>}
-        {list.map((t) => {
-          const positive = txDirection(t) === "in";
-          return (
-            <div key={t.id} className="flex items-center gap-3 py-2.5">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${positive ? "bg-success/15 text-success" : "bg-muted"}`}>
-                {positive ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="break-words text-sm font-medium">{t.description || t.recipient_name || typeLabel(t.type)}</p>
-                <p className="text-xs text-muted-foreground">{new Date(t.created_at).toLocaleDateString()} · {TX_STATUS[txStatusKey(t)].label}</p>
-              </div>
-              <p translate="no" className={`notranslate shrink-0 text-sm font-bold ${positive ? "text-success" : ""}`}>
-                {positive ? "+" : "−"}{formatMoney(Math.abs(Number(t.amount)), t.currency || p.currency)}
-              </p>
-            </div>
-          );
-        })}
-      </section>
+      </div>
     </div>
-  );
-}
+  </section>
+);
+
+/** One quick action: a round icon button with its label underneath */
+export const HeroAction = ({
+  icon: Icon,
+  label,
+  primary = false,
+  faint = false,
+  className = "",
+}: {
+  icon: any;
+  label: string;
+  primary?: boolean;
+  faint?: boolean;
+  className?: string;
+}) => (
+  <span
+    className={`group flex flex-col items-center gap-2 text-center ${faint ? "opacity-50" : ""} ${className}`}
+  >
+    <span
+      className={`flex h-14 w-14 items-center justify-center rounded-full transition-transform group-active:scale-90 ${
+        primary
+          ? "bg-white text-[hsl(var(--card-surface-darker))] shadow-lg shadow-black/15"
+          : "bg-white/20 text-white ring-1 ring-white/25 group-hover:bg-white/30"
+      }`}
+    >
+      <Icon className="h-[22px] w-[22px]" />
+    </span>
+    <span className="whitespace-nowrap text-xs font-medium text-white">
+      {label}
+    </span>
+  </span>
+);
+
+/* ───────────────────────── Active currency wallets ───────────────────────── */
+
+export type HomeWallet = {
+  id: string;
+  currency: string;
+  balance: number;
+  primary?: boolean;
+};
+
+export const SectionTitle = ({
+  title,
+  to,
+  linkLabel,
+}: {
+  title: string;
+  to?: string;
+  linkLabel?: string;
+}) => (
+  <div className="mb-3 flex items-center justify-between">
+    <h2 className="font-display text-lg font-bold">{title}</h2>
+    {to && (
+      <Link
+        to={to}
+        className="inline-flex items-center text-sm font-medium text-primary"
+      >
+        {linkLabel || "See all"}
+        <ChevronRight className="h-4 w-4" />
+      </Link>
+    )}
+  </div>
+);
+
+export const WalletStrip = ({
+  wallets,
+  lastFour,
+  hidden,
+  loading,
+  onOpen,
+  addTo,
+}: {
+  wallets: HomeWallet[];
+  lastFour: string;
+  hidden: boolean;
+  loading: boolean;
+  onOpen: (w: HomeWallet) => void;
+  addTo: string;
+}) => (
+  <section aria-label="Currency wallets">
+    <SectionTitle title="Wallets" to={addTo} />
+    <div
+      className={`-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0 ${NO_SCROLLBAR}`}
+    >
+      {loading ? (
+        <>
+          <Skeleton className="h-[156px] w-[188px] shrink-0 rounded-3xl" />
+          <Skeleton className="h-[156px] w-[188px] shrink-0 rounded-3xl" />
+        </>
+      ) : (
+        wallets.map((w) => {
+          const text = formatWalletMoney(Number(w.balance), w.currency);
+          return (
+            <button
+              key={w.id}
+              type="button"
+              onClick={() => onOpen(w)}
+              className="flex h-[156px] w-[188px] shrink-0 snap-start flex-col justify-between rounded-3xl border border-border/50 bg-muted/50 p-4 text-left transition-transform active:scale-[0.98]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Flag currency={w.currency} className="h-9 w-9" />
+                  <span className="text-[15px] font-semibold text-foreground/85">
+                    {w.currency}
+                  </span>
+                </span>
+                {w.primary && <PrimaryBadge />}
+              </div>
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Landmark className="h-3.5 w-3.5" />
+                  <span>·· {lastFour}</span>
+                </p>
+                <p
+                  translate="no"
+                  title={text}
+                  className="notranslate mt-1 truncate text-xl font-bold tabular-nums"
+                >
+                  {hidden ? "••••••" : text}
+                </p>
+              </div>
+            </button>
+          );
+        })
+      )}
+
+      {!loading && (
+        <Link
+          to={addTo}
+          className="flex h-[156px] w-[120px] shrink-0 snap-start flex-col items-center justify-center gap-2 rounded-3xl border border-dashed border-border text-muted-foreground transition-colors hover:bg-muted/40"
+        >
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
+            <Plus className="h-5 w-5" />
+          </span>
+          <span className="text-xs font-medium">Add wallet</span>
+        </Link>
+      )}
+    </div>
+  </section>
+);
+
+/* ───────────────────────── Checking / savings / retirement ───────────────────────── */
+
+export type HomeAccountType = "checking" | "savings" | "retirement";
+const ACCOUNT_META: Record<HomeAccountType, { name: string; icon: any }> = {
+  checking: { name: "Checking", icon: Landmark },
+  savings: { name: "Savings", icon: PiggyBank },
+  retirement: { name: "Retirement", icon: TrendingUp },
+};
+
+export const AccountsStrip = ({
+  types,
+  states,
+  currency,
+  hidden,
+  formatMoney,
+  onOpen,
+  opening,
+}: {
+  types: HomeAccountType[];
+  states: Record<HomeAccountType, { opened: boolean; balance: number }>;
+  currency: string;
+  hidden: boolean;
+  formatMoney: (amount: number, currency?: string) => string;
+  onOpen: (t: HomeAccountType) => void;
+  opening: boolean;
+}) => (
+  <section aria-label="Accounts">
+    <SectionTitle title="Accounts" />
+    <div
+      className={`-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0 ${NO_SCROLLBAR}`}
+    >
+      {types.map((t) => {
+        const meta = ACCOUNT_META[t];
+        const Icon = meta.icon;
+        const s = states[t];
+        const text = formatMoney(s.balance, currency);
+        return (
+          <div
+            key={t}
+            className="flex h-[92px] min-w-[250px] flex-1 snap-start items-center gap-3 rounded-3xl border border-border/50 bg-muted/50 p-4"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary">
+              <Icon className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">{meta.name}</p>
+              {s.opened ? (
+                <p
+                  translate="no"
+                  title={text}
+                  className="notranslate truncate text-base font-bold tabular-nums"
+                >
+                  {hidden ? "••••••" : text}
+                </p>
+              ) : (
+                <p className="whitespace-nowrap text-xs text-muted-foreground">
+                  Not opened
+                </p>
+              )}
+            </div>
+            {!s.opened && (
+              <button
+                type="button"
+                disabled={opening}
+                onClick={() => onOpen(t)}
+                className="shrink-0 rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity disabled:opacity-60"
+              >
+                Open
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  </section>
+);
