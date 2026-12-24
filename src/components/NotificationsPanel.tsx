@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Bell, Wallet, Copy, Check, ChevronDown } from "lucide-react";
+import { Bell, Wallet, Copy, Check, ChevronDown, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useAppSettings } from "@/hooks/useAppSettings";
-import { useAuth } from "@/hooks/useAuth";
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { STATUS_COLOR, useInboxItems } from "@/hooks/useInboxItems";
 import { toast } from "sonner";
 
 type Asset = "BTC" | "ETH" | "USDT";
@@ -26,26 +25,15 @@ const AssetLabel = ({ asset }: { asset: Asset }) =>
   );
 
 export const NotificationsPanel = () => {
-  const { user } = useAuth();
   const { data: settings } = useAppSettings();
   const [open, setOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [selected, setSelected] = useState<Asset>("BTC"); // BTC is the default
 
-  const { data: items = [] } = useQuery({
-    queryKey: ["notifications", user?.id],
-    enabled: !!user,
-    queryFn: async () => {
-      const { data } = await (supabase as any)
-        .from("notifications")
-        .select("*")
-        .eq("user_id", user!.id)
-        .order("created_at", { ascending: false })
-        .limit(20);
-      return data || [];
-    },
-  });
+  const qc = useQueryClient();
+  const { items, loading } = useInboxItems();
+  const latest = items[0];
 
   const s = settings as any;
 
@@ -66,7 +54,14 @@ export const NotificationsPanel = () => {
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        // Re-check for anything new each time the bell is opened
+        if (next) qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("inbox-") });
+      }}
+    >
       <PopoverTrigger asChild>
         <button className="relative inline-flex h-9 w-9 items-center justify-center rounded-md text-foreground transition-smooth hover:bg-accent" aria-label="Notifications">
           <Bell className="h-4 w-4 animate-pulse" />
@@ -152,24 +147,40 @@ export const NotificationsPanel = () => {
           </div>
         )}
 
-        <div className="max-h-72 overflow-y-auto">
-          {items.length === 0 ? (
-            <p className="px-4 py-8 text-center text-xs text-muted-foreground">You're all caught up.</p>
-          ) : (
-            items.map((n: any) => (
-              <div key={n.id} className="border-b border-border/60 px-4 py-3 text-sm last:border-b-0">
-                <div className="flex items-start gap-2">
-                  <Check className="mt-0.5 h-3.5 w-3.5 text-primary" />
-                  <div className="flex-1">
-                    <p className="font-medium">{n.title}</p>
-                    {n.body && <p className="mt-0.5 text-xs text-muted-foreground">{n.body}</p>}
-                    <p className="mt-1 text-[10px] uppercase tracking-wider text-muted-foreground">{new Date(n.created_at).toLocaleString()}</p>
-                  </div>
-                </div>
+        {/* Only the most recent item; the rest is in the inbox */}
+        {!latest ? (
+          <p className="px-4 py-8 text-center text-xs text-muted-foreground">
+            {loading ? "Loading…" : "You're all caught up."}
+          </p>
+        ) : (
+          <Link
+            to="/dashboard/notifications"
+            onClick={() => setOpen(false)}
+            className="flex items-start gap-2 px-4 py-3 text-sm transition-smooth hover:bg-muted"
+          >
+            <span className="mt-0.5 text-primary">
+              {latest.kind === "message" ? (
+                <Bell className="h-4 w-4" />
+              ) : latest.direction === "in" ? (
+                <ArrowDownLeft className="h-4 w-4" />
+              ) : (
+                <ArrowUpRight className="h-4 w-4" />
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-medium">{latest.title}</p>
+                {latest.status && (
+                  <span className="shrink-0 text-xs font-medium capitalize" style={{ color: STATUS_COLOR[latest.status] }}>
+                    {latest.status}
+                  </span>
+                )}
               </div>
-            ))
-          )}
-        </div>
+              {latest.body && <p className="mt-0.5 line-clamp-3 break-words text-xs text-muted-foreground">{latest.body}</p>}
+              <p className="mt-1 text-[10px] uppercase tracking-wider text-muted-foreground">{new Date(latest.at).toLocaleString()}</p>
+            </div>
+          </Link>
+        )}
 
         {/* Full history lives in the inbox */}
         <Link
