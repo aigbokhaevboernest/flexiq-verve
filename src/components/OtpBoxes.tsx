@@ -40,7 +40,8 @@ export const OtpBoxes = forwardRef<HTMLInputElement, Props>(function OtpBoxes(
   // Paste anywhere on the page (even if the hidden input lost focus) fills the boxes.
   const onWindowPaste = useCallback(
     (e: ClipboardEvent) => {
-      if (disabled) return;
+      // The input's own paste handler already dealt with it (avoids filling twice)
+      if (disabled || e.defaultPrevented) return;
       const digits = (e.clipboardData?.getData("text") ?? "").replace(/\D/g, "").slice(0, length);
       if (!digits) return;
       e.preventDefault();
