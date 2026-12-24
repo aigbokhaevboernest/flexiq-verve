@@ -11,6 +11,7 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
+  Clock,
   ClipboardPaste,
   Copy,
   Delete,
@@ -203,16 +204,32 @@ const Field = ({ label, children, hint }: { label: string; children: React.React
 const inputCls =
   "h-12 w-full rounded-xl border border-border bg-background px-3.5 text-base outline-none transition-all duration-200 focus:border-primary focus:ring-4 focus:ring-primary/15";
 
-const Primary = ({ children, disabled, onClick }: { children: React.ReactNode; disabled?: boolean; onClick: () => void }) => (
-  <button
-    type="button"
-    disabled={disabled}
-    onClick={onClick}
-    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-primary text-sm font-semibold text-primary-foreground shadow-sm transition-all duration-200 active:scale-[0.98] disabled:opacity-45"
-  >
-    {children}
-  </button>
-);
+/** Every main button reacts at once: it locks on the first tap and shows a spinner until the action finishes. */
+const Primary = ({ children, disabled, onClick }: { children: React.ReactNode; disabled?: boolean; onClick: () => void | Promise<unknown> }) => {
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  const handle = async () => {
+    if (busy || disabled) return;
+    setBusy(true);
+    try {
+      await onClick();
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  };
+  return (
+    <button
+      type="button"
+      disabled={disabled || busy}
+      onClick={handle}
+      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-primary text-sm font-semibold text-primary-foreground shadow-sm transition-all duration-200 active:scale-[0.98] disabled:opacity-45"
+    >
+      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+      {children}
+    </button>
+  );
+};
 
 const Secondary = ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => (
   <button type="button" onClick={onClick} className="h-12 w-full rounded-xl border border-border text-sm font-semibold transition-all duration-200 hover:bg-muted active:scale-[0.98]">
@@ -238,15 +255,15 @@ const Processing = ({ text }: { text: string }) => (
   </div>
 );
 
-const Done = ({ title, text, onClose, reference }: { title: string; text: string; onClose: () => void; reference?: string }) => (
+const Done = ({ title, text, onClose, reference, pending }: { title: string; text: string; onClose: () => void; reference?: string; pending?: boolean }) => (
   <div className="flex flex-col items-center gap-3 py-8 text-center">
     <motion.span
       initial={{ scale: 0.4, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
       transition={{ type: "spring", stiffness: 380, damping: 18 }}
-      className="flex h-16 w-16 items-center justify-center rounded-full bg-success/15 text-success"
+      className={`flex h-16 w-16 items-center justify-center rounded-full ${pending ? "bg-warning/15 text-warning" : "bg-success/15 text-success"}`}
     >
-      <Check className="h-8 w-8" strokeWidth={3} />
+      {pending ? <Clock className="h-8 w-8" strokeWidth={2.5} /> : <Check className="h-8 w-8" strokeWidth={3} />}
     </motion.span>
     <h3 className="font-display text-xl font-bold">{title}</h3>
     <p className="max-w-xs text-sm text-muted-foreground">{text}</p>
@@ -357,8 +374,8 @@ const Keypad = ({ value, onChange }: { value: string; onChange: (v: string) => v
   return (
     <div className="grid grid-cols-3 gap-1">
       {keys.map((k) => (
-        <button key={k} type="button" onClick={() => press(k)} className="flex h-14 items-center justify-center rounded-2xl text-2xl font-semibold transition active:scale-90 active:bg-muted">
-          {k === "back" ? <Delete className="h-6 w-6" /> : k}
+        <button key={k} type="button" onClick={() => press(k)} className="flex h-11 items-center justify-center rounded-2xl text-xl font-semibold transition active:scale-90 active:bg-muted">
+          {k === "back" ? <Delete className="h-5 w-5" /> : k}
         </button>
       ))}
     </div>
@@ -451,8 +468,11 @@ const SendFlow = ({ c }: { c: Ctx }) => {
   const [to, setTo] = useState("");
   const [amt, setAmt] = useState("");
   const row = c.rows.find((r) => r.asset.symbol === sym) ?? c.rows[0];
-  const n = Number(amt) || 0;
-  const usd = n * (row?.asset.price_usd ?? 0);
+  const [unit, setUnit] = useState<"coin" | "usd">("coin"); // amount can be typed in the coin or in USD
+  const px = row?.asset.price_usd ?? 0;
+  const entered = Number(amt) || 0;
+  const n = unit === "usd" ? (px > 0 ? Math.floor((entered / px) * 1e8) / 1e8 : 0) : entered;
+  const usd = n * px;
   const addr = to.trim();
   const addrOk = addr.length >= 14;
   const balance = row?.balance ?? 0;
@@ -479,7 +499,7 @@ const SendFlow = ({ c }: { c: Ctx }) => {
   if (f.step === "work") body = <Processing text="Sending your transaction…" />;
   else if (f.step === "done")
     body = f.result?.pending ? (
-      <Done title="Sent for approval" reference={f.result?.reference} text={`${fmtCrypto(n, sym)} is on hold while our team reviews this larger transfer. You'll get an email once it's approved, or the coins return to your wallet if it isn't.`} onClose={c.onClose} />
+      <Done pending title="Sent for approval" reference={f.result?.reference} text={`${fmtCrypto(n, sym)} is on hold while our team reviews this larger transfer. You'll get an email once it's approved, or the coins return to your wallet if it isn't.`} onClose={c.onClose} />
     ) : (
       <Done title="Transaction sent" reference={f.result?.reference} text={`${fmtCrypto(n, sym)} is on its way to ${addr.slice(0, 8)}…${addr.slice(-6)}.`} onClose={c.onClose} />
     );
@@ -518,7 +538,7 @@ const SendFlow = ({ c }: { c: Ctx }) => {
           <div className="text-center">
             <p className="text-xs text-muted-foreground">Sending to {addr.slice(0, 8)}…{addr.slice(-6)}</p>
             <div className="mt-3 flex items-center justify-center gap-2">
-              <CoinLogo symbol={sym} className="h-9 w-9" />
+              {unit === "usd" ? <span className="font-display text-3xl font-bold text-muted-foreground">$</span> : <CoinLogo symbol={sym} className="h-9 w-9" />}
               <input
                 className="w-full max-w-[220px] bg-transparent text-center font-display text-4xl font-bold tabular-nums outline-none placeholder:text-muted-foreground/40"
                 inputMode="decimal"
@@ -528,11 +548,16 @@ const SendFlow = ({ c }: { c: Ctx }) => {
                 autoFocus
               />
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">≈ <span translate="no" className="notranslate">{fmtUsd(usd)}</span> · <span translate="no" className="notranslate">{sym}</span></p>
+            <p className="mt-1 text-sm text-muted-foreground">≈ <span translate="no" className="notranslate">{unit === "usd" ? fmtCrypto(n, sym, 8) : fmtUsd(usd)}</span></p>
+            <div className="mx-auto mt-3 grid w-40 grid-cols-2 gap-1 rounded-xl bg-muted p-1 text-xs font-semibold">
+              {([["coin", sym], ["usd", "USD"]] as const).map(([k, l]) => (
+                <button key={k} type="button" onClick={() => { setUnit(k); setAmt(""); }} className={`h-8 rounded-lg transition-all duration-200 ${unit === k ? "bg-card shadow" : "text-muted-foreground"}`}><span translate="no" className="notranslate">{l}</span></button>
+              ))}
+            </div>
           </div>
           <div className="grid grid-cols-4 gap-2">
             {([["25%", 0.25], ["50%", 0.5], ["75%", 0.75], ["MAX", 1]] as const).map(([l, p]) => (
-              <button key={l} type="button" onClick={() => setAmt(String(Math.floor(balance * p * 1e8) / 1e8))} className="h-10 rounded-xl bg-muted text-sm font-semibold transition hover:bg-muted/70 active:scale-95">{l}</button>
+              <button key={l} type="button" onClick={() => setAmt(String(unit === "usd" ? Math.floor(balance * p * px * 100) / 100 : Math.floor(balance * p * 1e8) / 1e8))} className="h-10 rounded-xl bg-muted text-sm font-semibold transition hover:bg-muted/70 active:scale-95">{l}</button>
             ))}
           </div>
           <p className={`text-center text-xs ${amtErr ? "font-medium text-destructive" : "text-muted-foreground"}`}>{amtErr || `Available ${fmtCrypto(balance, sym, 6)}`}</p>
@@ -597,16 +622,16 @@ const BuyFlow = ({ c }: { c: Ctx }) => {
   let inner: React.ReactNode;
   if (page === "amount")
     inner = (
-      <div className="space-y-4">
+      <div className="space-y-2.5">
         <CoinPick c={c} value={sym} onChange={setSym} label="Coin to buy" />
         <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 text-sm font-semibold">
           {([["balance", "Pay with balance"], ["external", "External provider"]] as const).map(([k, l]) => (
             <button key={k} type="button" onClick={() => setVia(k)} className={`h-9 rounded-lg transition-all duration-200 ${via === k ? "bg-card shadow" : "text-muted-foreground"}`}>{l}</button>
           ))}
         </div>
-        <div className="py-2 text-center">
-          <p className="font-display text-5xl font-bold tabular-nums">
-            <span translate="no" className="mr-1 text-3xl text-muted-foreground">{c.currency}</span>
+        <div className="text-center">
+          <p className="font-display text-4xl font-bold tabular-nums">
+            <span translate="no" className="mr-1 text-2xl text-muted-foreground">{c.currency}</span>
             <span className={n > 0 ? "" : "text-muted-foreground/40"}>{amt || "0"}</span>
           </p>
           <p className="mt-2 text-sm text-muted-foreground">≈ <span translate="no" className="notranslate">{fmtCrypto(get, sym, 8)}</span><span translate="no" className="notranslate">{price > 0 ? ` · 1 ${sym} = ${fmtUsd(price)}` : ""}</span></p>

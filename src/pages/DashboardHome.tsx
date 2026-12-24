@@ -213,7 +213,7 @@ const DashboardHome = () => {
     queryFn: async () => {
       const { data } = await supabase
         .from("transactions")
-        .select("amount,type,status,currency")
+        .select("amount,type,status,currency,description,metadata")
         .eq("user_id", user!.id);
 
       return (data || []) as any[];

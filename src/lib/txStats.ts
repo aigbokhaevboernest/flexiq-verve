@@ -11,6 +11,8 @@ export type TxLike = {
   type?: string | null;
   status?: string | null;
   currency?: string | null;
+  description?: string | null;
+  metadata?: any;
 };
 
 /** Only money that really moved counts: pending, failed, rejected and awaiting-code rows are left out. */
@@ -26,6 +28,19 @@ export function txDirection(t: TxLike): "in" | "out" {
   return Number(t.amount) >= 0 ? "in" : "out";
 }
 
+/**
+ * Money SENT OUT for the Debit figure: FX transfers, digital payments, wire, local transfers and
+ * wallet withdrawals only. Currency conversions between your own wallets, locked funds, crypto
+ * buys, bills and fees are not "sent out", so they never count here.
+ */
+export function isSentOut(t: TxLike): boolean {
+  const type = String(t.type || "");
+  const desc = String(t.description || "");
+  if (type === "fx") return t.metadata?.conversion !== true && !/^converted\b/i.test(desc);
+  if (type === "transfer_out") return !/^funds locked/i.test(desc);
+  return false;
+}
+
 /** `currency`: when given, rows in other currencies are skipped (never add USD to EUR). */
 export function sumTransactions(list: TxLike[] = [], currency?: string | null) {
   let inSum = 0;
@@ -35,7 +50,7 @@ export function sumTransactions(list: TxLike[] = [], currency?: string | null) {
     if (currency && t.currency && t.currency !== currency) continue;
     const v = Math.abs(Number(t.amount) || 0);
     if (txDirection(t) === "in") inSum += v;
-    else outSum += v;
+    else if (isSentOut(t)) outSum += v;
   }
   return { inSum, outSum, net: inSum - outSum };
 }
