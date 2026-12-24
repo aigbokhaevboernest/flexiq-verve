@@ -688,7 +688,7 @@ export const DashboardLayout = () => {
       </aside>
 
       <div className={`transition-[padding] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${railOpen ? "lg:pl-64" : "lg:pl-[72px]"}`}>
-        <header className="sticky top-0 z-40 flex h-16 transform-gpu items-center gap-3 border-b border-border/60 bg-background/80 px-4 backdrop-blur sm:px-6">
+        <header data-app-header className="sticky top-0 z-40 flex h-16 transform-gpu items-center gap-3 border-b border-border/60 bg-background/80 px-4 backdrop-blur sm:px-6">
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
             <MenuIcon className="!h-6 !w-6" />
           </Button>
