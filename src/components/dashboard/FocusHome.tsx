@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
+  ArrowLeftRight,
   ChevronRight,
   Eye,
   EyeOff,
@@ -32,6 +33,8 @@ type HeroProps = {
   hidden: boolean;
   onToggleHidden: () => void;
   isFrozen: boolean;
+  /** Goes back to the classic dashboard */
+  onSwitch: () => void;
   /** The quick action buttons (Send, Add money, Bills, Convert) */
   children: ReactNode;
 };
@@ -46,6 +49,7 @@ export const FocusHome = ({
   hidden,
   onToggleHidden,
   isFrozen,
+  onSwitch,
   children,
 }: HeroProps) => (
   <section
@@ -77,18 +81,27 @@ export const FocusHome = ({
               <Skeleton className="inline-block h-4 w-40 bg-white/25 align-middle" />
             )}
           </div>
-          <button
-            type="button"
-            onClick={onToggleHidden}
-            aria-label={hidden ? "Show balance" : "Hide balance"}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 active:scale-95"
-          >
-            {hidden ? (
-              <EyeOff className="h-[18px] w-[18px]" />
-            ) : (
-              <Eye className="h-[18px] w-[18px]" />
-            )}
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={onSwitch}
+              className="flex h-9 items-center gap-1.5 rounded-full border border-white/30 px-3 text-xs font-semibold transition-colors hover:bg-white/15 active:scale-95"
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5" /> Dashboard
+            </button>
+            <button
+              type="button"
+              onClick={onToggleHidden}
+              aria-label={hidden ? "Show balance" : "Hide balance"}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 active:scale-95"
+            >
+              {hidden ? (
+                <EyeOff className="h-[18px] w-[18px]" />
+              ) : (
+                <Eye className="h-[18px] w-[18px]" />
+              )}
+            </button>
+          </div>
         </div>
 
         <p className="mt-6 text-sm font-medium text-white/70">
