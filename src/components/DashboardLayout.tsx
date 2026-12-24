@@ -732,12 +732,12 @@ export const DashboardLayout = () => {
                 type="button"
                 aria-label="View profile"
                 onClick={() => startTransition(() => navigate("/dashboard/profile"))}
-                className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-gradient-coral text-sm font-bold text-white transition-smooth hover:scale-105 hover:shadow-glow focus:outline-none focus:ring-2 focus:ring-ring"
+                className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-primary/10 font-display text-base font-bold text-primary transition-smooth hover:scale-105 hover:shadow-glow focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 {avatarUrl ? (
                   <>
                     {/* initials sit under the photo, so there is never an empty circle while it decodes */}
-                    {initials && <span className="absolute inset-0 flex items-center justify-center">{initials}</span>}
+                    {initials && <span className="absolute inset-0 flex items-center justify-center">{initials.charAt(0)}</span>}
                     <img
                       src={avatarUrl}
                       alt="Profile"
@@ -749,9 +749,9 @@ export const DashboardLayout = () => {
                     />
                   </>
                 ) : initials ? (
-                  initials
+                  initials.charAt(0)
                 ) : (
-                  <Skeleton className="h-5 w-5 rounded-full bg-white/30" />
+                  <Skeleton className="h-5 w-5 rounded-full bg-primary/20" />
                 )}
               </button>
               {/* Christmas hat, December only */}
