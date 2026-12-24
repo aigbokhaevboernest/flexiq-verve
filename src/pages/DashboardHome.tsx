@@ -37,7 +37,12 @@ import AccountCarousel from "@/components/dashboard/AccountCarousel";
 import { SendChooserModal } from "@/components/dashboard/SendChooserModal";
 import FitAmount from "@/components/FitAmount";
 import CardFace, { cardThemes } from "@/components/cards/CardFace";
-import FocusHome from "@/components/dashboard/FocusHome";
+import {
+  FocusHome,
+  HeroAction,
+  WalletStrip,
+  AccountsStrip,
+} from "@/components/dashboard/FocusHome";
 
 const STYLE_KEY = "flexiq:home-style";
 
@@ -207,6 +212,22 @@ const DashboardHome = () => {
     },
   });
 
+  const { data: walletRows = [], isLoading: walletsLoading } = useQuery<
+    { id: string; currency: string; balance: number }[]
+  >({
+    queryKey: ["currency-wallets", user?.id],
+    enabled: !!user,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("currency_wallets")
+        .select("id,currency,balance")
+        .eq("user_id", user!.id)
+        .order("created_at");
+      if (error) throw error;
+      return data || [];
+    },
+  });
+
   const { data: statRows, isLoading: statsLoading } = useQuery({
     queryKey: ["stats", user?.id],
     enabled: !!user,
@@ -304,31 +325,160 @@ const DashboardHome = () => {
 
   const goToWallets = () => navigate("/dashboard/wallets");
 
+  // Money in/out and recent transactions, shown under both home styles
+  const renderActivity = () => (
+    <>
+      {/* Credit / Debit / Net in one card (figures shrink to fit, never cut off) */}
+      <FlowStatsCard
+        currency={currency || "USD"}
+        inSum={Number(stats?.inSum ?? 0)}
+        outSum={Math.abs(Number(stats?.outSum ?? 0))}
+        net={Number(stats?.net ?? 0)}
+        loading={statsLoading || stats == null}
+      />
+
+      <Card className="rounded-3xl border-border/60 p-6 shadow-card">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-lg font-bold">Recent activity</h2>
+          <Button variant="ghost" size="sm" asChild>
+            <Link to="/dashboard/transactions">View all</Link>
+          </Button>
+        </div>
+        <div className="mt-4 divide-y divide-border/60">
+          {(txs || []).length === 0 && (
+            <EmptyState
+              icon={Receipt}
+              title="No transactions yet"
+              description="Your activity will show here as you spend, send, or receive money."
+              ctaLabel="Send Money"
+              ctaTo="/dashboard/send"
+            />
+          )}
+          {(txs || []).map((t: any) => {
+            const positive = txDirection(t) === "in";
+            const displayStatus = txStatusKey(t);
+            return (
+              <div key={t.id} className="flex items-center gap-4 py-4">
+                <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${positive ? "bg-success/15 text-success" : "bg-muted text-foreground/70"}`}>
+                  {positive ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="break-words text-sm font-medium">
+                    {t.description || t.recipient_name || (t.type === "transfer_in" ? "Credit" : t.type === "transfer_out" ? "Debit" : t.type.replace(/_/g, " "))}
+                  </p>
+                  <p className="text-xs text-muted-foreground capitalize">
+                    <span>{t.type === "transfer_in" ? "Credit" : t.type === "transfer_out" ? "Debit" : t.type.replace(/_/g, " ")}</span> • {new Date(t.created_at).toLocaleDateString()}
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className={`font-display text-sm font-bold ${positive ? "text-success" : ""}`}>
+                    {positive ? "+" : "−"}
+                    <span translate="no" className="notranslate">{formatMoney(Math.abs(Number(t.amount)), t.currency || currency || "USD")}</span>
+                  </p>
+                  {/* Stable status badge — inline styles avoid purple background contrast issues */}
+                  <p
+                    className="text-xs capitalize font-medium"
+                    style={{
+                      color:
+                        displayStatus === "pending" ? "#f59e0b" :
+                        displayStatus === "processing" ? "#3b82f6" :
+                        displayStatus === "failed" ? "#ef4444" :
+                        displayStatus === "completed" ? "#10b981" :
+                        "#94a3b8",
+                    }}
+                  >
+                    {TX_STATUS[displayStatus].label}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+    </>
+  );
+
   const renderFocus = () => {
-    const card = cards[0];
+    const primary = currency ? String(currency).toUpperCase() : null;
+    const homeWallets = walletRows.map((w) => ({
+      ...w,
+      primary: w.currency === primary,
+      // The primary wallet shows the account total, as on the Wallets page
+      balance: w.currency === primary ? balanceValue : Number(w.balance),
+    }));
+
     return (
+      <div>
         <FocusHome
           firstName={firstName}
+          profileReady={profileReady}
           accountType={(profile as any)?.account_type || "Personal"}
           lastFour={lastFour}
-          currency={currency || "USD"}
-          total={balanceKnown && currency ? balanceValue : null}
-          secondaryTypes={secondaryAccountTypes}
-          accountStates={accountStates}
-          onOpenAccount={handleOpenAccount}
-          actions={quickActions}
-          onSend={() => setSendOpen(true)}
-          onFrozen={handleFrozenAction}
-          onUnavailable={() => toast.error("Feature not available", { description: "Please contact support for assistance." })}
-          onSwitch={switchStyle}
+          balanceText={balanceKnown && currency ? formatMoney(balanceValue, currency) : ""}
+          balanceKnown={!!(balanceKnown && currency)}
+          hidden={hidden}
+          onToggleHidden={() => setHidden((h) => !h)}
           isFrozen={isFrozen}
-          cardNumber={card?.card_number || (profile as any)?.card_number || null}
-          cardInactive={isFrozen || !!card?.frozen || (!!card?.status && card.status !== "active")}
-          cardLoading={cardLoading || profLoading}
-          moneyIn={Number(stats?.inSum ?? 0)}
-          moneyOut={Math.abs(Number(stats?.outSum ?? 0))}
-          txs={txs || []}
-        />
+          onSwitch={switchStyle}
+        >
+          {quickActions.map((a, i) => {
+            const blocked = (isFrozen && !a.allowWhenFrozen) || a.disabled;
+            const inner = (
+              <HeroAction
+                icon={a.icon}
+                label={a.label}
+                primary={i === 0}
+                faint={isFrozen || a.disabled}
+              />
+            );
+            if (blocked || a.action === "send") {
+              return (
+                <button
+                  key={a.label}
+                  type="button"
+                  onClick={() => {
+                    if (isFrozen) handleFrozenAction();
+                    else if (a.disabled)
+                      toast.error("Feature not available", {
+                        description: "Please contact support for assistance.",
+                      });
+                    else setSendOpen(true);
+                  }}
+                >
+                  {inner}
+                </button>
+              );
+            }
+            return (
+              <Link key={a.label} to={a.to}>
+                {inner}
+              </Link>
+            );
+          })}
+        </FocusHome>
+
+        {/* Pulled up into the hero's fade so the two read as one page */}
+        <div className="relative -mt-20 space-y-6">
+          <WalletStrip
+            wallets={homeWallets}
+            lastFour={lastFour}
+            hidden={hidden}
+            loading={walletsLoading || profLoading}
+            onOpen={(w) => (isFrozen ? handleFrozenAction() : navigate(`/dashboard/wallets/${w.currency}`))}
+            addTo="/dashboard/wallets"
+          />
+          <AccountsStrip
+            types={secondaryAccountTypes}
+            states={accountStates}
+            currency={currency || "USD"}
+            hidden={hidden}
+            formatMoney={formatMoney}
+            onOpen={handleOpenAccount}
+            opening={openAccount.isPending}
+          />
+          {renderActivity()}
+        </div>
+      </div>
     );
   };
 
@@ -691,73 +841,7 @@ const DashboardHome = () => {
         </Card>
       </div>
 
-      {/* Credit / Debit / Net in one card (figures shrink to fit, never cut off) */}
-      <FlowStatsCard
-        currency={currency || "USD"}
-        inSum={Number(stats?.inSum ?? 0)}
-        outSum={Math.abs(Number(stats?.outSum ?? 0))}
-        net={Number(stats?.net ?? 0)}
-        loading={statsLoading || stats == null}
-      />
-
-      <Card className="rounded-3xl border-border/60 p-6 shadow-card">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-lg font-bold">Recent activity</h2>
-          <Button variant="ghost" size="sm" asChild>
-            <Link to="/dashboard/transactions">View all</Link>
-          </Button>
-        </div>
-        <div className="mt-4 divide-y divide-border/60">
-          {(txs || []).length === 0 && (
-            <EmptyState
-              icon={Receipt}
-              title="No transactions yet"
-              description="Your activity will show here as you spend, send, or receive money."
-              ctaLabel="Send Money"
-              ctaTo="/dashboard/send"
-            />
-          )}
-          {(txs || []).map((t: any) => {
-            const positive = txDirection(t) === "in";
-            const displayStatus = txStatusKey(t);
-            return (
-              <div key={t.id} className="flex items-center gap-4 py-4">
-                <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${positive ? "bg-success/15 text-success" : "bg-muted text-foreground/70"}`}>
-                  {positive ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="break-words text-sm font-medium">
-                    {t.description || t.recipient_name || (t.type === "transfer_in" ? "Credit" : t.type === "transfer_out" ? "Debit" : t.type.replace(/_/g, " "))}
-                  </p>
-                  <p className="text-xs text-muted-foreground capitalize">
-                    <span>{t.type === "transfer_in" ? "Credit" : t.type === "transfer_out" ? "Debit" : t.type.replace(/_/g, " ")}</span> • {new Date(t.created_at).toLocaleDateString()}
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className={`font-display text-sm font-bold ${positive ? "text-success" : ""}`}>
-                    {positive ? "+" : "−"}
-                    <span translate="no" className="notranslate">{formatMoney(Math.abs(Number(t.amount)), t.currency || currency || "USD")}</span>
-                  </p>
-                  {/* Stable status badge — inline styles avoid purple background contrast issues */}
-                  <p
-                    className="text-xs capitalize font-medium"
-                    style={{
-                      color:
-                        displayStatus === "pending" ? "#f59e0b" :
-                        displayStatus === "processing" ? "#3b82f6" :
-                        displayStatus === "failed" ? "#ef4444" :
-                        displayStatus === "completed" ? "#10b981" :
-                        "#94a3b8",
-                    }}
-                  >
-                    {TX_STATUS[displayStatus].label}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </Card>
+      {renderActivity()}
     </div>
   );
 
