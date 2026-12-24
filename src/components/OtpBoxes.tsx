@@ -130,7 +130,10 @@ export const OtpBoxes = forwardRef<HTMLInputElement, Props>(function OtpBoxes(
         disabled={disabled}
         aria-label={label}
         aria-invalid={error}
-        className="absolute inset-0 h-full w-full cursor-text opacity-0"
+        // Not opacity-0: iPhone Safari hides the Paste menu on fully transparent inputs.
+        // The text and caret are transparent instead, so the input is still "visible" to iOS.
+        className="absolute inset-0 h-full w-full cursor-text border-0 bg-transparent p-0 text-[16px] text-transparent caret-transparent outline-none selection:bg-transparent"
+        style={{ WebkitTextFillColor: "transparent" }}
       />
 
       <button
