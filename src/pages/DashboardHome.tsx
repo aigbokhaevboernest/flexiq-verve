@@ -42,6 +42,7 @@ import {
   HeroAction,
   WalletStrip,
   AccountsStrip,
+  SectionTitle,
 } from "@/components/dashboard/FocusHome";
 
 const STYLE_KEY = "flexiq:home-style";
@@ -407,6 +408,14 @@ const DashboardHome = () => {
       balance: w.currency === primary ? balanceValue : Number(w.balance),
     }));
 
+    const openedTypes = secondaryAccountTypes.filter((t) => accountStates[t].opened);
+    const closedTypes = secondaryAccountTypes.filter((t) => !accountStates[t].opened);
+    const card = cards[0];
+    const cardLast4 = String(card?.card_number || (profile as any)?.card_number || "")
+      .replace(/\D/g, "")
+      .slice(-4);
+    const cardActive = !isFrozen && !card?.frozen && (!card?.status || card.status === "active");
+
     return (
       <div>
         <FocusHome
@@ -459,6 +468,21 @@ const DashboardHome = () => {
 
         {/* Pulled up into the hero's fade so the two read as one page */}
         <div className="relative -mt-20 space-y-6">
+          <Link
+            to="/dashboard/cards"
+            className="flex items-center gap-3 rounded-2xl border border-border/50 bg-background p-4 text-sm"
+          >
+            <CreditCard className="h-5 w-5 shrink-0 text-primary" />
+            <span className="mr-auto font-medium">
+              {cardLast4 ? `Card •••• ${cardLast4}` : "Your cards"}
+            </span>
+            {card && (
+              <span className={`text-xs font-semibold ${cardActive ? "text-success" : "text-muted-foreground"}`}>
+                {cardActive ? "Active" : "Inactive"}
+              </span>
+            )}
+            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+          </Link>
           <WalletStrip
             wallets={homeWallets}
             lastFour={lastFour}
@@ -467,16 +491,82 @@ const DashboardHome = () => {
             onOpen={(w) => (isFrozen ? handleFrozenAction() : navigate(`/dashboard/wallets/${w.currency}`))}
             addTo="/dashboard/wallets"
           />
-          <AccountsStrip
-            types={secondaryAccountTypes}
-            states={accountStates}
-            currency={currency || "USD"}
-            hidden={hidden}
-            formatMoney={formatMoney}
-            onOpen={handleOpenAccount}
-            opening={openAccount.isPending}
-          />
-          {renderActivity()}
+          {openedTypes.length > 0 && (
+            <AccountsStrip
+              types={openedTypes}
+              states={accountStates}
+              currency={currency || "USD"}
+              hidden={hidden}
+              formatMoney={formatMoney}
+              onOpen={handleOpenAccount}
+              opening={openAccount.isPending}
+            />
+          )}
+          {closedTypes.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-border p-3">
+              <span className="mr-auto text-sm text-muted-foreground">Open another account</span>
+              {closedTypes.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  disabled={openAccount.isPending}
+                  onClick={() => (isFrozen ? handleFrozenAction() : handleOpenAccount(t))}
+                  className="rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold capitalize text-primary-foreground disabled:opacity-60"
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* All-time totals in one slim row */}
+          <Link to="/dashboard/transactions" className="grid grid-cols-3 gap-2 rounded-2xl bg-muted/50 p-4">
+            {[
+              { label: "Money in", value: Number(stats?.inSum ?? 0), tone: "text-success" },
+              { label: "Money out", value: Math.abs(Number(stats?.outSum ?? 0)), tone: "" },
+              { label: "Net", value: Number(stats?.net ?? 0), tone: "" },
+            ].map((x) => (
+              <span key={x.label} className="min-w-0">
+                <span className="block text-xs text-muted-foreground">{x.label}</span>
+                {statsLoading || !stats ? (
+                  <Skeleton className="mt-1 h-4 w-16" />
+                ) : (
+                  <span translate="no" className={`notranslate block break-words text-sm font-bold tabular-nums ${x.tone}`}>
+                    {hidden ? "••••" : formatMoney(x.value, currency || "USD")}
+                  </span>
+                )}
+              </span>
+            ))}
+            <span className="col-span-3 text-[11px] text-muted-foreground">All time</span>
+          </Link>
+
+          <section aria-label="Recent activity">
+            <SectionTitle title="Recent activity" to="/dashboard/transactions" linkLabel="View all" />
+            <div className="divide-y divide-border/60">
+              {(txs || []).length === 0 && (
+                <p className="py-3 text-sm text-muted-foreground">No transactions yet.</p>
+              )}
+              {(txs || []).slice(0, 3).map((t: any) => {
+                const positive = txDirection(t) === "in";
+                return (
+                  <div key={t.id} className="flex items-center justify-between gap-3 py-3 text-sm">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">
+                        {t.description || t.recipient_name || (positive ? "Credit" : "Debit")}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(t.created_at).toLocaleDateString()} · {TX_STATUS[txStatusKey(t)].label}
+                      </p>
+                    </div>
+                    <span translate="no" className={`notranslate shrink-0 font-bold tabular-nums ${positive ? "text-success" : ""}`}>
+                      {positive ? "+" : "−"}
+                      {hidden ? "••••" : formatMoney(Math.abs(Number(t.amount)), t.currency || currency || "USD")}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         </div>
       </div>
     );
@@ -486,7 +576,7 @@ const DashboardHome = () => {
     <div className="space-y-6">
       <div className="relative">
         <button type="button" onClick={switchStyle} className="absolute right-0 top-0 flex h-9 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-semibold">
-          <ArrowLeftRight className="h-3.5 w-3.5" /> Classic
+          <ArrowLeftRight className="h-3.5 w-3.5" /> Focus
         </button>
         <p className="pr-24 text-sm text-muted-foreground">
           {firstName ? (
