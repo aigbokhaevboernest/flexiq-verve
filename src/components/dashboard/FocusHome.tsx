@@ -54,6 +54,7 @@ export const FocusHome = ({
 }: HeroProps) => (
   <section
     aria-label="Total balance"
+    data-focus-hero
     // Bleeds to the edges of the page and up to the top bar, so there is no box around it
     className="relative -mx-4 -mt-4 text-white sm:-mx-6 sm:-mt-6 lg:-mx-8 lg:-mt-8"
   >
@@ -87,7 +88,7 @@ export const FocusHome = ({
               onClick={onSwitch}
               className="flex h-9 items-center gap-1.5 rounded-full border border-white/30 px-3 text-xs font-semibold transition-colors hover:bg-white/15 active:scale-95"
             >
-              <ArrowLeftRight className="h-3.5 w-3.5" /> Standard
+              <ArrowLeftRight className="h-3.5 w-3.5" /> Dashboard
             </button>
             <button
               type="button"
