@@ -87,7 +87,7 @@ export const FocusHome = ({
               onClick={onSwitch}
               className="flex h-9 items-center gap-1.5 rounded-full border border-white/30 px-3 text-xs font-semibold transition-colors hover:bg-white/15 active:scale-95"
             >
-              <ArrowLeftRight className="h-3.5 w-3.5" /> Dashboard
+              <ArrowLeftRight className="h-3.5 w-3.5" /> Standard
             </button>
             <button
               type="button"
