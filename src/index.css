@@ -285,3 +285,24 @@
   min-height: 100px;
   padding-top: max(calc(env(safe-area-inset-top, 0px) + 8px), 56px);
 }
+
+/* Focus home: the top bar takes the hero's colour, so the two read as one surface */
+body:has([data-focus-hero]) header[data-app-header] {
+  background: hsl(var(--card-surface-dark));
+  border-bottom-color: transparent;
+  color: #fff;
+  backdrop-filter: none;
+}
+body:has([data-focus-hero]) header[data-app-header] > button,
+body:has([data-focus-hero]) header[data-app-header] > .ml-auto > button,
+body:has([data-focus-hero]) header[data-app-header] > .ml-auto > div > button {
+  color: #fff;
+}
+body:has([data-focus-hero]) header[data-app-header] > button:hover,
+body:has([data-focus-hero]) header[data-app-header] > .ml-auto > button:hover {
+  background: rgb(255 255 255 / 0.15);
+}
+body:has([data-focus-hero]) header[data-app-header] button[aria-label="View profile"] {
+  background: #fff;
+  color: hsl(var(--card-surface-darker));
+}
