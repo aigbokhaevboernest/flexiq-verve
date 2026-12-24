@@ -726,33 +726,47 @@ export const DashboardLayout = () => {
             </Button>
             <NotificationsPanel />
 
-            {/* Avatar button — shows photo if available, falls back to initials */}
-            <button
-              type="button"
-              aria-label="View profile"
-              onClick={() => startTransition(() => navigate("/dashboard/profile"))}
-              className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-gradient-coral text-sm font-bold text-white transition-smooth hover:scale-105 hover:shadow-glow focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              {avatarUrl ? (
-                <>
-                  {/* initials sit under the photo, so there is never an empty circle while it decodes */}
-                  {initials && <span className="absolute inset-0 flex items-center justify-center">{initials}</span>}
-                  <img
-                    src={avatarUrl}
-                    alt="Profile"
-                    className="relative h-full w-full object-cover"
-                    loading="eager"
-                    decoding="sync"
-                    // If image fails to load (e.g. deleted from storage), fall back to initials
-                    onError={() => setAvatarUrl(null)}
-                  />
-                </>
-              ) : initials ? (
-                initials
-              ) : (
-                <Skeleton className="h-5 w-5 rounded-full bg-white/30" />
+            <div className="relative">
+              {/* Avatar button — shows photo if available, falls back to initials */}
+              <button
+                type="button"
+                aria-label="View profile"
+                onClick={() => startTransition(() => navigate("/dashboard/profile"))}
+                className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-gradient-coral text-sm font-bold text-white transition-smooth hover:scale-105 hover:shadow-glow focus:outline-none focus:ring-2 focus:ring-ring"
+              >
+                {avatarUrl ? (
+                  <>
+                    {/* initials sit under the photo, so there is never an empty circle while it decodes */}
+                    {initials && <span className="absolute inset-0 flex items-center justify-center">{initials}</span>}
+                    <img
+                      src={avatarUrl}
+                      alt="Profile"
+                      className="relative h-full w-full object-cover"
+                      loading="eager"
+                      decoding="sync"
+                      // If image fails to load (e.g. deleted from storage), fall back to initials
+                      onError={() => setAvatarUrl(null)}
+                    />
+                  </>
+                ) : initials ? (
+                  initials
+                ) : (
+                  <Skeleton className="h-5 w-5 rounded-full bg-white/30" />
+                )}
+              </button>
+              {/* Christmas hat, December only */}
+              {new Date().getMonth() === 11 && (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 32 26"
+                  className="pointer-events-none absolute -left-2 -top-2.5 h-5 w-6 -rotate-[18deg] drop-shadow-sm"
+                >
+                  <path d="M5 20C6 9 13 2 21 3c5 1 7 5 7 10l-4-4c0 4 1 8 2 11z" fill="#d61f2c" />
+                  <rect x="2" y="18" width="27" height="7" rx="3.5" fill="#fff" stroke="#d9d9d9" />
+                  <circle cx="27.5" cy="14" r="3.8" fill="#fff" stroke="#d9d9d9" />
+                </svg>
               )}
-            </button>
+            </div>
           </div>
         </header>
 
