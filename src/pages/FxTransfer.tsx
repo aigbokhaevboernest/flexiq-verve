@@ -10,7 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ArrowDownUp, TrendingUp, Lock, Zap } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { formatMoney } from "@/hooks/useAccount";
-import { useTotalBalance, planDeduction } from "@/hooks/useTotalBalance";
+import { planDeduction } from "@/hooks/useTotalBalance";
+import { useSendFrom, type SendWallet } from "@/hooks/useSendFrom";
+import { SendFromPicker } from "@/components/SendFromPicker";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
@@ -43,8 +45,8 @@ const FxTransfer = () => {
 
   const { toast } = useToast();
   const { user } = useAuth();
-  // total = primary + every opened secondary account (same as the dashboard)
-  const { account, total: availableBalance } = useTotalBalance();
+  // "Send from": the primary total (same as the dashboard) or one digital wallet
+  const { account, available: availableBalance, sources, source, setSource, wallet, currency } = useSendFrom();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const baseCurrency = account?.currency || "USD";
@@ -54,12 +56,14 @@ const FxTransfer = () => {
     try { return JSON.parse(sessionStorage.getItem("flexiq:fx-form") || "null") as { from?: string; to?: string; amount?: string } | null; }
     catch { return null; }
   })();
-  const [from, setFrom] = useState(saved?.from || "USD");
+  const [pickedFrom, setFrom] = useState(saved?.from || "USD");
+  // A digital wallet can only send its own currency
+  const from = wallet ? currency : pickedFrom;
   const [to, setTo] = useState(saved?.to || "EUR");
   const [amount, setAmount] = useState(saved?.amount || "100");
   useEffect(() => {
-    try { sessionStorage.setItem("flexiq:fx-form", JSON.stringify({ from, to, amount })); } catch { /* ignore */ }
-  }, [from, to, amount]);
+    try { sessionStorage.setItem("flexiq:fx-form", JSON.stringify({ from: pickedFrom, to, amount })); } catch { /* ignore */ }
+  }, [pickedFrom, to, amount]);
   const [recipient, setRecipient] = useState({ name: "", iban: "", swift: "", bank: "", address: "", zip: "", country: "", accountType: "checking" });
 
   const [pinOpen, setPinOpen] = useState(false); // transaction PIN step
@@ -68,6 +72,8 @@ const FxTransfer = () => {
   // Refs mirror the gate state so the verify / close callbacks never read a stale value
   const pendingTxRef = useRef<string | null>(null);
   const verifiedRef = useRef(false);
+  // What is being paid and from where, fixed once the transfer is created
+  const payRef = useRef<{ wallet: SendWallet | null; cost: number; currency: string } | null>(null);
 
   const { data: liveRates } = useQuery({
     queryKey: ["fx_live"],
@@ -134,13 +140,14 @@ const FxTransfer = () => {
     // Single shared frozen toast (fires once, Snowflake icon)
     if (account?.frozen) return showFrozenToast();
 
-    const fromInBase = toBase(amt);
-    if (fromInBase > availableBalance) {
-      return toast({ title: "Insufficient funds", description: `Need ${formatMoney(fromInBase, baseCurrency)}`, variant: "destructive" });
+    // A wallet pays the amount as typed; the primary total pays its value in the account's currency
+    const cost = wallet ? amt : toBase(amt);
+    if (cost > availableBalance) {
+      return toast({ title: "Insufficient funds", description: `Need ${formatMoney(cost, currency)}`, variant: "destructive" });
     }
 
     // Daily sending limit (admin-set per tier): tell the customer now, before PIN / code
-    const dailyLim = await fetchDailyLimit(fromInBase, baseCurrency);
+    const dailyLim = await fetchDailyLimit(cost, currency);
     if (dailyLim && !dailyLim.ok) return toast(dailyLimitToast(dailyLim));
 
     // Save the entered recipient details as soon as Send is clicked
@@ -163,14 +170,14 @@ const FxTransfer = () => {
   const startTransfer = async () => {
     if (!user || !account) return;
     const amt = Number(amount);
-    const fromInBase = toBase(amt);
+    const cost = wallet ? amt : toBase(amt);
 
     const { data: tx, error } = await (supabase as any).from("transactions").insert({
       user_id: user.id,
       type: "fx",
       status: "pending",
-      amount: -fromInBase,
-      currency: baseCurrency,
+      amount: -cost,
+      currency,
       fx_rate: rate,
       converted_amount: Number(converted),
       converted_currency: to,
@@ -185,10 +192,14 @@ const FxTransfer = () => {
       country: recipient.country,
       account_type: recipient.accountType,
       description: `FX ${amount} ${from} → ${converted} ${to}`,
-      metadata: { swift: recipient.swift, from, to, account_type: recipient.accountType },
+      metadata: {
+        swift: recipient.swift, from, to, account_type: recipient.accountType,
+        ...(wallet ? { wallet_withdraw: true, wallet_id: wallet.id, wallet_currency: currency } : {}),
+      },
     }).select().single();
 
     if (error || !tx) return toast({ title: "Failed", description: error?.message, variant: "destructive" });
+    payRef.current = { wallet, cost, currency };
     verifiedRef.current = false;
     pendingTxRef.current = tx.id;
     setPendingTxId(tx.id);
@@ -197,19 +208,31 @@ const FxTransfer = () => {
 
   const onVerified = async () => {
     const txId = pendingTxRef.current ?? pendingTxId;
-    if (!user || !account || !txId) return;
+    const pay = payRef.current;
+    if (!user || !account || !txId || !pay) return;
     // Mark verified FIRST so closing the gate can never cancel a successful verify
     verifiedRef.current = true;
     pendingTxRef.current = null;
     setPendingTxId(null);
-    const amt = Number(amount);
-    const fromInBase = toBase(amt);
-
     // Verified → status must be "pending" (undo any cancel that raced in as the gate closed)
     await (supabase as any).from("transactions").update({ status: "pending" }).eq("id", txId);
 
-    // Take the amount out of the combined balance exactly once.
-    const plan = planDeduction(account, fromInBase);
+    // Digital wallet: take the amount out of that wallet (atomic, checks owner and balance)
+    if (pay.wallet) {
+      const { error: wErr } = await (supabase as any).rpc("debit_currency_wallet", { p_wallet_id: pay.wallet.id, p_amount: pay.cost });
+      if (wErr) {
+        await (supabase as any).from("transactions").update({ status: "failed" }).eq("id", txId);
+        qc.invalidateQueries({ queryKey: ["transactions"] });
+        qc.invalidateQueries({ queryKey: ["recent-tx"] });
+        return toast({ title: "Insufficient funds", description: wErr.message, variant: "destructive" });
+      }
+      // Flag as debited so a rejected transfer refunds the wallet
+      await (supabase as any).rpc("mark_tx_debited", { p_tx_id: txId });
+      qc.invalidateQueries({ queryKey: ["currency-wallets"] });
+    }
+
+    // Otherwise take the amount out of the combined balance exactly once.
+    const plan = pay.wallet ? { ok: true as const, patch: {} as Record<string, number> } : planDeduction(account, pay.cost);
     if (!plan.ok) {
       await (supabase as any).from("transactions").update({ status: "failed" }).eq("id", txId);
       qc.invalidateQueries({ queryKey: ["transactions"] });
@@ -217,7 +240,7 @@ const FxTransfer = () => {
       return toast({ title: "Insufficient funds", variant: "destructive" });
     }
 
-    await (supabase as any).from("profiles").update(plan.patch).eq("id", user.id);
+    if (!pay.wallet) await (supabase as any).from("profiles").update(plan.patch).eq("id", user.id);
     qc.invalidateQueries({ queryKey: ["profile"] });
     qc.invalidateQueries({ queryKey: ["transactions"] });
     qc.invalidateQueries({ queryKey: ["recent-tx"] });
@@ -294,6 +317,7 @@ Flexiq Verve Support Team`,
     "USD","EUR","GBP","JPY","CNY","CAD","AUD","INR","MXN","BRL","ZAR","AED","KRW",
     "CHF","HKD","SGD","NZD","SEK","NOK","DKK","TRY","RUB","PLN","THB","IDR","MYR",
     "PHP","VND","ILS","SAR","EGP","NGN","KES","CZK","HUF","RON","COP","CLP","ARS","TWD",
+    from,
     ...rates.map((r: any) => r.quote_currency),
   ])).sort();
 
@@ -307,15 +331,17 @@ Flexiq Verve Support Team`,
       <div className="grid gap-6 lg:grid-cols-[1.4fr,1fr]">
         <Card className="rounded-3xl border-border/60 p-6 shadow-card sm:p-8">
           <div className="space-y-4">
+            <SendFromPicker sources={sources} value={source} onChange={setSource} currency={currency} />
+
             <div className="rounded-2xl border border-border bg-muted/40 p-5">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>You send</span>
-                <span>Balance: <span translate="no" className="notranslate">{formatMoney(availableBalance, baseCurrency)}</span></span>
+                <span>Balance: <span translate="no" className="notranslate">{formatMoney(availableBalance, currency)}</span></span>
               </div>
               <div className="mt-2 flex items-center gap-3">
                 <Input type="number" value={amount} onChange={(e) => setAmount(e.target.value)}
                   className="h-14 border-0 bg-transparent p-0 font-display text-3xl md:text-3xl font-bold shadow-none focus-visible:ring-0 keep-font" />
-                <Select value={from} onValueChange={setFrom}>
+                <Select value={from} onValueChange={setFrom} disabled={!!wallet}>
                   <SelectTrigger translate="no" className="notranslate h-12 w-[130px] rounded-xl"><SelectValue /></SelectTrigger>
                   <SelectContent translate="no" className="notranslate max-h-72">
                     {allCurrencies.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
@@ -325,7 +351,7 @@ Flexiq Verve Support Team`,
             </div>
 
             <div className="flex justify-center">
-              <button type="button" onClick={swap} className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card shadow-sm transition-bounce hover:rotate-180 hover:border-primary hover:text-primary">
+              <button type="button" onClick={swap} disabled={!!wallet} aria-label="Swap currencies" className="disabled:pointer-events-none disabled:opacity-40 flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card shadow-sm transition-bounce hover:rotate-180 hover:border-primary hover:text-primary">
                 <ArrowDownUp className="h-4 w-4" />
               </button>
             </div>
