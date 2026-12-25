@@ -3,19 +3,32 @@ import type { TxStatusKey } from "@/lib/txStatus";
 
 type State = "done" | "current" | "todo" | "stopped";
 
+type Times = {
+  submitted?: string | null;
+  processing?: string | null;
+  completed?: string | null;
+  /** failed or cancelled */
+  ended?: string | null;
+};
+
+// "26 Dec, 00:55". Older transactions have no time for the later steps.
+const short = (v?: string | null) =>
+  v ? new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null;
+
 /** Submitted -> Processing -> Completed in one row, so people can see where their money is. */
-export const StatusTimeline = ({ status }: { status: TxStatusKey }) => {
+export const StatusTimeline = ({ status, times }: { status: TxStatusKey; times: Times }) => {
   const ended = status === "failed" || status === "cancelled";
-  const steps: { label: string; state: State }[] = [
-    { label: "Submitted", state: "done" },
+  const steps: { label: string; state: State; at?: string | null }[] = [
+    { label: "Submitted", state: "done", at: times.submitted },
     ...(ended
-      ? [{ label: status === "failed" ? "Failed" : "Cancelled", state: "stopped" as State }]
+      ? [{ label: status === "failed" ? "Failed" : "Cancelled", state: "stopped" as State, at: times.ended }]
       : [
           {
             label: "Processing",
+            at: times.processing,
             state: (status === "completed" ? "done" : status === "processing" ? "current" : "todo") as State,
           },
-          { label: "Completed", state: (status === "completed" ? "done" : "todo") as State },
+          { label: "Completed", state: (status === "completed" ? "done" : "todo") as State, at: times.completed },
         ]),
   ];
 
@@ -53,6 +66,7 @@ export const StatusTimeline = ({ status }: { status: TxStatusKey }) => {
               {s.state === "current" && <span className="h-2 w-2 animate-pulse rounded-full bg-primary" />}
             </span>
             <span className={`text-xs font-medium ${s.state === "todo" ? "text-muted-foreground" : ""}`}>{s.label}</span>
+            {short(s.at) && <span className="-mt-1 text-[11px] text-muted-foreground">{short(s.at)}</span>}
           </li>
         ))}
       </ol>

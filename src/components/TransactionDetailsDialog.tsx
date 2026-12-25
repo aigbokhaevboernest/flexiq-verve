@@ -97,10 +97,13 @@ export const TransactionDetailsDialog = ({ tx, open, onOpenChange, fallbackCurre
             </p>
           </div>
 
-          <StatusTimeline status={key} />
+          <StatusTimeline
+            status={key}
+            times={{ submitted: tx.created_at, processing: tx.processing_at, completed: tx.completed_at, ended: tx.ended_at }}
+          />
 
           <div className="mt-3 divide-y divide-border/60 rounded-2xl border border-border/60 bg-muted/30 px-3">
-            {rows.map((r) => (
+            {rows.filter((r) => r.label !== "Date").map((r) => (
               <div key={r.label} className="flex items-start justify-between gap-4 py-1.5 text-[13px] leading-5">
                 <span className="shrink-0 text-muted-foreground">{r.label}</span>
                 <span className="min-w-0 break-words text-right font-medium">{r.value}</span>
