@@ -3,6 +3,7 @@ import jsPDF from "jspdf";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { StatusTimeline } from "@/components/StatusTimeline";
 import { formatMoney } from "@/hooks/useAccount";
 import { txDirection } from "@/lib/txStats";
 import { TX_STATUS, txStatusKey, type TxStatusKey } from "@/lib/txStatus";
@@ -100,6 +101,8 @@ export const TransactionDetailsDialog = ({ tx, open, onOpenChange, fallbackCurre
               <span translate="no" className="notranslate">{formatMoney(amt, cur)}</span>
             </p>
           </div>
+
+          <StatusTimeline status={key} submittedAt={tx.created_at} />
 
           <div className="mt-6 divide-y divide-border/60 rounded-2xl border border-border/60 bg-muted/30 px-4">
             {rows.map((r) => (

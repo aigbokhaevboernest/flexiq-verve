@@ -226,6 +226,7 @@ const VerifyEmail = () => {
             <button
               type="button"
               onClick={() => void useDifferentEmail()}
+              disabled={verifying || leaving}
               className="font-medium text-[hsl(205_80%_72%)] hover:underline"
             >
               Wrong email?

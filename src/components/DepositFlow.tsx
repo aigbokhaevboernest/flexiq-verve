@@ -306,7 +306,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit, initialAmo
       <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border bg-background/60 px-3 text-sm text-muted-foreground hover:bg-muted/40">
         <Upload className="h-4 w-4 shrink-0" />
         <span className="truncate">{file?.name || "Choose file…"}</span>
-        <input type="file" accept="image/*" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       </label>
     </div>
   );
@@ -412,7 +412,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit, initialAmo
                 >
                   {wallet}
                 </code>
-                <Button type="button" variant="outline" size="icon" onClick={() => copy(wallet, "Wallet address")} className="h-8 w-8 shrink-0">
+                <Button type="button" variant="outline" size="icon" onClick={() => copy(wallet, "Wallet address")} aria-label="Copy wallet address" className="tap h-8 w-8 shrink-0">
                   <Copy className="h-3.5 w-3.5" />
                 </Button>
               </div>
@@ -531,7 +531,8 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit, initialAmo
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="h-8 w-8 shrink-0"
+                  className="tap h-8 w-8 shrink-0"
+                  aria-label={`Copy ${item.label}`}
                   disabled={!account || item.value === "—"}
                   onClick={() => copy(item.value, item.label)}
                 >

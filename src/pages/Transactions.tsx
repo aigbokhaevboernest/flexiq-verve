@@ -388,7 +388,7 @@ const Transactions = () => {
                      type="button"
                      variant="ghost"
                      size="icon"
-                     className="h-8 w-8"
+                     className="tap h-8 w-8"
                      aria-label="View receipt"
                      onClick={() => setSelected(t)}
                    >
@@ -457,7 +457,7 @@ const Transactions = () => {
                        type="button"
                        variant="ghost"
                        size="icon"
-                       className="h-8 w-8"
+                       className="tap h-8 w-8"
                        aria-label="View receipt"
                        onClick={() => setSelected(t)}
                      >

@@ -85,7 +85,7 @@ const Row = ({
             type="button"
             onClick={doCopy}
             aria-label={`Copy ${label}`}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition hover:text-primary active:scale-90"
+            className="tap flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition hover:text-primary active:scale-90"
           >
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
           </button>
@@ -270,7 +270,7 @@ const Profile = () => {
               type="button"
               onClick={() => fileRef.current?.click()}
               disabled={uploading}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-primary shadow-md transition hover:scale-105 disabled:opacity-60"
+              className="tap flex h-8 w-8 items-center justify-center rounded-full bg-white text-primary shadow-md transition hover:scale-105 disabled:opacity-60"
               title="Upload photo"
               aria-label="Upload photo"
             >

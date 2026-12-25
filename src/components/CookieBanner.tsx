@@ -128,7 +128,7 @@ export const CookieBanner = () => {
               type="button"
               aria-label="Close"
               onClick={() => choose("declined")}
-              className="absolute left-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
+              className="tap absolute left-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
             >
               <X className="h-4 w-4" />
             </button>
@@ -168,7 +168,7 @@ export const CookieBanner = () => {
               type="button"
               aria-label="Close message"
               onClick={closeToast}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-700 transition hover:bg-black/10"
+              className="tap flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-700 transition hover:bg-black/10"
             >
               <X className="h-4 w-4" />
             </button>

@@ -72,8 +72,13 @@ function getCookie(name: string): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+// Google's widget still uses the old code for Hebrew
+const toGoogle = (code: string) => (code === "he" ? "iw" : code);
+const fromGoogle = (code: string) => (code === "iw" ? "he" : code);
+const LANG_EVENT = "app-language";
+
 export function setLangCookie(targetCode: string) {
-  const value = `/${PAGE_LANGUAGE}/${targetCode}`;
+  const value = `/${PAGE_LANGUAGE}/${toGoogle(targetCode)}`;
   const oneYear = 60 * 60 * 24 * 365;
   document.cookie = `${COOKIE_NAME}=${value}; path=/; max-age=${oneYear}`;
   const host = window.location.hostname;
@@ -148,8 +153,8 @@ function loadGoogleTranslateScript() {
 function applyGoogleLang(code: string, force = false): boolean {
   const combo = document.querySelector<HTMLSelectElement>(".goog-te-combo");
   if (!combo || combo.options.length <= 1) return false;
-  if (combo.value === code && !force) return true;
-  combo.value = code;
+  if (combo.value === toGoogle(code) && !force) return true;
+  combo.value = toGoogle(code);
   combo.dispatchEvent(new Event("change", { bubbles: true }));
   return true;
 }
@@ -180,6 +185,26 @@ function forceRetranslate(code: string) {
   applyGoogleLang(code, true);
 }
 
+/**
+ * Changes the language from anywhere in the app. The floating switcher hears about it,
+ * so it never re-applies the previous language over the new one.
+ * For English the caller should reload, which restores the original page.
+ */
+export function changeLanguage(code: string) {
+  try {
+    localStorage.setItem(USER_CHOICE_KEY, "1");
+    localStorage.setItem("pref:lang", JSON.stringify(code));
+  } catch {
+    /* storage blocked */
+  }
+  clearLangCookie();
+  document.documentElement.setAttribute("lang", code);
+  window.dispatchEvent(new CustomEvent(LANG_EVENT, { detail: code }));
+  if (code === PAGE_LANGUAGE) return;
+  setLangCookie(code);
+  applyAndVerify(code);
+}
+
 type EngineState = "loading" | "ready" | "failed";
 
 export default function LanguageSwitcher() {
@@ -202,6 +227,13 @@ export default function LanguageSwitcher() {
     currentRef.current = code;
     setCurrent(code);
   };
+
+  // A change made in Settings
+  useEffect(() => {
+    const onChange = (e: Event) => setLang((e as CustomEvent<string>).detail);
+    window.addEventListener(LANG_EVENT, onChange);
+    return () => window.removeEventListener(LANG_EVENT, onChange);
+  }, []);
 
   // Engine readiness: only enable languages once Google's dropdown has options.
   useEffect(() => {
@@ -270,7 +302,7 @@ export default function LanguageSwitcher() {
     // Re-apply translation state on load/refresh.
     const cookieVal = getCookie(COOKIE_NAME);
     if (cookieVal) {
-      const to = cookieVal.split("/")[2];
+      const to = fromGoogle(cookieVal.split("/")[2] || "");
       if (to && to !== PAGE_LANGUAGE) {
         setLang(to);
         document.documentElement.setAttribute("lang", to);
@@ -331,16 +363,9 @@ export default function LanguageSwitcher() {
   function selectLanguage(code: string) {
     setOpen(false);
     if (code === current) return;
-    localStorage.setItem(USER_CHOICE_KEY, "1");
-    setLang(code);
-    document.documentElement.setAttribute("lang", code);
-
-    if (code === PAGE_LANGUAGE) {
-      clearLangCookie();
-    } else {
-      setLangCookie(code);
-    }
-    applyAndVerify(code);
+    changeLanguage(code);
+    // English: the cookie is cleared, so just undo the translation in place
+    if (code === PAGE_LANGUAGE) applyAndVerify(code);
   }
 
   // Hides the button only. The current language stays applied.
@@ -428,7 +453,7 @@ export default function LanguageSwitcher() {
               type="button"
               onClick={dismiss}
               aria-label="Hide language selector"
-              className="absolute -top-2 -left-2 flex h-5 w-5 items-center justify-center rounded-full border border-white/20 bg-black/85 text-white shadow hover:bg-black"
+              className="tap absolute -top-2 -left-2 flex h-5 w-5 items-center justify-center rounded-full border border-white/20 bg-black/85 text-white shadow hover:bg-black"
             >
               <X className="h-3 w-3" />
             </button>

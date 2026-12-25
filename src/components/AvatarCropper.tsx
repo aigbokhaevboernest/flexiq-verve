@@ -86,7 +86,7 @@ export const AvatarCropper = ({
         <ZoomOut className="h-4 w-4 text-muted-foreground" />
         <input type="range" min={1} max={3} step={0.01} value={zoom} onChange={(e) => changeZoom(Number(e.target.value))} aria-label="Zoom" className="h-2 flex-1 cursor-pointer accent-primary" />
         <ZoomIn className="h-4 w-4 text-muted-foreground" />
-        <button type="button" onClick={() => { setZoom(1); setOff({ x: 0, y: 0 }); }} aria-label="Reset" className="flex h-8 w-8 items-center justify-center rounded-full bg-muted active:scale-95">
+        <button type="button" onClick={() => { setZoom(1); setOff({ x: 0, y: 0 }); }} aria-label="Reset" className="tap flex h-8 w-8 items-center justify-center rounded-full bg-muted active:scale-95">
           <RotateCcw className="h-4 w-4" />
         </button>
       </div>

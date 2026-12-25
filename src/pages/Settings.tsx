@@ -36,7 +36,7 @@ import {
 } from "@/components/SettingsWidgets";
 import { readLoginActivity, recordLoginActivity } from "@/lib/loginActivity";
 import { TierRequestCard } from "@/components/TierRequestCard";
-import { setLangCookie, clearLangCookie } from "@/components/LanguageSwitcher";
+import { changeLanguage } from "@/components/LanguageSwitcher";
 
 type SView = View | "tier";
 const sb = supabase as any;
@@ -48,20 +48,10 @@ const OPT = "bg-card text-foreground";
 
 const POPULAR_CURRENCIES = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR", "CAD", "AUD", "INR", "AED", "CNY", "JPY"];
 
-// Applies the language right away through the Google Translate widget (no refresh)
+// Applies the language right away. False means the page must reload (back to English).
 const applyLanguage = (code: string) => {
-  try { localStorage.setItem("lang_user_choice", code); } catch { /* ignore */ }
-  // Same cookie handling as the floating switcher, so the two never disagree.
-  clearLangCookie();
-  if (code === "en") return false; // the caller reloads, which restores the original English page
-  setLangCookie(code);
-  const combo = document.querySelector<HTMLSelectElement>("select.goog-te-combo");
-  if (combo) {
-    combo.value = code;
-    combo.dispatchEvent(new Event("change"));
-    return true;
-  }
-  return false; // widget not mounted on this page
+  changeLanguage(code);
+  return code !== "en";
 };
 
 const slide = {
