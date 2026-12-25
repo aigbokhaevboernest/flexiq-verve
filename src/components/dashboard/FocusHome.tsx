@@ -52,25 +52,24 @@ export const FocusHome = ({
   onSwitch,
   children,
 }: HeroProps) => (
+  <>
   <section
     aria-label="Total balance"
     data-focus-hero
-    // Bleeds to the edges of the page and up to the top bar, so there is no box around it
-    className="relative -mx-4 -mt-4 text-white sm:-mx-6 sm:-mt-6 lg:-mx-8 lg:-mt-8"
+    // Bleeds to the edges of the page and up to the top bar; the bottom edge is a clear curve
+    className="relative -mx-4 -mt-4 overflow-hidden rounded-b-[36px] text-white sm:-mx-6 sm:-mt-6 lg:-mx-8 lg:-mt-8"
   >
     <div
       aria-hidden
       className="absolute inset-0"
       style={{
-        // Theme colour behind the content, then a long soft fade to transparent: it lands exactly on
-        // whatever the page background is, so there is no edge where the hero ends.
         background:
-          "linear-gradient(180deg, hsl(var(--card-surface-dark)) 0%, hsl(var(--card-surface)) 42%, hsl(var(--card-surface)) calc(100% - 190px), hsl(var(--card-surface) / 0.72) calc(100% - 140px), hsl(var(--card-surface) / 0.4) calc(100% - 90px), hsl(var(--card-surface) / 0.14) calc(100% - 45px), hsl(var(--card-surface) / 0) 100%)",
+          "linear-gradient(180deg, hsl(var(--card-surface-dark)) 0%, hsl(var(--card-surface)) 100%)",
       }}
     />
 
     {/* Same side padding as the page, then the same max width as the sections below it */}
-    <div className="relative px-4 pb-[110px] pt-6 sm:px-6 lg:px-8">
+    <div className="relative px-4 pb-[84px] pt-6 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-6xl">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 truncate text-sm text-white/75">
@@ -99,13 +98,13 @@ export const FocusHome = ({
           </div>
         </div>
 
-        <p className="mt-6 text-sm font-medium text-white/70">
+        <p className="mt-6 text-center text-sm font-medium text-white/70">
           Total available
         </p>
 
         {/* Fixed-height slot: showing or hiding the amount never moves what is below it */}
         <div
-          className="mt-1 flex h-14 items-center overflow-hidden tabular-nums"
+          className="mt-1 flex h-14 items-center justify-center overflow-hidden text-center tabular-nums"
           translate="no"
         >
           {!balanceKnown ? (
@@ -121,7 +120,7 @@ export const FocusHome = ({
           )}
         </div>
 
-        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm capitalize text-white/70">
+        <p className="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm capitalize text-white/70">
           <Landmark className="h-3.5 w-3.5" />
           <span>{accountType || "Personal"}</span>
           <span className="text-white/40">·</span>
@@ -136,13 +135,15 @@ export const FocusHome = ({
           )}
         </p>
 
-        {/* Quick actions sit straight under the balance */}
-        <div className="mt-6 grid max-w-md grid-cols-4 gap-2 sm:gap-4">
-          {children}
-        </div>
       </div>
     </div>
   </section>
+
+  {/* Quick actions float over the hero's curved edge */}
+  <div className="relative z-10 mx-auto -mt-14 grid max-w-md grid-cols-4 gap-2 rounded-3xl border border-border/50 bg-card px-2 pb-4 pt-4 shadow-xl shadow-black/10 sm:gap-4">
+    {children}
+  </div>
+  </>
 );
 
 /** One quick action: a round icon button with its label underneath */
@@ -165,13 +166,13 @@ export const HeroAction = ({
     <span
       className={`flex h-14 w-14 items-center justify-center rounded-full transition-transform group-active:scale-90 ${
         primary
-          ? "bg-white text-[hsl(var(--card-surface-darker))] shadow-lg shadow-black/15"
-          : "bg-white/20 text-white ring-1 ring-white/25 group-hover:bg-white/30"
+          ? "bg-primary text-primary-foreground shadow-md shadow-primary/30"
+          : "bg-primary/10 text-primary group-hover:bg-primary/15"
       }`}
     >
       <Icon className="h-[22px] w-[22px]" />
     </span>
-    <span className="whitespace-nowrap text-xs font-medium text-white">
+    <span className="whitespace-nowrap text-xs font-semibold text-foreground">
       {label}
     </span>
   </span>

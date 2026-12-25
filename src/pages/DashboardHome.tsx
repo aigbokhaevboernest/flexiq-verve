@@ -470,8 +470,27 @@ const DashboardHome = () => {
           })}
         </FocusHome>
 
-        {/* Pulled up into the hero's fade so the two read as one page */}
-        <div className="relative -mt-20 space-y-6">
+        <div className="relative mt-6 space-y-6">
+          {/* Money in / out / net as three chips */}
+          <Link to="/dashboard/transactions" className="grid grid-cols-3 gap-2.5">
+            {[
+              { label: "Money in", value: Number(stats?.inSum ?? 0), tone: "text-success" },
+              { label: "Money out", value: Math.abs(Number(stats?.outSum ?? 0)), tone: "" },
+              { label: "Net", value: Number(stats?.net ?? 0), tone: "" },
+            ].map((x) => (
+              <span key={x.label} className="min-w-0 rounded-2xl border border-border/50 bg-card p-3">
+                <span className="block text-xs text-muted-foreground">{x.label}</span>
+                {statsLoading || !stats ? (
+                  <Skeleton className="mt-1 h-4 w-16" />
+                ) : (
+                  <span translate="no" className={`notranslate mt-1 block break-words text-sm font-bold tabular-nums ${x.tone}`}>
+                    {hidden ? "••••" : formatMoney(x.value, currency || "USD")}
+                  </span>
+                )}
+              </span>
+            ))}
+          </Link>
+
           <Link
             to="/dashboard/cards"
             className="flex items-center gap-3 rounded-2xl border border-border/50 bg-background p-4 text-sm"
@@ -523,53 +542,53 @@ const DashboardHome = () => {
             </div>
           )}
 
-          {/* All-time totals in one slim row */}
-          <Link to="/dashboard/transactions" className="grid grid-cols-3 gap-2 rounded-2xl bg-muted/50 p-4">
-            {[
-              { label: "Money in", value: Number(stats?.inSum ?? 0), tone: "text-success" },
-              { label: "Money out", value: Math.abs(Number(stats?.outSum ?? 0)), tone: "" },
-              { label: "Net", value: Number(stats?.net ?? 0), tone: "" },
-            ].map((x) => (
-              <span key={x.label} className="min-w-0">
-                <span className="block text-xs text-muted-foreground">{x.label}</span>
-                {statsLoading || !stats ? (
-                  <Skeleton className="mt-1 h-4 w-16" />
-                ) : (
-                  <span translate="no" className={`notranslate block break-words text-sm font-bold tabular-nums ${x.tone}`}>
-                    {hidden ? "••••" : formatMoney(x.value, currency || "USD")}
-                  </span>
-                )}
-              </span>
-            ))}
-            <span className="col-span-3 text-[11px] text-muted-foreground">All time</span>
-          </Link>
-
           <section aria-label="Recent activity">
             <SectionTitle title="Recent activity" to="/dashboard/transactions" linkLabel="View all" />
-            <div className="divide-y divide-border/60">
-              {(txs || []).length === 0 && (
-                <p className="py-3 text-sm text-muted-foreground">No transactions yet.</p>
-              )}
-              {(txs || []).slice(0, 3).map((t: any) => {
-                const positive = txDirection(t) === "in";
-                return (
-                  <div key={t.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">
-                        {t.description || t.recipient_name || (positive ? "Credit" : "Debit")}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {new Date(t.created_at).toLocaleDateString()} · {TX_STATUS[txStatusKey(t)].label}
-                      </p>
-                    </div>
-                    <span translate="no" className={`notranslate shrink-0 font-bold tabular-nums ${positive ? "text-success" : ""}`}>
-                      {positive ? "+" : "−"}
-                      {hidden ? "••••" : formatMoney(Math.abs(Number(t.amount)), t.currency || currency || "USD")}
-                    </span>
+            {(txs || []).length === 0 && (
+              <p className="py-3 text-sm text-muted-foreground">No transactions yet.</p>
+            )}
+            {(() => {
+              const dayLabel = (iso: string) => {
+                const d = new Date(iso);
+                const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+                const diff = Math.round((startOf(new Date()) - startOf(d)) / 86400000);
+                return diff === 0 ? "Today" : diff === 1 ? "Yesterday" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+              };
+              const groups: { label: string; rows: any[] }[] = [];
+              (txs || []).slice(0, 5).forEach((t: any) => {
+                const label = dayLabel(t.created_at);
+                const last = groups[groups.length - 1];
+                if (last && last.label === label) last.rows.push(t);
+                else groups.push({ label, rows: [t] });
+              });
+              return groups.map((g) => (
+                <div key={g.label} className="mb-4 last:mb-0">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g.label}</p>
+                  <div className="divide-y divide-border/60 rounded-2xl border border-border/50 bg-card px-4">
+                    {g.rows.map((t: any) => {
+                      const positive = txDirection(t) === "in";
+                      return (
+                        <div key={t.id} className="flex items-center gap-3 py-3.5 text-sm">
+                          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${positive ? "bg-success/15 text-success" : "bg-muted text-foreground/70"}`}>
+                            {positive ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-semibold">
+                              {t.description || t.recipient_name || (positive ? "Credit" : "Debit")}
+                            </p>
+                            <p className="text-xs text-muted-foreground">{TX_STATUS[txStatusKey(t)].label}</p>
+                          </div>
+                          <span translate="no" className={`notranslate shrink-0 font-bold tabular-nums ${positive ? "text-success" : ""}`}>
+                            {positive ? "+" : "−"}
+                            {hidden ? "••••" : formatMoney(Math.abs(Number(t.amount)), t.currency || currency || "USD")}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
+                </div>
+              ));
+            })()}
           </section>
         </div>
       </div>
