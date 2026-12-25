@@ -28,7 +28,7 @@ import { usePasskey } from "@/lib/passkey";
 import { toast as sonnerToast } from "sonner";
 import {
   ADMIN_EMAIL, usePref, Toggle, Row, Group, Segmented, SubHeader,
-  LANGS, POPULAR_LANGS, MORE_LANGS, popularCodes, type View,
+  LANGS, POPULAR_LANGS, MORE_LANGS, type View,
 } from "./settingsHelpers";
 import { ChangePinModal, ForgotPinModal, Modal } from "@/components/PinModals";
 import {
@@ -606,14 +606,6 @@ const Settings = () => {
     </>
   );
 
-  const allLangs = useMemo(() => {
-    const seen = new Set<string>();
-    const rest = [...(MORE_LANGS as any[]), ...(LANGS as any[])]
-      .filter((l) => !popularCodes.has(l.code) && !seen.has(l.code) && seen.add(l.code))
-      .sort((a, b) => String(a.label).localeCompare(String(b.label)));
-    return rest;
-  }, []);
-
   const allCurrencies = useMemo(() => {
     const byCode = new Map((currencies as any[]).map((c) => [c.code, c]));
     const top = POPULAR_CURRENCIES.map((c) => byCode.get(c)).filter(Boolean) as any[];
@@ -634,8 +626,8 @@ const Settings = () => {
             toast({ title: "Language updated", description: LANGS.find((l) => l.code === code)?.label });
             if (!applied) window.setTimeout(() => window.location.reload(), 350); // translate widget not on this page
           }}>
-            <optgroup label="Popular">{POPULAR_LANGS.map((l) => <option className={OPT} key={l.code} value={l.code}>{l.label}</option>)}</optgroup>
-            <optgroup label="All languages A–Z">{allLangs.map((l: any) => <option className={OPT} key={l.code} value={l.code}>{l.label}</option>)}</optgroup>
+            <optgroup label="Popular">{POPULAR_LANGS.map((l) => <option className={OPT} key={l.code} value={l.code}>{l.flag} {l.label}</option>)}</optgroup>
+            <optgroup label="More languages">{MORE_LANGS.map((l) => <option className={OPT} key={l.code} value={l.code}>{l.flag} {l.label}</option>)}</optgroup>
           </select>
           <p className="text-xs text-muted-foreground">Applies right away. Switching back to English reloads the page.</p>
         </div>

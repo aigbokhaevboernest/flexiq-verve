@@ -101,25 +101,53 @@ export const SubHeader = ({ title, subtitle, onBack }: { title: string; subtitle
 );
 
 export const POPULAR_LANGS = [
-  { code: "en", label: "English" }, { code: "es", label: "Español" }, { code: "fr", label: "Français" },
-  { code: "pt", label: "Português" }, { code: "de", label: "Deutsch" }, { code: "ar", label: "العربية" },
-  { code: "zh-CN", label: "中文 (简体)" }, { code: "hi", label: "हिन्दी" }, { code: "ha", label: "Hausa" },
-  { code: "yo", label: "Yorùbá" }, { code: "ig", label: "Igbo" }, { code: "sw", label: "Kiswahili" },
+  { code: "en", label: "English", flag: "🇺🇸" },
+  { code: "es", label: "Español", flag: "🇪🇸" },
+  { code: "fr", label: "Français", flag: "🇫🇷" },
+  { code: "de", label: "Deutsch", flag: "🇩🇪" },
+  { code: "it", label: "Italiano", flag: "🇮🇹" },
+  { code: "pt", label: "Português", flag: "🇵🇹" },
+  { code: "nl", label: "Nederlands", flag: "🇳🇱" },
+  { code: "pl", label: "Polski", flag: "🇵🇱" },
+  { code: "hu", label: "Magyar", flag: "🇭🇺" },
+  { code: "ro", label: "Română", flag: "🇷🇴" },
+  { code: "sv", label: "Svenska", flag: "🇸🇪" },
+  { code: "el", label: "Ελληνικά", flag: "🇬🇷" },
+  { code: "cs", label: "Čeština", flag: "🇨🇿" },
+  { code: "uk", label: "Українська", flag: "🇺🇦" },
+  { code: "ru", label: "Русский", flag: "🇷🇺" },
+  { code: "tr", label: "Türkçe", flag: "🇹🇷" },
+  { code: "ar", label: "العربية", flag: "🇸🇦" },
+  { code: "he", label: "עברית", flag: "🇮🇱" },
+  { code: "hi", label: "हिन्दी", flag: "🇮🇳" },
+  { code: "bn", label: "বাংলা", flag: "🇧🇩" },
+  { code: "zh-CN", label: "中文 (简体)", flag: "🇨🇳" },
+  { code: "ja", label: "日本語", flag: "🇯🇵" },
+  { code: "ko", label: "한국어", flag: "🇰🇷" },
+  { code: "vi", label: "Tiếng Việt", flag: "🇻🇳" },
+  { code: "th", label: "ไทย", flag: "🇹🇭" },
+  { code: "id", label: "Bahasa Indonesia", flag: "🇮🇩" },
+  { code: "sw", label: "Kiswahili", flag: "🇰🇪" },
 ];
+// Listed in this order, after the ones above
 export const MORE_LANGS = [
-  { code: "af", label: "Afrikaans" }, { code: "am", label: "Amharic" }, { code: "az", label: "Azerbaijani" },
-  { code: "be", label: "Belarusian" }, { code: "bg", label: "Bulgarian" }, { code: "bn", label: "বাংলা" },
-  { code: "cs", label: "Čeština" }, { code: "da", label: "Danish" }, { code: "el", label: "Ελληνικά" },
-  { code: "fi", label: "Finnish" }, { code: "he", label: "עברית" }, { code: "hr", label: "Croatian" },
-  { code: "hu", label: "Magyar" }, { code: "id", label: "Bahasa Indonesia" }, { code: "it", label: "Italiano" },
-  { code: "ja", label: "日本語" }, { code: "ko", label: "한국어" }, { code: "nl", label: "Nederlands" },
-  { code: "no", label: "Norwegian" }, { code: "pl", label: "Polski" }, { code: "ro", label: "Română" },
-  { code: "ru", label: "Русский" }, { code: "sv", label: "Svenska" }, { code: "th", label: "ไทย" },
-  { code: "tr", label: "Türkçe" }, { code: "uk", label: "Українська" }, { code: "ur", label: "Urdu" },
-  { code: "vi", label: "Tiếng Việt" }, { code: "zu", label: "Zulu" },
-].sort((a, b) => a.label.localeCompare(b.label));
+  { code: "af", label: "Afrikaans", flag: "🇿🇦" },
+  { code: "am", label: "Amharic", flag: "🇪🇹" },
+  { code: "az", label: "Azerbaijani", flag: "🇦🇿" },
+  { code: "be", label: "Belarusian", flag: "🇧🇾" },
+  { code: "bg", label: "Bulgarian", flag: "🇧🇬" },
+  { code: "hr", label: "Croatian", flag: "🇭🇷" },
+  { code: "da", label: "Danish", flag: "🇩🇰" },
+  { code: "fi", label: "Finnish", flag: "🇫🇮" },
+  { code: "no", label: "Norwegian", flag: "🇳🇴" },
+  { code: "ur", label: "Urdu", flag: "🇵🇰" },
+  { code: "zu", label: "Zulu", flag: "🇿🇦" },
+  { code: "ha", label: "Hausa", flag: "🇳🇬" },
+  { code: "yo", label: "Yorùbá", flag: "🇳🇬" },
+  { code: "ig", label: "Igbo", flag: "🇳🇬" },
+];
 export const popularCodes = new Set(POPULAR_LANGS.map((l) => l.code));
-export const LANGS = [...POPULAR_LANGS, ...MORE_LANGS.filter((l) => !popularCodes.has(l.code))];
+export const LANGS = [...POPULAR_LANGS, ...MORE_LANGS];
 
 export const SELECT_CLS =
   "mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring [color-scheme:light_dark] [&_option]:bg-background [&_option]:text-foreground";
