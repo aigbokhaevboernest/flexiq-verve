@@ -1,3 +1,4 @@
+import { PageSkeleton } from "@/components/PageSkeleton";
 import { useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -221,6 +222,8 @@ const Profile = () => {
     setVerifyOpen(false);
     navigate("/dashboard/kyc");
   };
+
+  if (!profile) return <PageSkeleton />;
 
   return (
     <div className="space-y-6">
