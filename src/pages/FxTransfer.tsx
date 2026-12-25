@@ -1,3 +1,4 @@
+import { PageSkeleton } from "@/components/PageSkeleton";
 import { useFrozenGuard } from "@/hooks/useFrozenGuard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
@@ -320,6 +321,8 @@ Flexiq Verve Support Team`,
     from,
     ...rates.map((r: any) => r.quote_currency),
   ])).sort();
+
+  if (!account) return <PageSkeleton />;
 
   return (
     <div className="space-y-6">
