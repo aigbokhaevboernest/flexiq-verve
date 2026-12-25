@@ -44,53 +44,90 @@ type Props = {
   onSave: (style: HomeStyle) => void;
 };
 
-/* Tiny drawings of each home screen, so people see what they are choosing */
+/* Miniature copies of the two real home screens (same layout, scaled down) */
+const GRAD = "linear-gradient(180deg, hsl(var(--card-surface-dark)) 0%, hsl(var(--card-surface)) 100%)";
+
+const MiniActions = ({ onCard }: { onCard: boolean }) => (
+  <div className="grid grid-cols-4 gap-0.5 text-center text-[5px] font-semibold">
+    {["Send", "Add money", "Bills", "Convert"].map((l, i) => (
+      <div key={l}>
+        <div
+          className={`mx-auto mb-0.5 h-[18px] w-[18px] rounded-full ${
+            onCard ? (i === 0 ? "bg-primary" : "bg-primary/15") : i === 0 ? "bg-white" : "bg-white/25"
+          }`}
+        />
+        <span className={onCard ? "text-foreground" : "text-white"}>{l}</span>
+      </div>
+    ))}
+  </div>
+);
+
 const StandardPreview = () => (
-  <div className="h-full w-full space-y-1.5 bg-background p-2">
-    <div className="h-1.5 w-10 rounded bg-muted-foreground/30" />
-    <div className="h-2.5 w-20 rounded bg-foreground/70" />
-    <div className="rounded-lg border border-border bg-card p-1.5">
-      <div className="h-1.5 w-8 rounded bg-muted-foreground/30" />
-      <div className="mt-1 h-3 w-16 rounded bg-primary/70" />
-      <div className="mt-1.5 flex gap-1">
-        <div className="h-3 flex-1 rounded bg-primary/20" />
-        <div className="h-3 flex-1 rounded bg-primary/20" />
-        <div className="h-3 flex-1 rounded bg-primary/20" />
+  <div aria-hidden className="h-full w-full space-y-1.5 bg-background px-2 pt-2 text-foreground">
+    <div className="flex items-center justify-between">
+      <div className="h-1 w-3 rounded bg-foreground/60" />
+      <div className="h-3 w-3 rounded-full bg-primary/20" />
+    </div>
+    <div>
+      <p className="text-[5px] text-muted-foreground">Welcome back, Julian</p>
+      <p className="text-[8px] font-bold leading-tight">Your financial overview</p>
+    </div>
+    <div className="rounded-lg p-1.5 text-white" style={{ background: GRAD }}>
+      <p className="text-[6px] font-semibold">Checking</p>
+      <p className="text-[5px] text-white/70">Available balance</p>
+      <p className="mb-1.5 text-[11px] font-bold leading-tight">$8,152.32</p>
+      <div className="rounded-md bg-white/15 p-1">
+        <MiniActions onCard={false} />
       </div>
     </div>
-    <div className="grid grid-cols-2 gap-1">
-      <div className="h-6 rounded-md bg-muted" />
-      <div className="h-6 rounded-md bg-muted" />
+    <div className="mx-auto h-1 w-6 rounded bg-primary/50" />
+    <div className="rounded-lg border border-border bg-card p-1.5">
+      <p className="text-[5px] text-muted-foreground">Virtual debit</p>
+      <div className="mt-1 h-5 rounded bg-muted" />
     </div>
-    <div className="h-1.5 w-full rounded bg-muted" />
-    <div className="h-1.5 w-4/5 rounded bg-muted" />
   </div>
 );
 
 const ClassicPreview = () => (
-  <div className="h-full w-full bg-background">
-    <div
-      className="px-2 pb-6 pt-2"
-      style={{
-        background:
-          "linear-gradient(180deg, hsl(var(--card-surface-dark)), hsl(var(--card-surface)) 60%, hsl(var(--card-surface) / 0))",
-      }}
-    >
-      <div className="h-1.5 w-12 rounded bg-white/50" />
-      <div className="mt-2 h-3.5 w-20 rounded bg-white" />
-      <div className="mt-2 flex justify-between px-1">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className={`h-4 w-4 rounded-full ${i === 0 ? "bg-white" : "bg-white/35"}`} />
-        ))}
+  <div aria-hidden className="h-full w-full bg-background text-foreground">
+    <div className="rounded-b-2xl px-2 pb-6 pt-2 text-center text-white" style={{ background: GRAD }}>
+      <div className="flex items-center justify-between">
+        <div className="h-1 w-3 rounded bg-white/70" />
+        <div className="h-3 w-3 rounded-full bg-white/25" />
       </div>
+      <p className="mt-1.5 text-left text-[5px] text-white/80">Welcome back, Julian</p>
+      <p className="mt-1 text-[5px] text-white/75">Total available</p>
+      <p className="text-[13px] font-bold leading-tight">$8,152.32</p>
+      <p className="text-[5px] text-white/70">Checking · •••• 8312</p>
     </div>
-    <div className="space-y-1.5 px-2">
-      <div className="h-4 rounded-md border border-border bg-card" />
-      <div className="flex gap-1">
-        <div className="h-8 flex-1 rounded-md bg-muted" />
-        <div className="h-8 flex-1 rounded-md bg-muted" />
-      </div>
-      <div className="h-1.5 w-full rounded bg-muted" />
+    <div className="relative -mt-4 mx-2 rounded-lg border border-border/60 bg-card p-1 shadow-md">
+      <MiniActions onCard />
+    </div>
+    <div className="mx-2 mt-1.5 grid grid-cols-3 gap-0.5">
+      {[["Money in", "$81.9k"], ["Money out", "$10k"], ["Net", "$71.9k"]].map(([l, v]) => (
+        <div key={l} className="rounded-md border border-border/60 bg-card p-1">
+          <p className="text-[4px] text-muted-foreground">{l}</p>
+          <p className="text-[6px] font-bold">{v}</p>
+        </div>
+      ))}
+    </div>
+    <p className="mx-2 mt-1.5 text-[6px] font-bold">Wallets</p>
+    <div className="mx-2 mt-0.5 grid grid-cols-2 gap-1">
+      {[["EUR", "€382.48"], ["CAD", "CA$432.54"]].map(([c, v]) => (
+        <div key={c} className="rounded-md border border-border/60 bg-card p-1">
+          <p className="text-[5px] font-semibold">{c}</p>
+          <p className="mt-1 text-[6px] font-bold">{v}</p>
+        </div>
+      ))}
+    </div>
+    <p className="mx-2 mt-1.5 text-[6px] font-bold">Recent activity</p>
+    <div className="mx-2 mt-0.5 rounded-md border border-border/60 bg-card px-1">
+      {["Bought 0.0407 BTC", "Wire from Northwind"].map((t) => (
+        <div key={t} className="flex items-center gap-1 border-b border-border/50 py-1 last:border-0">
+          <span className="h-2.5 w-2.5 rounded-full bg-muted" />
+          <span className="text-[5px] font-semibold">{t}</span>
+        </div>
+      ))}
     </div>
   </div>
 );
@@ -113,7 +150,7 @@ const Option = ({
     className="group flex flex-col items-center gap-2 text-center focus:outline-none"
   >
     <span
-      className={`relative block h-44 w-full overflow-hidden rounded-2xl border-2 transition ${
+      className={`relative block h-72 w-full overflow-hidden rounded-2xl border-2 transition ${
         selected ? "border-primary shadow-md" : "border-border opacity-80 group-hover:opacity-100"
       }`}
     >
