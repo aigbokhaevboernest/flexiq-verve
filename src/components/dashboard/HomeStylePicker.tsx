@@ -1,8 +1,40 @@
 import { useEffect, useState } from "react";
-import { Check } from "lucide-react";
+import { ArrowLeftRight, Check } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 export type HomeStyle = "classic" | "focus";
+
+export const HOME_STYLE_KEY = "flexiq:home-style";
+export const readHomeStyle = (): HomeStyle => {
+  try { return localStorage.getItem(HOME_STYLE_KEY) === "focus" ? "focus" : "classic"; } catch { return "classic"; }
+};
+export const writeHomeStyle = (s: HomeStyle) => {
+  try { localStorage.setItem(HOME_STYLE_KEY, s); } catch { /* ignore */ }
+};
+
+/** Small round switch button. Shows its label for a few seconds, then collapses to just the icon. */
+export const HomeStyleButton = ({ label, onClick, tone }: { label: string; onClick: () => void; tone: "light" | "dark" }) => {
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    if (!open) return;
+    const t = window.setTimeout(() => setOpen(false), 3000);
+    return () => window.clearTimeout(t);
+  }, [open]);
+  return (
+    <button
+      type="button"
+      aria-label={`Switch to ${label} home`}
+      onClick={() => { setOpen(true); onClick(); }}
+      onMouseEnter={() => setOpen(true)}
+      className={`flex h-9 items-center overflow-hidden rounded-full border text-xs font-semibold transition-all duration-300 active:scale-95 ${
+        tone === "dark" ? "border-white/30 text-white hover:bg-white/15" : "border-border text-foreground/80 hover:bg-muted"
+      } ${open ? "gap-1.5 px-3" : "w-9 justify-center px-0 opacity-70"}`}
+    >
+      <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
+      {open && <span className="whitespace-nowrap">{label}</span>}
+    </button>
+  );
+};
 
 type Props = {
   open: boolean;

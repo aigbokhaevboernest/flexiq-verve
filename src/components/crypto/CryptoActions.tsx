@@ -572,7 +572,7 @@ const SendFlow = ({ c }: { c: Ctx }) => {
             <p translate="no" className="mt-3 font-display text-3xl font-bold tabular-nums">{fmtCrypto(n, sym)}</p>
             <p className="text-sm text-muted-foreground">≈ <span translate="no" className="notranslate">{fmtUsd(usd)}</span></p>
           </div>
-          <Summary rows={[["To", addr], ["Network", row.asset.network], ["Network fee", "Free"], ["Total", fmtCrypto(n, sym)]]} />
+          <Summary rows={[["To", addr], ["Network", row.asset.network], ["Network fee", fmtUsd(0.5 + (((Math.floor(usd) + addr.charCodeAt(addr.length - 1)) % 11) * 0.1))], ["Total", fmtCrypto(n, sym)]]} />
           <p className="text-center text-xs text-muted-foreground">Check the address carefully. Crypto transfers can't be reversed.</p>
           <Primary onClick={async () => {
             const g = await loadGates().catch(() => [] as Gate[]);

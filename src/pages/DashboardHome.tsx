@@ -44,7 +44,7 @@ import {
   AccountsStrip,
   SectionTitle,
 } from "@/components/dashboard/FocusHome";
-import HomeStylePicker from "@/components/dashboard/HomeStylePicker";
+import HomeStylePicker, { HomeStyleButton } from "@/components/dashboard/HomeStylePicker";
 
 const STYLE_KEY = "flexiq:home-style";
 
@@ -579,10 +579,8 @@ const DashboardHome = () => {
   const renderClassic = () => (
     <div className="space-y-6">
       <div className="relative">
-        <button type="button" onClick={switchStyle} className="absolute right-0 top-0 flex h-9 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-semibold">
-          <ArrowLeftRight className="h-3.5 w-3.5" /> Classic
-        </button>
-        <p className="pr-24 text-sm text-muted-foreground">
+        <div className="absolute right-0 top-0"><HomeStyleButton label="Classic" tone="light" onClick={switchStyle} /></div>
+        <p className="pr-14 text-sm text-muted-foreground">
           {firstName ? (
             <>Welcome back, {firstName} 👋</>
           ) : profileReady ? (

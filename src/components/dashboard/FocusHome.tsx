@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowLeftRight,
   ChevronRight,
   Eye,
   EyeOff,
@@ -11,6 +10,7 @@ import {
   Snowflake,
   TrendingUp,
 } from "lucide-react";
+import { HomeStyleButton } from "@/components/dashboard/HomeStylePicker";
 import FitAmount from "@/components/FitAmount";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -83,13 +83,7 @@ export const FocusHome = ({
             )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={onSwitch}
-              className="flex h-9 items-center gap-1.5 rounded-full border border-white/30 px-3 text-xs font-semibold transition-colors hover:bg-white/15 active:scale-95"
-            >
-              <ArrowLeftRight className="h-3.5 w-3.5" /> Standard
-            </button>
+            <HomeStyleButton label="Standard" tone="dark" onClick={onSwitch} />
             <button
               type="button"
               onClick={onToggleHidden}

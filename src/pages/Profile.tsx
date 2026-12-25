@@ -16,6 +16,7 @@ import { useProfile, useAccount, useVerification, useIsAdmin, formatMoney } from
 import { useTotalBalance } from "@/hooks/useTotalBalance";
 import { useTier } from "@/hooks/useTier";
 import { ProfileHeader, TierBadge } from "@/components/SettingsWidgets";
+import HomeStylePicker, { readHomeStyle, writeHomeStyle, type HomeStyle } from "@/components/dashboard/HomeStylePicker";
 import { AvatarCropper } from "@/components/AvatarCropper";
 import {
   Settings as SettingsIcon,
@@ -37,6 +38,7 @@ import {
   Headphones,
   Lock,
   Clock,
+  LayoutDashboard,
 } from "lucide-react";
 import { useDailyLimit } from "@/hooks/useDailyLimit";
 import { Flag } from "@/lib/walletCurrencies";
@@ -131,6 +133,8 @@ const Profile = () => {
   const { data: account } = useAccount();
   const { total: totalBalance } = useTotalBalance();
   const { data: verification } = useVerification();
+  const [styleOpen, setStyleOpen] = useState(false);
+  const [homeStyle, setHomeStyle] = useState<HomeStyle>(readHomeStyle);
   const { data: isAdmin } = useIsAdmin();
   const { data: tierData } = useTier();
   const { toast } = useToast();
@@ -429,7 +433,26 @@ const Profile = () => {
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          onClick={() => setStyleOpen(true)}
+          className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-muted/50 px-4 py-3 text-left text-sm font-semibold transition hover:bg-muted active:scale-[0.99]"
+        >
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <LayoutDashboard className="h-4 w-4" />
+          </span>
+          <span className="mr-auto">Home screen style</span>
+          <span className="text-xs font-medium text-muted-foreground">{homeStyle === "focus" ? "Classic" : "Standard"}</span>
+          <ArrowRight className="h-4 w-4 text-muted-foreground" />
+        </button>
       </Card>
+
+      <HomeStylePicker
+        open={styleOpen}
+        current={homeStyle}
+        onClose={() => setStyleOpen(false)}
+        onSave={(st) => { writeHomeStyle(st); setHomeStyle(st); setStyleOpen(false); }}
+      />
 
       <AvatarCropper file={cropFile} busy={uploading} onCancel={() => setCropFile(null)} onDone={(b) => void uploadCropped(b)} />
 
