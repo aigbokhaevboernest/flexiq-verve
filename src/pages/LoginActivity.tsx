@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Clock, Globe, Loader2, MapPin, Monitor, ShieldCheck, Smartphone } from "lucide-react";
+import { ArrowLeft, Clock, Globe, MapPin, Monitor, ShieldCheck, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchLoginEvents, getDeviceId, recordLoginActivity, type LoginEntry } from "@/lib/loginActivity";
@@ -78,7 +79,11 @@ const LoginActivity = () => {
       )}
 
       {loading ? (
-        <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+        <div className="space-y-3" role="status" aria-label="Loading">
+          <Skeleton className="h-16 w-full rounded-2xl" />
+          <Skeleton className="h-16 w-full rounded-2xl" />
+          <Skeleton className="h-16 w-full rounded-2xl" />
+        </div>
       ) : groups.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-border bg-card/50 p-8 text-center text-sm text-muted-foreground">
           <Clock className="mx-auto mb-2 h-6 w-6" /> No sign-ins recorded yet.

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "react-router-dom";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Bell, Wallet, Copy, Check, ChevronDown, ArrowDownLeft, ArrowUpRight } from "lucide-react";
@@ -149,9 +150,14 @@ export const NotificationsPanel = () => {
 
         {/* Only the most recent item; the rest is in the inbox */}
         {!latest ? (
-          <p className="px-4 py-8 text-center text-xs text-muted-foreground">
-            {loading ? "Loading…" : "You're all caught up."}
-          </p>
+          loading ? (
+            <div className="space-y-2 px-4 py-5" role="status" aria-label="Loading">
+              <Skeleton className="h-3 w-3/4" />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+          ) : (
+            <p className="px-4 py-8 text-center text-xs text-muted-foreground">You're all caught up.</p>
+          )
         ) : (
           <Link
             to="/dashboard/notifications"

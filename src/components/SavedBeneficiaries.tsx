@@ -2,12 +2,12 @@
 // Lists the user's saved beneficiaries of one type (local, digital, fx, wire).
 // Shows the most recent one by default; the ▾ button expands the full list.
 // Tapping one fills the form (via onSelect), shows a toast and scrolls to the submit button.
+import { Skeleton } from "@/components/ui/skeleton";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
-import { PulseLoader } from "@/components/PulseLoader";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import type { BeneficiaryKind } from "@/lib/beneficiaries";
@@ -88,7 +88,10 @@ export const SavedBeneficiaries = ({
 
       <div className="mt-3 max-h-72 space-y-1 overflow-y-auto">
         {isLoading ? (
-          <PulseLoader size={32} />
+          <div className="space-y-2" role="status" aria-label="Loading">
+            <Skeleton className="h-11 w-full rounded-xl" />
+            <Skeleton className="h-11 w-full rounded-xl" />
+          </div>
         ) : beneficiaries.length === 0 ? (
           <p className="text-xs text-muted-foreground">No saved beneficiaries yet.</p>
         ) : (

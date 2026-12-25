@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Lightbulb, Wifi, Smartphone, Tv, Droplet, Flame, Lock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
+import { PageSkeleton } from "@/components/PageSkeleton";
 import { useAccount, formatMoney, currencySymbol } from "@/hooks/useAccount";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchDailyLimit, dailyLimitToast } from "@/lib/dailyLimit";
@@ -79,6 +80,8 @@ const Bills = () => {
   };
 
   const sym = currencySymbol(currency);
+
+  if (!account) return <PageSkeleton />;
 
   return (
     <div className="space-y-6">

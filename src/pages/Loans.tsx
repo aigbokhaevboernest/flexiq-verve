@@ -11,6 +11,7 @@ import { Banknote, Calculator, Lock, Shield, Wallet } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAccount, formatMoney } from "@/hooks/useAccount";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -90,7 +91,7 @@ const Loans = () => {
   const [repayTarget, setRepayTarget] = useState<{ loanId: string; amount: number; currency: string } | null>(null);
   const [pinLabel, setPinLabel] = useState("");
 
-  const { data: loans = [] } = useQuery({
+  const { data: loans = [], isLoading: loansLoading } = useQuery({
     queryKey: ["loans", user?.id],
     enabled: !!user,
     queryFn: async () => {
@@ -431,7 +432,13 @@ Flexiq Verve Support Team`,
       <Card className="rounded-3xl border-border/60 p-6 shadow-card">
         <h2 className="font-display text-lg font-bold">Your loans</h2>
         <div className="mt-4 space-y-3">
-          {loans.length === 0 && (
+          {loansLoading && (
+            <>
+              <Skeleton className="h-20 w-full rounded-2xl" />
+              <Skeleton className="h-20 w-full rounded-2xl" />
+            </>
+          )}
+          {!loansLoading && loans.length === 0 && (
             <p className="py-6 text-center text-sm text-muted-foreground">No loans yet — apply above.</p>
           )}
           {loans.map((l: any) => (

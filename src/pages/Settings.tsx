@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { PageSkeleton } from "@/components/PageSkeleton";
 import { useProfile, useVerification } from "@/hooks/useAccount";
 import { useTier } from "@/hooks/useTier";
 import { useQueryClient } from "@tanstack/react-query";
@@ -99,7 +100,7 @@ const Settings = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user } = useAuth();
-  const { data: profile } = useProfile();
+  const { data: profile, isLoading: profileLoading } = useProfile();
   const qc = useQueryClient();
   const { data: verification } = useVerification();
   const { data: tierData } = useTier();
@@ -657,6 +658,8 @@ const Settings = () => {
     "change-pin": renderSecurity, "forgot-pin": renderSecurity, tier: renderTier, appearance: renderAppearance,
     notifications: renderNotifications, privacy: renderPrivacy, region: renderRegion,
   } as Record<SView, () => ReactNode>;
+
+  if (profileLoading) return <PageSkeleton />;
 
   return (
     <>
