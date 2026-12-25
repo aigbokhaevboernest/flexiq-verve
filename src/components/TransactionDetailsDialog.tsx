@@ -2,7 +2,6 @@ import { CheckCircle2, Clock, Ban, Download, Hourglass, XCircle } from "lucide-r
 import jsPDF from "jspdf";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { StatusTimeline } from "@/components/StatusTimeline";
 import { formatMoney } from "@/hooks/useAccount";
 import { txDirection } from "@/lib/txStats";
@@ -77,23 +76,19 @@ export const TransactionDetailsDialog = ({ tx, open, onOpenChange, fallbackCurre
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] max-w-md overflow-y-auto rounded-3xl p-0 sm:rounded-3xl">
-        <div className="px-5 pb-5 pt-8 sm:px-6">
+      {/* Sized to fit a phone screen without scrolling; it can still scroll on very short screens */}
+      <DialogContent className="max-h-[96dvh] max-w-md overflow-y-auto rounded-3xl p-0 sm:rounded-3xl">
+        <div className="px-4 pb-4 pt-5 sm:px-6">
           <div className="flex flex-col items-center text-center">
-            <div
-              className={`relative flex h-20 w-20 items-center justify-center rounded-full ring-8 ${cfg.soft} ${cfg.ring}`}
-            >
-              {key === "processing" && (
-                <span className={`absolute inset-0 animate-ping rounded-full opacity-30 ${cfg.soft}`} />
-              )}
-              <Icon className={`relative h-9 w-9 ${cfg.text}`} strokeWidth={2} />
+            <div className={`flex h-12 w-12 items-center justify-center rounded-full ring-4 ${cfg.soft} ${cfg.ring}`}>
+              <Icon className={`h-6 w-6 ${cfg.text}`} strokeWidth={2} />
             </div>
 
-            <DialogTitle className="mt-5 font-display text-xl font-bold">Transaction {cfg.label}</DialogTitle>
-            <DialogDescription className="mt-1 text-sm text-muted-foreground">{cfg.message}</DialogDescription>
+            <DialogTitle className="mt-2 font-display text-base font-bold">Transaction {cfg.label}</DialogTitle>
+            <DialogDescription className="sr-only">{cfg.message}</DialogDescription>
 
             <p
-              className={`mt-4 break-words font-display text-3xl font-bold tracking-tight ${
+              className={`break-words font-display text-2xl font-bold tracking-tight ${
                 key === "cancelled" ? "text-muted-foreground line-through decoration-1" : positive ? "text-success" : ""
               }`}
             >
@@ -102,28 +97,22 @@ export const TransactionDetailsDialog = ({ tx, open, onOpenChange, fallbackCurre
             </p>
           </div>
 
-          <StatusTimeline status={key} submittedAt={tx.created_at} />
+          <StatusTimeline status={key} />
 
-          <div className="mt-6 divide-y divide-border/60 rounded-2xl border border-border/60 bg-muted/30 px-4">
+          <div className="mt-3 divide-y divide-border/60 rounded-2xl border border-border/60 bg-muted/30 px-3">
             {rows.map((r) => (
-              <div key={r.label} className="flex items-start justify-between gap-4 py-3 text-sm">
+              <div key={r.label} className="flex items-start justify-between gap-4 py-1.5 text-[13px] leading-5">
                 <span className="shrink-0 text-muted-foreground">{r.label}</span>
                 <span className="min-w-0 break-words text-right font-medium">{r.value}</span>
               </div>
             ))}
-            <div className="flex items-center justify-between gap-4 py-3 text-sm">
-              <span className="text-muted-foreground">Status</span>
-              <Badge variant="outline" className={`font-medium ${cfg.badge}`}>
-                {cfg.label}
-              </Badge>
-            </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <Button className="rounded-xl bg-gradient-primary" onClick={() => onOpenChange(false)}>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <Button className="h-10 rounded-xl bg-gradient-primary" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-            <Button variant="outline" className="gap-2 rounded-xl" onClick={downloadPdf}>
+            <Button variant="outline" className="h-10 gap-2 rounded-xl" onClick={downloadPdf}>
               <Download className="h-4 w-4" /> Download
             </Button>
           </div>
