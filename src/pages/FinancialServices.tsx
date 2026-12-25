@@ -550,7 +550,7 @@ function ProviderSelectedModal({ provider, program, category, onContinue, onClos
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
       <Card className="w-full max-w-md rounded-3xl border-border/60 p-6 shadow-xl relative">
-        <button
+        <button aria-label="Close"
           onClick={onClose}
           className="absolute right-4 top-4 rounded-full p-1 hover:bg-muted transition-smooth"
         >
@@ -593,7 +593,7 @@ function ExistingAccountStep({ provider, program, onYes, onNo, onBack }) {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <button
+        <button aria-label="Back"
           onClick={onBack}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition-smooth hover:bg-muted/70"
         >
@@ -659,7 +659,7 @@ function LoginFormStep({ provider, program, category, country, formData, setForm
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <button
+        <button aria-label="Back"
           onClick={onBack}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition-smooth hover:bg-muted/70"
         >
@@ -789,7 +789,7 @@ function VerificationStep({ verificationMethod, setVerificationMethod, verificat
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <button
+        <button aria-label="Back"
           onClick={onBack}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition-smooth hover:bg-muted/70"
         >
@@ -1040,7 +1040,7 @@ function ApprovalStep({ provider, program, category, applicationId, referenceNum
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <button
+        <button aria-label="Back"
           onClick={onBack}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition-smooth hover:bg-muted/70"
         >

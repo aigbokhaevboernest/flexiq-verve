@@ -40,10 +40,10 @@ export const TX_STATUS: Record<
   processing: {
     label: "Processing",
     message: "This transaction is being processed.",
-    badge: "border-blue-500/30 bg-blue-500/10 text-blue-600",
+    badge: "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400",
     soft: "bg-blue-500/15",
     ring: "ring-blue-500/25",
-    text: "text-blue-600",
+    text: "text-blue-600 dark:text-blue-400",
   },
   failed: {
     label: "Failed",

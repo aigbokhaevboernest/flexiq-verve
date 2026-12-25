@@ -21,6 +21,7 @@ import { CodeGate } from "@/components/CodeGate";
 import { formatMoney } from "@/hooks/useAccount";
 import { planDeduction } from "@/hooks/useTotalBalance";
 import { useSendFrom } from "@/hooks/useSendFrom";
+import { PageSkeleton } from "@/components/PageSkeleton";
 import { SendFromPicker } from "@/components/SendFromPicker";
 import { EmptyState } from "@/components/EmptyState";
 import { PulseLoader } from "@/components/PulseLoader";
@@ -100,7 +101,7 @@ const SendMoney = () => {
   const queryClient = useQueryClient();
 
   // Available balance = primary + opened secondary accounts (same as the dashboard).
-  const { account, available: availableBalance, sources, source, setSource, wallet, currency } = useSendFrom();
+  const { ready, account, available: availableBalance, sources, source, setSource, wallet, currency } = useSendFrom();
 
   const [selected, setSelected] = useState<Platform | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -318,6 +319,8 @@ const SendMoney = () => {
       },
     });
   };
+
+  if (!ready) return <PageSkeleton />;
 
   return (
     <div className="space-y-6 font-sans">

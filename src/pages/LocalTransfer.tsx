@@ -12,6 +12,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { formatMoney, currencySymbol } from "@/hooks/useAccount";
 import { planDeduction } from "@/hooks/useTotalBalance";
 import { useSendFrom, type SendWallet } from "@/hooks/useSendFrom";
+import { PageSkeleton } from "@/components/PageSkeleton";
 import { SendFromPicker } from "@/components/SendFromPicker";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -72,7 +73,7 @@ const LocalTransfer = () => {
   const { toast } = useToast();
   const { user } = useAuth();
   // "Send from": the primary total or one digital wallet (which sets the currency)
-  const { account, available: availableBalance, sources, source, setSource, wallet, currency } = useSendFrom();
+  const { ready, account, available: availableBalance, sources, source, setSource, wallet, currency } = useSendFrom();
   const qc = useQueryClient();
   const navigate = useNavigate();
 
@@ -600,6 +601,8 @@ ${footer}`,
     fxState === "ok" && fxRate && amountNum > 0 ? round2(amountNum * fxRate) : null;
   // Block sending while the rate for a cross-currency transfer isn't ready
   const rateBlocking = isCrossCurrency && fxState !== "ok";
+
+  if (!ready) return <PageSkeleton />;
 
   return (
     <div className="space-y-6">

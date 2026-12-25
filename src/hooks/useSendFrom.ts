@@ -41,8 +41,8 @@ export function getSendSources(profile: any, wallets: SendWallet[] = []): SendSo
 /** Which balance a transfer is paid from: the primary total or one digital wallet (which sets the transfer currency). */
 export function useSendFrom() {
   const { user } = useAuth();
-  const { data: account } = useAccount();
-  const { data: wallets = [] } = useQuery<SendWallet[]>({
+  const { data: account, isLoading: accountLoading } = useAccount();
+  const { data: wallets = [], isLoading: walletsLoading } = useQuery<SendWallet[]>({
     queryKey: ["currency-wallets", user?.id],
     enabled: !!user,
     queryFn: async () => {
@@ -62,6 +62,8 @@ export function useSendFrom() {
   const current = sources.find((s) => s.key === source) ?? sources[0];
   const wallet = current?.currency ? wallets.find((w) => String(w.currency).toUpperCase() === current.currency) ?? null : null;
   return {
+    /** false until the balances have arrived, so a form never shows a made-up zero */
+    ready: !accountLoading && !walletsLoading,
     account: account as any,
     sources,
     source,

@@ -288,7 +288,7 @@ const ConnectRetirementModal = ({ onClose }: { onClose: () => void }) => {
     <div className="w-full max-w-sm rounded-3xl bg-card p-6 shadow-elev" onClick={(e) => e.stopPropagation()}>
       <div className="flex items-center justify-between">
         <h3 className="font-display text-lg font-bold">Connect retirement accounts</h3>
-        <button onClick={onClose} className="rounded-full p-1.5 hover:bg-muted"><X className="h-4 w-4" /></button>
+        <button aria-label="Close" onClick={onClose} className="rounded-full p-1.5 hover:bg-muted"><X className="h-4 w-4" /></button>
       </div>
       <p className="mt-2 text-sm text-muted-foreground">
         Link an external 401(k), IRA, or other retirement account to track its balance and performance.

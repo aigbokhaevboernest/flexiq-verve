@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { formatMoney, currencySymbol } from "@/hooks/useAccount";
 import { planDeduction } from "@/hooks/useTotalBalance";
 import { useSendFrom } from "@/hooks/useSendFrom";
+import { PageSkeleton } from "@/components/PageSkeleton";
 import { SendFromPicker } from "@/components/SendFromPicker";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -53,7 +54,7 @@ const WireTransfer = () => {
   const { toast } = useToast();
   const { user } = useAuth();
   // total = primary + every opened secondary account (same as the dashboard)
-  const { account, available: availableBalance, sources, source, setSource, wallet, currency } = useSendFrom();
+  const { ready, account, available: availableBalance, sources, source, setSource, wallet, currency } = useSendFrom();
   const qc = useQueryClient();
   const navigate = useNavigate();
 
@@ -270,6 +271,8 @@ const WireTransfer = () => {
     }
     setGateOpen(open);
   };
+
+  if (!ready) return <PageSkeleton />;
 
   return (
     <div className="space-y-6 font-sans">
