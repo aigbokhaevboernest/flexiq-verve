@@ -985,16 +985,17 @@ const DashboardHome = () => {
   );
 
   // Old style slides out, new one slides in (a plain fade if the device asks for less motion)
-  const offset = homeStyle === "focus" ? 32 : -32;
+  // Straight sideways slide: the new screen enters from one side, the old one leaves through the other
+  const offset = homeStyle === "focus" ? 36 : -36;
   return (
     <>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={homeStyle}
-          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: offset, scale: 0.98 }}
-          animate={{ opacity: 1, x: 0, scale: 1 }}
-          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: offset, scale: 0.98 }}
-          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: offset }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: -offset }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         >
           {homeStyle === "focus" ? renderFocus() : renderClassic()}
         </motion.div>

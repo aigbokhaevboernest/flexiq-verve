@@ -374,8 +374,8 @@ const Shell = ({
         <motion.div
           key={step}
           className="min-w-0"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={{ opacity: 0, x: 18 }}
+          animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.28, ease: EASE_OUT }}
         >
           <h2 className="font-display text-2xl font-bold leading-tight">{title}</h2>
