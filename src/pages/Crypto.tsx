@@ -22,7 +22,7 @@ const Crypto = () => {
   })();
 
   return (
-    <div className="mx-auto w-full max-w-md space-y-5 pb-28 animate-in fade-in slide-in-from-bottom-2 duration-300">
+    <div className="mx-auto w-full max-w-md space-y-5 pb-28 animate-in fade-in duration-300">
       <div className="rounded-3xl bg-card p-6 text-center shadow-elev">
         <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Crypto balance</p>
         {isLoading ? <Skeleton className="mx-auto mt-3 h-10 w-48" /> : <p translate="no" className="mt-2 text-4xl font-bold">{fmtUsd(data?.totalUsd ?? 0)}</p>}

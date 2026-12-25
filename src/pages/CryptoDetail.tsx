@@ -47,7 +47,7 @@ const CryptoDetail = () => {
   };
 
   return (
-    <div className="mx-auto w-full max-w-md space-y-5 pb-28 animate-in fade-in slide-in-from-bottom-2 duration-300">
+    <div className="mx-auto w-full max-w-md space-y-5 pb-28 animate-in fade-in duration-300">
       <button type="button" onClick={() => navigate("/dashboard/crypto")} className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-4 w-4" /> Back
       </button>

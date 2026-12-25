@@ -91,7 +91,7 @@ const Loans = () => {
   const [repayTarget, setRepayTarget] = useState<{ loanId: string; amount: number; currency: string } | null>(null);
   const [pinLabel, setPinLabel] = useState("");
 
-  const { data: loans = [], isLoading: loansLoading } = useQuery({
+  const { data: loans = [], isPending: loansLoading } = useQuery({
     queryKey: ["loans", user?.id],
     enabled: !!user,
     queryFn: async () => {

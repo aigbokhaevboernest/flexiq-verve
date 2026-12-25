@@ -710,7 +710,7 @@ Flexiq Verve Support Team`,
   };
 
   return (
-    <div className="mx-auto w-full max-w-md space-y-5 pb-28 animate-in fade-in slide-in-from-bottom-2 duration-300">
+    <div className="mx-auto w-full max-w-md space-y-5 pb-28 animate-in fade-in duration-300">
       <div className="flex items-center justify-between">
         <button
           type="button"

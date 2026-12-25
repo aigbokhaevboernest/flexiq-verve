@@ -779,9 +779,9 @@ export const DashboardLayout = () => {
         >
           <motion.div
             key={pathname}
-            initial={firstPage.current ? false : { opacity: 0.6, x: direction.current * 12 }}
+            initial={firstPage.current ? false : { opacity: 0.2, x: direction.current * 28 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.12, ease: "easeOut" }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           >
             <Outlet />
           </motion.div>

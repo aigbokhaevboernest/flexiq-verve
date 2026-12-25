@@ -329,7 +329,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit, initialAmo
 
       {/* ---------- STEP 1: choose method + amount ---------- */}
       {(step === "choose" || step === "bank" || step === "flexiq") && (
-        <div key="choose" className="w-full min-w-0 animate-in fade-in slide-in-from-bottom-2 space-y-4 duration-300">
+        <div key="choose" className="w-full min-w-0 animate-in fade-in slide-in-from-right-4 space-y-4 duration-300">
           {methodCard("crypto", "Crypto", "BTC, ETH, USDT", Bitcoin)}
           {methodCard("bank", "Pay by bank transfer", "Send money from your bank", Landmark)}
           {methodCard("flexiq", "Flexiq bank transfer", "Copy your Flexiq account details", User)}
@@ -357,7 +357,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit, initialAmo
 
       {/* ---------- STEP 2: crypto payment method ---------- */}
       {step === "crypto_method" && (
-        <div key="crypto_method" className="w-full min-w-0 animate-in fade-in slide-in-from-bottom-2 space-y-4 duration-300">
+        <div key="crypto_method" className="w-full min-w-0 animate-in fade-in slide-in-from-right-4 space-y-4 duration-300">
           <div>
             <p className="font-semibold">Choose payment method</p>
             <p className="text-sm text-muted-foreground">
@@ -372,7 +372,7 @@ const DepositFlow = ({ title, currency, fundTarget, onExit, onSubmit, initialAmo
       {step === "crypto_pay" && (
         <Card
           key="crypto_pay"
-          className={`w-full min-w-0 animate-in fade-in slide-in-from-bottom-2 rounded-3xl border-2 p-5 shadow-card duration-300 ${theme.panel}`}
+          className={`w-full min-w-0 animate-in fade-in slide-in-from-right-4 rounded-3xl border-2 p-5 shadow-card duration-300 ${theme.panel}`}
         >
           <form
             onSubmit={(e) => {

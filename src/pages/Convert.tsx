@@ -313,7 +313,7 @@ Flexiq Verve Support Team`,
     "h-12 w-full appearance-none rounded-xl border border-input bg-background pl-10 pr-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ring";
 
   return (
-    <div className="mx-auto w-full max-w-md space-y-5 pb-28 animate-in fade-in slide-in-from-bottom-2 duration-300">
+    <div className="mx-auto w-full max-w-md space-y-5 pb-28 animate-in fade-in duration-300">
       <button
         type="button"
         onClick={() => navigate(-1)}

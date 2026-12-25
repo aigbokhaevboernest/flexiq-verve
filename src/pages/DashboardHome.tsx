@@ -189,7 +189,7 @@ const DashboardHome = () => {
     return () => { supabase.removeChannel(channel); };
   }, [user, queryClient]);
 
-  const { data: txs } = useQuery({
+  const { data: txs, isPending: txsLoading } = useQuery({
     queryKey: ["recent-tx", user?.id],
     enabled: !!user,
     queryFn: async () => {
@@ -350,7 +350,21 @@ const DashboardHome = () => {
           </Button>
         </div>
         <div className="mt-4 divide-y divide-border/60">
-          {(txs || []).length === 0 && (
+          {txsLoading && (
+            <div className="space-y-3 py-2" role="status" aria-label="Loading">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-center gap-4">
+                  <Skeleton className="h-10 w-10 rounded-xl" />
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-3.5 w-2/3" />
+                    <Skeleton className="h-3 w-1/3" />
+                  </div>
+                  <Skeleton className="h-4 w-16" />
+                </div>
+              ))}
+            </div>
+          )}
+          {!txsLoading && (txs || []).length === 0 && (
             <EmptyState
               icon={Receipt}
               title="No transactions yet"
@@ -544,7 +558,21 @@ const DashboardHome = () => {
 
           <section aria-label="Recent activity">
             <SectionTitle title="Recent activity" to="/dashboard/transactions" linkLabel="View all" />
-            {(txs || []).length === 0 && (
+            {txsLoading && (
+              <div className="space-y-3 py-2" role="status" aria-label="Loading">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="flex items-center gap-3">
+                    <Skeleton className="h-10 w-10 rounded-full" />
+                    <div className="flex-1 space-y-2">
+                      <Skeleton className="h-3.5 w-2/3" />
+                      <Skeleton className="h-3 w-1/3" />
+                    </div>
+                    <Skeleton className="h-4 w-16" />
+                  </div>
+                ))}
+              </div>
+            )}
+            {!txsLoading && (txs || []).length === 0 && (
               <p className="py-3 text-sm text-muted-foreground">No transactions yet.</p>
             )}
             {(() => {
