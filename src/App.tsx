@@ -21,6 +21,8 @@ import SendMoney from "./pages/SendMoney.tsx";
 import Cards from "./pages/Cards.tsx";
 import FxTransfer from "./pages/FxTransfer.tsx";
 import LocalTransfer from "./pages/LocalTransfer.tsx";
+import RequestMoney from "./pages/RequestMoney.tsx";
+import Pay from "./pages/Pay.tsx";
 import Loans from "./pages/Loans.tsx";
 import ReceiveMoney from "./pages/ReceiveMoney.tsx";
 import Bills from "./pages/Bills.tsx";
@@ -148,6 +150,7 @@ const App = () => (
               <Route element={<GuestOnly />}>
                 <Route path="/" element={<Index />} />
                 <Route path="/login" element={<Login />} />
+              <Route path="/pay" element={<Pay />} />
                 <Route path="/signup" element={<Signup />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/faq" element={<FAQ />} />
@@ -187,6 +190,7 @@ const App = () => (
                     <Route path="send/wire" element={<WireTransfer />} />
                     <Route path="send/fx" element={<FxTransfer />} />
                     <Route path="receive" element={<ReceiveMoney />} />
+                    <Route path="request" element={<RequestMoney />} />
                     <Route path="wallets" element={<CurrencyWallets />} />
                     <Route path="convert" element={<Convert />} />
                     <Route path="wallets/:currency" element={<CurrencyWalletDetail />} />

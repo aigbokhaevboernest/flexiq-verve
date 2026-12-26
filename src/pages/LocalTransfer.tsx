@@ -12,6 +12,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { formatMoney, currencySymbol } from "@/hooks/useAccount";
 import { planDeduction } from "@/hooks/useTotalBalance";
 import { useSendFrom, type SendWallet } from "@/hooks/useSendFrom";
+import { readPayRequest, clearPayRequest } from "@/lib/payRequest";
 import { blockIfOffline } from "@/lib/offline";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { SendFromPicker } from "@/components/SendFromPicker";
@@ -101,6 +102,22 @@ const LocalTransfer = () => {
   const prepRef = useRef<{ found: any; fx: FxQuote | null; receiverName: string; amt: number; wallet: SendWallet | null; currency: string } | null>(null);
   // What is being paid and from where, fixed once the transfer is created
   const payRef = useRef<{ wallet: SendWallet | null; currency: string } | null>(null);
+  // Opened from a "request money" link: fill the form; the payer still confirms the account
+  const [request] = useState(readPayRequest);
+  useEffect(() => {
+    if (!request) return;
+    clearPayRequest();
+    setDest("internal");
+    setAccNumber(request.to);
+    setDesc(request.note);
+  }, [request]);
+  // The amount is only filled in while paying from the same currency it was asked in
+  const requestFilled = useRef(false);
+  useEffect(() => {
+    if (!request || !ready || requestFilled.current || currency !== request.currency) return;
+    requestFilled.current = true;
+    setAmount(request.amount);
+  }, [request, ready, currency]);
   // Confirmed Flexiq Verve receiver (null = manual entry / not found)
   const [receiver, setReceiver] = useState<any>(null);
   const [lookupState, setLookupState] = useState<LookupState>("idle");
@@ -655,6 +672,14 @@ ${footer}`,
               </button>
             </div>
 
+            {request && (
+            <p role="status" className="rounded-2xl border border-primary/30 bg-primary/5 p-3 text-sm">
+              {request.to === String((account as any)?.account_number)
+                ? "This is your own request link. Share it with the person who is paying you."
+                : <>Payment request for <strong translate="no" className="notranslate">{formatMoney(Number(request.amount), request.currency)}</strong>. Confirm the account below before you pay.
+                  {currency !== request.currency && ` To pay the exact amount, send from your ${request.currency} balance or wallet.`}</>}
+            </p>
+          )}
             <SendFromPicker sources={sources} value={source} onChange={setSource} currency={currency} />
 
             <div className="rounded-2xl border border-border bg-muted/40 p-5">
