@@ -66,8 +66,18 @@ import GuestOnly from "@/components/GuestOnly";
 import EmailVerifiedGate, { RequireUser } from "@/components/EmailVerifiedGate";
 import ScrollToTop from "@/components/ScrollToTop";
 import { PublicBrandTheme } from "@/components/PublicBrandTheme";
+import OfflineBanner from "@/components/OfflineBanner";
 
-const queryClient = new QueryClient();
+// Retry failed reads twice with a growing delay (not while offline); refetch when the connection returns
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (count) => count < 2 && (typeof navigator === "undefined" || navigator.onLine !== false),
+      retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
+      refetchOnReconnect: "always",
+    },
+  },
+});
 
 const SessionGuard = ({ children }: { children: React.ReactNode }) => {
   useSessionTimeout();
@@ -126,6 +136,7 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Sonner />
+      <OfflineBanner />
       <BrowserRouter>
         <ScrollToTop />
         <PublicBrandTheme />

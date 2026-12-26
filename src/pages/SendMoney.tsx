@@ -21,6 +21,7 @@ import { CodeGate } from "@/components/CodeGate";
 import { formatMoney } from "@/hooks/useAccount";
 import { planDeduction } from "@/hooks/useTotalBalance";
 import { useSendFrom } from "@/hooks/useSendFrom";
+import { blockIfOffline } from "@/lib/offline";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { SendFromPicker } from "@/components/SendFromPicker";
 import { EmptyState } from "@/components/EmptyState";
@@ -174,7 +175,7 @@ const SendMoney = () => {
 
   const { pressed, press } = usePress();
   const submit = async () => {
-    if (!selected) return;
+    if (!selected || blockIfOffline()) return;
     const amt = Number(amount);
     if (!amt || amt <= 0) return toast({ title: "Enter a valid amount", variant: "destructive" });
     if (!recipient) return toast({ title: "Recipient required", variant: "destructive" });

@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { formatMoney, currencySymbol } from "@/hooks/useAccount";
 import { planDeduction } from "@/hooks/useTotalBalance";
 import { useSendFrom } from "@/hooks/useSendFrom";
+import { blockIfOffline } from "@/lib/offline";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { SendFromPicker } from "@/components/SendFromPicker";
 import { useAuth } from "@/hooks/useAuth";
@@ -108,6 +109,7 @@ const WireTransfer = () => {
   const { pressed, press } = usePress();
   const startConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (blockIfOffline()) return;
     if (!amt || amt <= 0) return toast({ title: "Enter a valid amount", variant: "destructive" });
     // Single shared frozen toast (fires once, Snowflake icon)
     if (account?.frozen) return showFrozenToast();

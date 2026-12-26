@@ -12,6 +12,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { formatMoney, currencySymbol } from "@/hooks/useAccount";
 import { planDeduction } from "@/hooks/useTotalBalance";
 import { useSendFrom, type SendWallet } from "@/hooks/useSendFrom";
+import { blockIfOffline } from "@/lib/offline";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { SendFromPicker } from "@/components/SendFromPicker";
 import { useAuth } from "@/hooks/useAuth";
@@ -228,7 +229,7 @@ const LocalTransfer = () => {
   // The slower work (daily limit, receiver lookup, FX rate) runs while the PIN is being typed.
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || blockIfOffline()) return;
     void press(() => runSubmit());
   };
 
