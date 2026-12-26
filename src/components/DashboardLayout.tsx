@@ -1,4 +1,5 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { readPayRequest } from "@/lib/payRequest";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -30,7 +31,7 @@ import {
   ArrowRightLeft,
   Smartphone,
   Building2,
-  ArrowLeftRight,
+  ArrowLeftRight, QrCode
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -138,6 +139,7 @@ const sidebarSections = (unread: number): { title: string; items: NavEntry[] }[]
     // Send Money (collapsible) is rendered first in this group
     items: [
       { key: "local", label: "Bank Transfer", icon: Repeat, tone: TONE.brand, to: "/dashboard/local", frozenBlocked: true, kw: "local routing account beneficiary flexiq" },
+      { key: "request", label: "Request money", icon: QrCode, tone: TONE.brand, to: "/dashboard/request", kw: "ask get paid link qr" },
     ],
   },
   {
@@ -550,6 +552,12 @@ const SidebarContent = ({
 };
 
 export const DashboardLayout = () => {
+  // A request link opened before signing in ends up here; carry on to the payment
+  const goTo = useNavigate();
+  const { pathname: here } = useLocation();
+  useEffect(() => {
+    if (here === "/dashboard" && readPayRequest()) goTo("/dashboard/local", { replace: true });
+  }, [here, goTo]);
   const [mobileOpen, setMobileOpen] = useState(false);
   // Desktop sidebar: open by default; the menu icon collapses it to an icon rail and back.
   // The choice is remembered.
