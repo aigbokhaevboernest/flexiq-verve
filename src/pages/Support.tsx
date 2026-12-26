@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,6 +44,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { sendEmail } from "@/lib/sendEmail";
 import { SendChooserModal } from "@/components/dashboard/SendChooserModal";
+import MyTickets from "@/components/support/MyTickets";
+import { txLabel } from "@/lib/supportTx";
 
 const SUPPORT_EMAIL = "support@flexiqverve.com";
 
@@ -168,7 +171,9 @@ const HELP_ARTICLES: Article[] = [
 const Support = () => {
   const { user } = useAuth();
   const { toast } = useToast();
-  const { hash } = useLocation();
+  const { hash, pathname, state: navState } = useLocation();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
 
   const [category, setCategory] = useState("general");
   const [subject, setSubject] = useState("");
@@ -185,6 +190,39 @@ const Support = () => {
   const [ticketOpen, setTicketOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const goToTicket = () => setTicketOpen(true);
+
+  // Optional: attach one of your transactions to the ticket
+  const [txId, setTxId] = useState("none");
+  const [fromState, setFromState] = useState<{ id: string; label: string } | null>(null);
+  const { data: recentTx = [] } = useQuery<any[]>({
+    queryKey: ["support-recent-tx", user?.id],
+    enabled: !!user && ticketOpen,
+    queryFn: async () => {
+      const { data } = await (supabase as any)
+        .from("transactions")
+        .select("id,reference,type,amount,currency,created_at")
+        .eq("user_id", user!.id)
+        .order("created_at", { ascending: false })
+        .limit(15);
+      return data || [];
+    },
+  });
+  const txOptions = [
+    ...(fromState && !recentTx.some((t) => t.id === fromState.id) ? [fromState] : []),
+    ...recentTx.map((t) => ({ id: t.id as string, label: txLabel(t) })),
+  ];
+
+  // Arriving from "Get help with this transaction": open the form with it attached
+  useEffect(() => {
+    const tx = (navState as any)?.tx;
+    if (!tx?.id) return;
+    setFromState({ id: tx.id, label: tx.label });
+    setTxId(tx.id);
+    setCategory("transfer");
+    setTicketOpen(true);
+    navigate(pathname, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navState]);
   const [profile, setProfile] = useState<{ first_name?: string; last_name?: string; email?: string } | null>(null);
 
   const isOthers = category === "others";
@@ -228,6 +266,8 @@ const Support = () => {
     setSubject("");
     setMessage("");
     setCategory("general");
+    setTxId("none");
+    setFromState(null);
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -239,7 +279,32 @@ const Support = () => {
     const categoryLabel = CATEGORIES.find((c) => c.value === category)?.label || category;
     const finalSubject = subject.trim() || (isOthers ? "Other enquiry" : "Support request");
 
+    const attached = txId !== "none" ? txOptions.find((o) => o.id === txId) : null;
+    const relLine = attached ? `Related transaction: ${attached.label} (id ${attached.id})` : "";
+    const fullBody = relLine ? `${message}\n\n${relLine}` : message;
+
     setSending(true);
+
+    // Save the ticket so the customer can follow it under "My tickets"
+    let saved = false;
+    try {
+      const { data: t, error } = await (supabase as any)
+        .from("support_tickets")
+        .insert({ user_id: user.id, subject: finalSubject, category })
+        .select("id")
+        .single();
+      if (error) throw error;
+      const { error: mErr } = await (supabase as any)
+        .from("support_ticket_messages")
+        .insert({ ticket_id: t.id, author_id: user.id, body: fullBody, internal: false });
+      if (mErr) throw mErr;
+      saved = true;
+      qc.invalidateQueries({ queryKey: ["support-tickets"] });
+    } catch (err) {
+      console.warn("Couldn't save ticket:", err);
+    }
+
+    // The support team is also notified by email
     let delivered = true;
     try {
       const result: any = await sendEmail({
@@ -255,7 +320,7 @@ Category: ${categoryLabel}
 
 Subject: ${finalSubject}
 
-${message}`,
+${fullBody}`,
       });
       // Only a thrown error counts as a failure. A non-success flag is logged but
       // never shown to the user as an error, because the email can still be delivered.
@@ -268,7 +333,7 @@ ${message}`,
     }
     setSending(false);
 
-    if (!delivered) {
+    if (!delivered && !saved) {
       toast({
         title: "Couldn't create your ticket",
         description: `Please try again, or email ${SUPPORT_EMAIL} directly.`,
@@ -325,6 +390,8 @@ ${message}`,
           <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
         </button>
       </div>
+
+      <MyTickets supportEmail={SUPPORT_EMAIL} onCreate={goToTicket} />
 
       {/* How it works */}
       <section id="how-it-works" className="scroll-mt-24">
@@ -448,7 +515,7 @@ ${message}`,
         <DialogContent className="max-h-[90vh] overflow-y-auto font-sans sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Create a ticket</DialogTitle>
-            <DialogDescription>Tell us what you need and we'll reply by email.</DialogDescription>
+            <DialogDescription>Tell us what you need. You can follow the reply under My tickets.</DialogDescription>
           </DialogHeader>
           <form onSubmit={submit} className="space-y-4">
             
@@ -478,6 +545,19 @@ ${message}`,
                 maxLength={200}
                 placeholder={isOthers ? "Anything else" : undefined}
               />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Related transaction <span className="text-muted-foreground">(optional)</span></Label>
+              <Select value={txId} onValueChange={setTxId}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">None</SelectItem>
+                  {txOptions.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-2">
@@ -511,7 +591,7 @@ ${message}`,
             </span>
             <DialogTitle className="mt-2">Ticket created</DialogTitle>
             <DialogDescription className="text-center">
-              Thanks for reaching out. Our support team will reply by email to{" "}
+              Thanks for reaching out. You can follow it under My tickets, and our support team will also reply by email to{" "}
               <span className="break-all font-medium text-foreground">{accountEmail}</span>.
             </DialogDescription>
           </DialogHeader>

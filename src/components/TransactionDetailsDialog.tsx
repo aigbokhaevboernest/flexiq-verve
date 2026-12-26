@@ -1,10 +1,12 @@
 import { CheckCircle2, Clock, Ban, Download, Hourglass, XCircle } from "lucide-react";
 import jsPDF from "jspdf";
+import { useNavigate } from "react-router-dom";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { StatusTimeline } from "@/components/StatusTimeline";
 import { formatMoney } from "@/hooks/useAccount";
 import { txDirection } from "@/lib/txStats";
+import { txLabel } from "@/lib/supportTx";
 import { TX_STATUS, txStatusKey, type TxStatusKey } from "@/lib/txStatus";
 
 const ICONS: Record<TxStatusKey, typeof Clock> = {
@@ -26,6 +28,7 @@ type Props = {
 };
 
 export const TransactionDetailsDialog = ({ tx, open, onOpenChange, fallbackCurrency = "USD" }: Props) => {
+  const navigate = useNavigate();
   if (!tx) return null;
 
   const key = txStatusKey(tx);
@@ -119,6 +122,16 @@ export const TransactionDetailsDialog = ({ tx, open, onOpenChange, fallbackCurre
               <Download className="h-4 w-4" /> Download
             </Button>
           </div>
+          <button
+            type="button"
+            className="mt-1 h-10 w-full text-center text-sm font-medium text-primary hover:underline"
+            onClick={() => {
+              onOpenChange(false);
+              navigate("/dashboard/support", { state: { tx: { id: tx.id, label: txLabel(tx) } } });
+            }}
+          >
+            Get help with this transaction
+          </button>
         </div>
       </DialogContent>
     </Dialog>
