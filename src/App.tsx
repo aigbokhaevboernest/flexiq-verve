@@ -69,6 +69,7 @@ import EmailVerifiedGate, { RequireUser } from "@/components/EmailVerifiedGate";
 import ScrollToTop from "@/components/ScrollToTop";
 import { PublicBrandTheme } from "@/components/PublicBrandTheme";
 import OfflineBanner from "@/components/OfflineBanner";
+import ScreenshotNotice from "@/components/ScreenshotNotice";
 
 // Retry failed reads twice with a growing delay (not while offline); refetch when the connection returns
 const queryClient = new QueryClient({
@@ -139,6 +140,7 @@ const App = () => (
     <TooltipProvider>
       <Sonner />
       <OfflineBanner />
+      <ScreenshotNotice />
       <BrowserRouter>
         <ScrollToTop />
         <PublicBrandTheme />
