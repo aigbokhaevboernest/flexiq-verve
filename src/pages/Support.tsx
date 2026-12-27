@@ -303,7 +303,7 @@ const Support = () => {
       console.warn("Couldn't save ticket:", err);
     }
 
-    // Tickets are answered from the admin panel; support is also emailed so new tickets are noticed
+    // Tickets are answered from the admin panel; support is emailed once, when a ticket is created
     let delivered = true;
     try {
       const result: any = await sendEmail({
@@ -390,7 +390,7 @@ ${fullBody}`,
         </button>
       </div>
 
-      <MyTickets supportEmail={SUPPORT_EMAIL} onCreate={goToTicket} />
+      <MyTickets onCreate={goToTicket} />
 
       {/* How it works */}
       <section id="how-it-works" className="scroll-mt-24">

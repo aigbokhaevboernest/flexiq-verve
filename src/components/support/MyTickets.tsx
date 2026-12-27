@@ -9,7 +9,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
-import { sendEmail } from "@/lib/sendEmail";
 import { blockIfOffline } from "@/lib/offline";
 
 type Ticket = { id: string; subject: string; category: string | null; status: string | null; created_at: string };
@@ -29,7 +28,7 @@ const StatusPill = ({ status }: { status?: string | null }) => {
 };
 
 /** The user's own tickets with their status, and a thread to read replies and write back. */
-const MyTickets = ({ supportEmail, onCreate }: { supportEmail: string; onCreate: () => void }) => {
+const MyTickets = ({ onCreate }: { onCreate: () => void }) => {
   const { user } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -84,13 +83,6 @@ const MyTickets = ({ supportEmail, onCreate }: { supportEmail: string; onCreate:
     }
     setReply("");
     qc.invalidateQueries({ queryKey: ["support-messages", current.id] });
-    // Email the support team that the customer wrote back (they answer from the admin panel)
-    void sendEmail({
-      email: supportEmail,
-      first_name: "Support",
-      subject: `Ticket reply: ${current.subject}`,
-      message: `A customer replied to a support ticket. Answer it from the admin panel (Support).\n\nTicket: ${current.subject}\nTicket ID: ${current.id}\nFrom: ${user.email || user.id}\n\n${body}`,
-    }).catch(() => {});
   };
 
   return (
