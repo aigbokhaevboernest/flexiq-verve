@@ -2,15 +2,34 @@ name: Supabase Keep Alive
 
 on:
   schedule:
-    - cron: '0 0 */5 * *'   # runs every 5 days at midnight UTC
-  workflow_dispatch:         # lets you trigger it manually to test
+    - cron: '17 6,18 * * *'   # twice a day; off the hour, when GitHub is less busy
+  workflow_dispatch:
+
+permissions:
+  actions: write   # lets the job stop GitHub disabling the schedule
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Ping Supabase
+      - name: Write heartbeats to the database
+        env:
+          SUPABASE_URL: https://nzideivdechbxhepmlvz.supabase.co
+          SUPABASE_KEY: sb_publishable_MxaFuewpkwMEa8aenFsrQA_C5eBpFwH   # public key
         run: |
-          curl -X GET "https://nzideivdechbxhepmlvz.supabase.co/rest/v1/profile?select=*&limit=1" \
-            -H "apikey: sb_publishable_MxaFuewpkwMEa8aenFsrQA_C5eBpFwH"
-    
+          for i in 1 2 3; do
+            curl --fail-with-body -sS --max-time 30 --retry 3 --retry-delay 20 --retry-all-errors \
+              -X POST "$SUPABASE_URL/rest/v1/rpc/keep_alive" \
+              -H "apikey: $SUPABASE_KEY" \
+              -H "Content-Type: application/json" \
+              -d '{}'
+            echo
+            sleep 5
+          done
+
+      # GitHub turns off schedules in public repos after 60 days without repo activity
+      - name: Keep this schedule enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keep-alive.yml/enable"
