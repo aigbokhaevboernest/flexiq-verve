@@ -164,7 +164,7 @@ const HELP_ARTICLES: Article[] = [
   {
     topic: "Account",
     title: "How do I contact support?",
-    body: `Use live chat, create a ticket on this page, or email ${SUPPORT_EMAIL}. We reply to tickets by email.`,
+    body: `Use live chat, create a ticket on this page, or email ${SUPPORT_EMAIL}. Replies to tickets appear under My tickets on this page.`,
   },
 ];
 
@@ -226,8 +226,7 @@ const Support = () => {
   const [profile, setProfile] = useState<{ first_name?: string; last_name?: string; email?: string } | null>(null);
 
   const isOthers = category === "others";
-  const accountEmail = profile?.email || user?.email || "your account email";
-
+  
   useEffect(() => {
     if (!user) return;
     (supabase as any)
@@ -304,7 +303,7 @@ const Support = () => {
       console.warn("Couldn't save ticket:", err);
     }
 
-    // The support team is also notified by email
+    // Tickets are answered from the admin panel; support is also emailed so new tickets are noticed
     let delivered = true;
     try {
       const result: any = await sendEmail({
@@ -515,7 +514,7 @@ ${fullBody}`,
         <DialogContent className="max-h-[90vh] overflow-y-auto font-sans sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Create a ticket</DialogTitle>
-            <DialogDescription>Tell us what you need. You can follow the reply under My tickets.</DialogDescription>
+            <DialogDescription>Tell us what you need. Replies appear under My tickets.</DialogDescription>
           </DialogHeader>
           <form onSubmit={submit} className="space-y-4">
             
@@ -591,8 +590,7 @@ ${fullBody}`,
             </span>
             <DialogTitle className="mt-2">Ticket created</DialogTitle>
             <DialogDescription className="text-center">
-              Thanks for reaching out. You can follow it under My tickets, and our support team will also reply by email to{" "}
-              <span className="break-all font-medium text-foreground">{accountEmail}</span>.
+              Thanks for reaching out. Our support team will reply right here. Follow your ticket and read replies under My tickets.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

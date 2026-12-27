@@ -84,12 +84,12 @@ const MyTickets = ({ supportEmail, onCreate }: { supportEmail: string; onCreate:
     }
     setReply("");
     qc.invalidateQueries({ queryKey: ["support-messages", current.id] });
-    // Let the support team know there is a new reply (best effort)
+    // Email the support team that the customer wrote back (they answer from the admin panel)
     void sendEmail({
       email: supportEmail,
       first_name: "Support",
       subject: `Ticket reply: ${current.subject}`,
-      message: `A customer replied to a support ticket.\n\nTicket: ${current.subject}\nTicket ID: ${current.id}\nFrom: ${user.email || user.id}\n\n${body}`,
+      message: `A customer replied to a support ticket. Answer it from the admin panel (Support).\n\nTicket: ${current.subject}\nTicket ID: ${current.id}\nFrom: ${user.email || user.id}\n\n${body}`,
     }).catch(() => {});
   };
 
