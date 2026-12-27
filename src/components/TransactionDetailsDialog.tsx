@@ -130,7 +130,7 @@ export const TransactionDetailsDialog = ({ tx, open, onOpenChange, fallbackCurre
               navigate("/dashboard/support", { state: { tx: { id: tx.id, label: txLabel(tx) } } });
             }}
           >
-            Get help with this transaction
+            Report a problem with this transaction
           </button>
         </div>
       </DialogContent>

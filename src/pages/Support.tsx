@@ -49,6 +49,16 @@ import { txLabel } from "@/lib/supportTx";
 
 const SUPPORT_EMAIL = "support@flexiqverve.com";
 
+// "Report a problem" reasons. An unauthorised transaction is marked urgent for the support team.
+const PROBLEM_REASONS = [
+  { value: "unauthorized", label: "I didn't make this transaction", urgent: true, category: "security" },
+  { value: "wrong_amount", label: "The amount is wrong", urgent: false, category: "transfer" },
+  { value: "duplicate", label: "I was charged twice", urgent: false, category: "transfer" },
+  { value: "not_received", label: "The money hasn't arrived", urgent: false, category: "transfer" },
+  { value: "delayed", label: "It's taking too long", urgent: false, category: "transfer" },
+  { value: "other", label: "Something else", urgent: false, category: "transfer" },
+];
+
 const CATEGORIES = [
   { value: "general", label: "General" },
   { value: "account", label: "Account" },
@@ -193,6 +203,7 @@ const Support = () => {
 
   // Optional: attach one of your transactions to the ticket
   const [txId, setTxId] = useState("none");
+  const [reason, setReason] = useState("");
   const [fromState, setFromState] = useState<{ id: string; label: string } | null>(null);
   const { data: recentTx = [] } = useQuery<any[]>({
     queryKey: ["support-recent-tx", user?.id],
@@ -218,6 +229,7 @@ const Support = () => {
     if (!tx?.id) return;
     setFromState({ id: tx.id, label: tx.label });
     setTxId(tx.id);
+    setReason("");
     setCategory("transfer");
     setTicketOpen(true);
     navigate(pathname, { replace: true, state: null });
@@ -266,6 +278,7 @@ const Support = () => {
     setMessage("");
     setCategory("general");
     setTxId("none");
+    setReason("");
     setFromState(null);
   };
 
@@ -276,11 +289,15 @@ const Support = () => {
     const name = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || "Flexiq Verve user";
     const userEmail = profile?.email || user.email || "";
     const categoryLabel = CATEGORIES.find((c) => c.value === category)?.label || category;
-    const finalSubject = subject.trim() || (isOthers ? "Other enquiry" : "Support request");
 
     const attached = txId !== "none" ? txOptions.find((o) => o.id === txId) : null;
+    const problem = attached ? PROBLEM_REASONS.find((r) => r.value === reason) : null;
+    const attachedRef = attached ? attached.label.split(" · ")[0] : "";
+    const finalSubject =
+      subject.trim() ||
+      (problem ? `Problem with ${attachedRef}: ${problem.label}` : isOthers ? "Other enquiry" : "Support request");
     const relLine = attached ? `Related transaction: ${attached.label} (id ${attached.id})` : "";
-    const fullBody = relLine ? `${message}\n\n${relLine}` : message;
+    const fullBody = [problem ? `Problem reported: ${problem.label}` : "", message, relLine].filter(Boolean).join("\n\n");
 
     setSending(true);
 
@@ -289,7 +306,7 @@ const Support = () => {
     try {
       const { data: t, error } = await (supabase as any)
         .from("support_tickets")
-        .insert({ user_id: user.id, subject: finalSubject, category })
+        .insert({ user_id: user.id, subject: finalSubject, category, priority: problem?.urgent ? "urgent" : "normal" })
         .select("id")
         .single();
       if (error) throw error;
@@ -540,7 +557,7 @@ ${fullBody}`,
                 id="ticket-subject"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                required={!isOthers}
+                required={!isOthers && !(txId !== "none" && !!reason)}
                 maxLength={200}
                 placeholder={isOthers ? "Anything else" : undefined}
               />
@@ -548,7 +565,7 @@ ${fullBody}`,
 
             <div className="space-y-2">
               <Label>Related transaction <span className="text-muted-foreground">(optional)</span></Label>
-              <Select value={txId} onValueChange={setTxId}>
+              <Select value={txId} onValueChange={(v) => { setTxId(v); if (v === "none") setReason(""); }}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">None</SelectItem>
@@ -558,6 +575,32 @@ ${fullBody}`,
                 </SelectContent>
               </Select>
             </div>
+
+            {txId !== "none" && (
+              <div className="space-y-2">
+                <Label>What went wrong?</Label>
+                <Select
+                  value={reason}
+                  onValueChange={(v) => {
+                    setReason(v);
+                    const r = PROBLEM_REASONS.find((x) => x.value === v);
+                    if (r) setCategory(r.category);
+                  }}
+                >
+                  <SelectTrigger><SelectValue placeholder="Choose a reason" /></SelectTrigger>
+                  <SelectContent>
+                    {PROBLEM_REASONS.map((r) => (
+                      <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {reason === "unauthorized" && (
+                  <p className="text-xs text-muted-foreground">
+                    We treat this as urgent. If you think someone else has access to your account, change your PIN in Settings now.
+                  </p>
+                )}
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label>Message</Label>
