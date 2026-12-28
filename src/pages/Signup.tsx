@@ -11,7 +11,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { AuthShowcase } from "@/components/AuthShowcase";
 import { BrandLogo } from "@/components/BrandLogo";
-import { sendEmail } from "@/lib/sendEmail";
 import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
 
 // Public site key (safe in the browser). Set VITE_RECAPTCHA_SITE_KEY in .env / Vercel.
