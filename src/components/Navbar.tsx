@@ -1,3 +1,4 @@
+import { AnnouncementBanner } from "@/components/AnnouncementBanner";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { X } from "lucide-react";
@@ -118,6 +119,7 @@ export const Navbar = () => {
           </div>
         </div>
       </div>
+      <AnnouncementBanner />
     </header>
   );
 };
