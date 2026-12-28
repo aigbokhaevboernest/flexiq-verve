@@ -33,6 +33,7 @@ import {
   Building2,
   ArrowLeftRight, QrCode
 } from "lucide-react";
+import { AnnouncementBanner } from "@/components/AnnouncementBanner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -785,6 +786,7 @@ export const DashboardLayout = () => {
             hideBottomNav ? "pb-8 sm:pb-8" : "pb-28 sm:pb-28 md:pb-6"
           }`}
         >
+          <AnnouncementBanner className="mb-4 rounded-2xl" />
           <motion.div
             key={pathname}
             initial={firstPage.current ? false : { opacity: 0.2, x: direction.current * 28 }}
