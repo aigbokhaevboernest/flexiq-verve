@@ -798,8 +798,8 @@ const Pin = () => {
     }
     setPinStatus("success");
     markUnlocked();
-    const { data } = await (supabase as any).from("profiles").select("application_status").eq("id", user!.id).maybeSingle();
-    window.setTimeout(() => goTo(destinationFor(data?.application_status), true), SUCCESS_MS);
+    const { data } = await (supabase as any).rpc("my_account_state");
+    window.setTimeout(() => goTo(destinationFor(data?.status), true), SUCCESS_MS);
   };
 
   // Slide the sheet away, then go

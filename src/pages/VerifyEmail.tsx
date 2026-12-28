@@ -104,7 +104,7 @@ const VerifyEmail = () => {
       if (data?.success) {
         // Tell the gate right away, otherwise it would still see the old "not verified"
         queryClient.setQueryData(emailVerifiedKey(user?.id), true);
-        toast({ title: "Email confirmed", description: "Now create your PIN to continue." });
+        toast({ title: "Email confirmed", description: "Thank you." });
         leaveTo("/pin");
         return;
       }
