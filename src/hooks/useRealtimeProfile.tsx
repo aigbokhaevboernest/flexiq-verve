@@ -16,6 +16,21 @@ export const useRealtimeProfile = () => {
   const qc = useQueryClient();
   const navigate = useNavigate();
 
+  // The saved session keeps the old email and name after an admin edits them.
+  // Refresh it once on load so every screen sees the current login details.
+  useEffect(() => {
+    if (!user?.id) return;
+    void supabase.auth.getUser().then(({ data }) => {
+      const fresh = data.user;
+      if (!fresh) return;
+      if (
+        fresh.email !== user.email ||
+        fresh.user_metadata?.first_name !== user.user_metadata?.first_name ||
+        fresh.user_metadata?.last_name !== user.user_metadata?.last_name
+      ) void supabase.auth.refreshSession();
+    });
+  }, [user?.id]);
+
   useEffect(() => {
     if (!user) return;
     const channel = supabase
@@ -36,6 +51,10 @@ export const useRealtimeProfile = () => {
           try {
             localStorage.setItem(`profileCache:${user.id}`, JSON.stringify(next));
           } catch {}
+
+          if (next?.email && next.email.toLowerCase() !== user.email?.toLowerCase()) {
+            void supabase.auth.refreshSession();
+          }
 
           if (next?.status === "blocked") {
             sessionStorage.setItem("flexiq_blocked", "1");
