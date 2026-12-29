@@ -26,7 +26,7 @@ const meta: Record<CodeType, { name: string; full: string; desc: string }> = {
   loan: { name: "Loan Code", full: "Loan Authorization", desc: "Enter your Loan Authorization Code to continue." },
 };
 
-type CodeRow = { id: string; verified: boolean };
+type CodeRow = { id: string; verified: boolean; code: string };
 
 export const CodeGate = ({ open, onOpenChange, required, title, description, onVerified }: CodeGateProps) => {
   const { user } = useAuth();
@@ -43,6 +43,7 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
   const [error, setError] = useState<string | null>(null);
   const [verifiedIds, setVerifiedIds] = useState<string[]>([]);
   const [state, setState] = useState<"idle" | "checking" | "success" | "error">("idle");
+  const [copied, setCopied] = useState(false);
 
   const busy = state === "checking" || state === "success";
 
@@ -61,14 +62,14 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
 
     (supabase as any)
       .from("withdrawal_codes")
-      .select("id, code_type, verified, enabled")
+      .select("id, code_type, verified, enabled, code")
       .eq("user_id", userId)
       .eq("enabled", true)
       .then(({ data }: any) => {
         if (cancelled) return;
         const byType: Record<string, CodeRow> = {};
         (data ?? []).forEach((d: any) => {
-          byType[String(d.code_type).toUpperCase()] = { id: d.id, verified: !!d.verified };
+          byType[String(d.code_type).toUpperCase()] = { id: d.id, verified: !!d.verified, code: String(d.code ?? "") };
         });
 
         const list: CodeType[] = ["cot"]; // COT always required
@@ -107,6 +108,25 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
   const current = computed[step];
   const total = computed.length;
 
+  // This is a school project: the code is shown to the user for free, never issued by anyone
+  const demoCode = current ? rows[current.toUpperCase()]?.code ?? "" : "";
+
+  const autofill = () => {
+    setValue(demoCode.toUpperCase());
+    setError(null);
+    setState("idle");
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(demoCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  };
+
   const verify = async () => {
     if (!userId || !current || busy) return;
     const code = value.trim();
@@ -125,7 +145,7 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
 
     if (qErr || !data) {
       setState("error");
-      setError(`Invalid ${meta[current].name}. Please contact support.`);
+      setError("That code is not correct. Use the demo code below.");
       return;
     }
 
@@ -196,7 +216,7 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
               <DialogTitle className="text-base font-bold">{title || "Authorization required"}</DialogTitle>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              {description || "Enter the codes provided by your account manager."}
+              {description || "School project demo. The code is shown below and is free."}
             </p>
           </DialogHeader>
 
@@ -248,6 +268,19 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
                   readOnly={busy}
                 />
               </div>
+
+              {demoCode && (
+                <div className="flex items-center gap-3 rounded-xl bg-muted px-3 text-sm">
+                  <span className="text-xs text-muted-foreground">Demo code</span>
+                  <span className="min-w-0 flex-1 truncate font-mono font-semibold keep-font">{demoCode}</span>
+                  <button type="button" className="min-h-11 font-semibold text-primary" onClick={autofill} disabled={busy}>
+                    Autofill
+                  </button>
+                  <button type="button" className="min-h-11 font-semibold text-primary" onClick={copy}>
+                    {copied ? "Copied" : "Copy"}
+                  </button>
+                </div>
+              )}
 
               {error && (
                 <div className="flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300 animate-fade-in">
