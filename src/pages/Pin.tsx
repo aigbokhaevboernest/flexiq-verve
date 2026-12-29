@@ -959,7 +959,14 @@ const Pin = () => {
       .select("id,pin,application_status")
       .maybeSingle();
 
-    if (error || !saved?.pin) {
+    // No profile yet (application waiting for approval): keep the PIN with the application
+    let waiting = false;
+    if (!error && !saved) {
+      const { error: pinErr } = await (supabase as any).rpc("set_registration_pin", { _pin: pinValue });
+      waiting = !pinErr;
+    }
+
+    if (!waiting && (error || !saved?.pin)) {
       console.error("PIN was not saved:", error ?? "no row updated (check RLS policies on profiles)");
       try {
         localStorage.setItem(`hasPinSetup:${user!.id}`, "0");
@@ -1013,7 +1020,7 @@ const Pin = () => {
 
     // Approval status came back with the saved PIN, so no second request can fail here
     // First PIN follows the approval status; a reset goes straight to the dashboard
-    const dest = isReset ? "/dashboard" : destinationFor(saved.application_status);
+    const dest = waiting ? "/pending" : isReset ? "/dashboard" : destinationFor(saved.application_status);
     window.setTimeout(() => goTo(dest, true), SUCCESS_MS);
   };
 
