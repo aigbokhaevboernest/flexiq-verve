@@ -565,7 +565,7 @@ const Signup = () => {
                     className="absolute right-3.5 top-1/2 mt-0.5 -translate-y-1/2 text-white/50 transition-colors hover:text-white"
                     aria-label={showPwd ? "Hide password" : "Show password"}
                   >
-                    {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showPwd ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
                   </button>
                 </div>
                 <FieldError msg={errors.password} />
@@ -580,7 +580,7 @@ const Signup = () => {
                     className="absolute right-3.5 top-1/2 mt-0.5 -translate-y-1/2 text-white/50 transition-colors hover:text-white"
                     aria-label={showConfirm ? "Hide password" : "Show password"}
                   >
-                    {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showConfirm ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
                   </button>
                 </div>
                 <FieldError msg={errors.confirm_password} />
