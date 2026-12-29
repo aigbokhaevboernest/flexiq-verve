@@ -11,7 +11,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { AuthShowcase } from "@/components/AuthShowcase";
 import { BrandLogo } from "@/components/BrandLogo";
-import { sendEmail } from "@/lib/sendEmail";
 import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
 
 // Public site key (safe in the browser). Set VITE_RECAPTCHA_SITE_KEY in .env / Vercel.
@@ -309,6 +308,16 @@ const Signup = () => {
         return;
       }
 
+      const { data: taken } = await supabase.rpc("get_email_by_username", { _username: form.username.trim() });
+      if (taken) {
+        clearTimeout(releaseTimeout);
+        setSubmitting(false);
+        resetCaptcha();
+        setError("username", "That User ID is taken. Please choose another.");
+        document.getElementById("username")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+
       // 2) Create the account.
       // Clear any old PIN unlock BEFORE the session exists. The moment signUp
       // returns, GuestOnly sees a logged-in user and redirects away from /signup,
@@ -373,56 +382,19 @@ const Signup = () => {
       navigate("/verify-email", { replace: true, state: { sent: true } });
 
       if (data.user) {
+        // Saves the extra fields while sign-up still creates a profile; does nothing otherwise
         await new Promise((res) => setTimeout(res, 1500));
         await (supabase as any).from("profiles").update({
           username: form.username,
           date_of_birth: form.date_of_birth || null,
         }).eq("id", data.user.id);
-
-        const { data: existing } = await (supabase as any)
-          .from("id_verifications")
-          .select("id")
-          .eq("user_id", data.user.id)
-          .maybeSingle();
-        if (!existing) {
-          await (supabase as any).from("id_verifications").insert({
-            user_id: data.user.id,
-            status: "not_started",
-            legal_first_name: form.first_name,
-            legal_last_name: form.last_name,
-            date_of_birth: form.date_of_birth || null,
-            document_country: form.country,
-          });
-        }
       }
 
       clearTimeout(releaseTimeout);
       setSubmitting(false);
 
-      try {
-        await sendEmail({
-          email: form.email,
-          first_name: form.first_name,
-          subject: "Welcome to Flexiq Verve — Account Created Successfully",
-          message:
-`Welcome to Flexiq Verve! Your account has been successfully created.
-
-Here are your account details:
-User ID: ${form.username}
-Account Type: ${form.account_type}
-Currency: ${form.currency}
-
-Please keep your login details safe and do not share them with anyone.
-
-For more information or complaints, please contact support@flexiqverve.com or make use of the Live Chat on your dashboard for assistance.
-
-Kind Regards,
-Flexiq Verve Support Team`,
-        });
-      } catch {}
-
       toast({
-        title: "Account created",
+        title: "Application received",
         description: "We emailed you a confirmation code. Enter it to continue.",
       });
     } catch (err: any) {

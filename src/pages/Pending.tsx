@@ -25,10 +25,11 @@ const Pending = () => {
 
     const { data } = await (supabase as any)
       .from("profiles")
-      .select("status,application_status")
+      .select("status")
       .eq("id", userData.user.id)
       .maybeSingle();
 
+    const { data: account } = await (supabase as any).rpc("my_account_state");
     setChecking(false);
 
     if (data?.status === "blocked") {
@@ -37,9 +38,11 @@ const Pending = () => {
       return;
     }
 
-    if (data?.application_status === "approved") {
-      navigate("/dashboard");
-    } else if (data?.application_status === "rejected") {
+    if (account && !account.email_verified) {
+      navigate("/verify-email");
+    } else if (account?.status === "approved") {
+      navigate("/pin");
+    } else if (account?.status === "rejected") {
       setStatus("rejected");
     } else {
       setStatus("pending");

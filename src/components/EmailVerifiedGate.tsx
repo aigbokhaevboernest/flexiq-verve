@@ -7,6 +7,15 @@ import { SplashScreen } from "@/components/SplashScreen";
 /** Shared cache key, so the verify page can flip it to `true` the moment the code is accepted. */
 export const emailVerifiedKey = (userId?: string) => ["email-verified", userId] as const;
 
+export const accountStatusKey = (userId?: string) => ["account-status", userId] as const;
+
+/** Approval status and email confirmation of the signed-in user (works before a profile exists). */
+export async function fetchAccountState(): Promise<{ status: "approved" | "pending" | "rejected"; email_verified: boolean }> {
+  const { data, error } = await (supabase as any).rpc("my_account_state");
+  if (error) throw error;
+  return data;
+}
+
 /** Two-step verification switch from Settings. */
 export const twoStepKey = (userId?: string) => ["two-step", userId] as const;
 
@@ -28,6 +37,7 @@ const writeFlag = (k: string, v: boolean) => {
 /**
  * Layout route for /pin and the dashboard.
  * A signed-in user whose email isn't confirmed yet is sent to /verify-email.
+ * An application that isn't approved yet waits on /pending.
  * With two-step verification on, a sign-in also needs the code we email (/login-code).
  * (Signed-out users just pass through: /pin and ProtectedRoute already handle them.)
  * If the check itself fails (network), the user is let through rather than locked out.
@@ -45,13 +55,7 @@ export default function EmailVerifiedGate() {
     // last known answer, so a returning user never waits on the network behind a splash
     placeholderData: () => (user && readFlag(`flexiq:ev:${user.id}`) === true ? true : undefined),
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("email_verified")
-        .eq("id", user!.id)
-        .maybeSingle();
-      if (error) throw error;
-      const ok = (data as any)?.email_verified === true;
+      const ok = (await fetchAccountState()).email_verified === true;
       writeFlag(`flexiq:ev:${user!.id}`, ok);
       return ok;
     },
@@ -78,8 +82,25 @@ export default function EmailVerifiedGate() {
     },
   });
 
-  if (loading || (user && (checking || checkingTwoStep))) return <SplashScreen hold />;
+  const { data: status, isLoading: checkingStatus } = useQuery({
+    queryKey: accountStatusKey(user?.id),
+    enabled: !!user,
+    staleTime: 0,
+    refetchOnMount: "always",
+    retry: 1,
+    // only a remembered "approved" skips the wait; anything else is asked again
+    placeholderData: () => (user && readFlag(`flexiq:approved:${user.id}`) === true ? ("approved" as const) : undefined),
+    queryFn: async () => {
+      const { status } = await fetchAccountState();
+      writeFlag(`flexiq:approved:${user!.id}`, status === "approved");
+      return status;
+    },
+  });
+
+  if (loading || (user && (checking || checkingTwoStep || checkingStatus))) return <SplashScreen hold />;
   if (user && verified === false) return <Navigate to="/verify-email" replace />;
+  // Pending and rejected applications never reach the PIN or the dashboard
+  if (user && (status === "pending" || status === "rejected")) return <Navigate to="/pending" replace />;
 
   if (user && twoStep === true) {
     let confirmed = false;

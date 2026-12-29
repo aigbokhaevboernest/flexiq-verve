@@ -1,6 +1,6 @@
 // supabase/functions/verify-email-code/index.ts
 // Checks the 6-digit code against the hash stored in public.email_verifications.
-// On success it marks the code used and sets profiles.email_verified = true.
+// On success it marks the code used and sets email_verified on the registration and the profile.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -80,8 +80,10 @@ Deno.serve(async (req) => {
   }
 
   await admin.from("email_verifications").update({ consumed_at: new Date().toISOString() }).eq("id", row.id);
+  // An account waiting for approval may have no profile yet, so record it on the registration too
+  const { error: regErr } = await admin.from("pending_registrations").update({ email_verified: true }).eq("user_id", user.id);
   const { error: upErr } = await admin.from("profiles").update({ email_verified: true }).eq("id", user.id);
-  if (upErr) return json({ success: false, error: "Couldn't save the confirmation. Please try again." });
+  if (regErr || upErr) return json({ success: false, error: "Couldn't save the confirmation. Please try again." });
 
   return json({ success: true });
 });
