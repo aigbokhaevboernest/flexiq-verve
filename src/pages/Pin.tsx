@@ -1186,7 +1186,13 @@ const Pin = () => {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const initial = firstName.trim().charAt(0).toUpperCase();
+  // Avatar letter when there is no photo: first name, else sign-up details, else email. Never the logo.
+  const meta = user?.user_metadata;
+  const initialSource =
+    [firstName, meta?.first_name, meta?.username, user?.email]
+      .map((v) => String(v || "").trim())
+      .find(Boolean) || (user ? "U" : "");
+  const initial = initialSource.charAt(0).toUpperCase();
   const typing = pin.length > 0 || confirmPin.length > 0;
   const displayName = firstName.trim();
   const confirming = mode === "create" && activeField === "confirm";
@@ -1596,10 +1602,8 @@ const Pin = () => {
                       className="h-full w-full object-cover"
                       onError={() => setAvatarFailed(true)}
                     />
-                  ) : initial ? (
-                    <span className="pa-text font-display text-4xl font-bold">{initial}</span>
                   ) : (
-                    <BrandLogo className="h-9 w-auto object-contain" />
+                    <span className="pa-text font-display text-4xl font-bold">{initial}</span>
                   )}
                 </div>
               </div>
