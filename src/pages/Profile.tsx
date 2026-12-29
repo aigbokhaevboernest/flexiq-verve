@@ -241,7 +241,7 @@ const Profile = () => {
 
       <ProfileHeader
         name={fullName}
-        handle={username || user?.email || ""}
+        handle={username || profile?.email || user?.email || ""}
         avatarUrl={avatarUrl}
         initials={initials}
         verified={verified}
@@ -295,9 +295,9 @@ const Profile = () => {
             <Row label="Last name" value={profile?.last_name} />
             <Row
               label="Email"
-              value={user?.email}
+              value={profile?.email || user?.email}
               icon={Mail}
-              copy={user?.email}
+              copy={profile?.email || user?.email}
               trailing={(user as any)?.email_confirmed_at || (user as any)?.confirmed_at ? <VerifiedTick label="Email verified" /> : null}
             />
             <Row label="Phone" value={profile?.phone} icon={Phone} />

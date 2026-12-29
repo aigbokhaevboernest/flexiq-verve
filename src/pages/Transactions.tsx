@@ -122,7 +122,7 @@ const Transactions = () => {
    doc.setFont("helvetica", "normal");
    doc.setFontSize(9);
    doc.setTextColor(80, 80, 80);
-   doc.text(`Email: ${user?.email ?? "-"}`, 14, 46);
+   doc.text(`Email: ${profile?.email || user?.email || "-"}`, 14, 46);
    doc.text(`Account: ${acc?.account_number ?? "-"}`, 14, 51);
    doc.text(`Currency: ${accCurrency}`, 14, 56);
    doc.text(`Statement period: ${periodLabel}`, pageW - 14, 46, { align: "right" });

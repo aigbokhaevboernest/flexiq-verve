@@ -137,7 +137,7 @@ const Loans = () => {
       full_name: extra.fullName,
       ssn_id: extra.ssn,
       phone: extra.phone,
-      email: user.email,
+      email: (account as any)?.email || user.email,
       home_ownership_status: extra.ownRent,
       sell_home: extra.sellHome,
       date_of_birth: extra.dob,
@@ -348,7 +348,7 @@ Flexiq Verve Support Team`,
               <div className="space-y-2"><Label>Phone</Label><Input type="tel" value={extra.phone} onChange={(e) => setX("phone", e.target.value)} required /></div>
               <div className="space-y-2">
                 <Label>Email</Label>
-                <Input type="email" value={user?.email || ""} readOnly className="bg-muted/40" />
+                <Input type="email" value={(account as any)?.email || user?.email || ""} readOnly className="bg-muted/40" />
               </div>
               <div className="space-y-2">
                 <Label>Own or rent?</Label>
