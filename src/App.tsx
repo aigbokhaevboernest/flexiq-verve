@@ -1,4 +1,5 @@
 import { Component, useEffect, useRef, useState } from "react";
+import { reportError } from "@/lib/reportError";
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
@@ -94,6 +95,7 @@ class SilentBoundary extends Component<{ children: ReactNode }, { failed: boolea
   }
   componentDidCatch(error: unknown) {
     console.warn("SilentBoundary caught an error:", error);
+    reportError(error, "render");
   }
   render() {
     return this.state.failed ? null : this.props.children;

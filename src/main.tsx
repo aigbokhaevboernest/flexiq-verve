@@ -5,6 +5,10 @@ import "./lib/google-translate-dom-patch";
 import "./google-translate.css";
 import { initSystemThemeSync } from "./lib/systemTheme";
 import { routeToPinBeforeRender } from "./hooks/useSessionTimeout";
+import { initErrorReporting } from "./lib/reportError";
+
+// Report unexpected errors to the admin panel
+initErrorReporting();
 
 // Apply light / dark / system before the first paint and keep "System" following the device
 initSystemThemeSync();
