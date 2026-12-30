@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { ShieldCheck, KeyRound, CheckCircle2, XCircle, Loader2 } from "lucide-react";
+import { ShieldCheck, KeyRound, CheckCircle2, XCircle, Loader2, History, Copy, Check, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -28,6 +28,36 @@ const meta: Record<CodeType, { name: string; full: string; desc: string }> = {
 
 type CodeRow = { id: string; verified: boolean };
 
+// Remember, on THIS device only, the code the user last typed that was accepted, so they can
+// autofill or copy it next time. We never read codes back from the database: the gate would
+// otherwise reveal codes the user doesn't already know.
+const lastKey = (uid: string, type: string) => `codegate:last:${uid}:${type}`;
+const readLastCode = (uid: string | undefined, type: string | undefined): string | null => {
+  if (!uid || !type) return null;
+  try {
+    const raw = localStorage.getItem(lastKey(uid, type));
+    if (!raw) return null;
+    const { code } = JSON.parse(raw);
+    return typeof code === "string" && code ? code : null;
+  } catch {
+    return null;
+  }
+};
+const forgetLastCode = (uid: string, type: string) => {
+  try {
+    localStorage.removeItem(lastKey(uid, type));
+  } catch {
+    /* ignore */
+  }
+};
+const saveLastCode = (uid: string, type: string, code: string) => {
+  try {
+    localStorage.setItem(lastKey(uid, type), JSON.stringify({ code, at: Date.now() }));
+  } catch {
+    /* storage unavailable: feature just stays off */
+  }
+};
+
 export const CodeGate = ({ open, onOpenChange, required, title, description, onVerified }: CodeGateProps) => {
   const { user } = useAuth();
   // FIX (tab refresh): depend on the primitive id, NOT the `user` object.
@@ -43,6 +73,8 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
   const [error, setError] = useState<string | null>(null);
   const [verifiedIds, setVerifiedIds] = useState<string[]>([]);
   const [state, setState] = useState<"idle" | "checking" | "success" | "error">("idle");
+  const [lastCode, setLastCode] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const busy = state === "checking" || state === "success";
 
@@ -107,6 +139,28 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
   const current = computed[step];
   const total = computed.length;
 
+  // Offer the last accepted code for whichever code type is on screen
+  useEffect(() => {
+    setCopied(false);
+    setLastCode(open && ready ? readLastCode(userId, current) : null);
+  }, [open, ready, userId, current]);
+
+  const dismissLast = () => {
+    if (userId && current) forgetLastCode(userId, current);
+    setLastCode(null);
+  };
+
+  const copyLast = async () => {
+    if (!lastCode) return;
+    try {
+      await navigator.clipboard.writeText(lastCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard blocked: autofill still works */
+    }
+  };
+
   const verify = async () => {
     if (!userId || !current || busy) return;
     const code = value.trim();
@@ -129,6 +183,7 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
       return;
     }
 
+    saveLastCode(userId, current, code);
     const next = Array.from(new Set([...verifiedIds, (data as any).id]));
     setVerifiedIds(next);
 
@@ -248,6 +303,38 @@ export const CodeGate = ({ open, onOpenChange, required, title, description, onV
                   readOnly={busy}
                 />
               </div>
+
+              {lastCode && !busy && value !== lastCode && (
+                <div className="flex items-center gap-2 animate-fade-in">
+                  <button
+                    type="button"
+                    onClick={() => { setValue(lastCode); setError(null); if (state === "error") setState("idle"); }}
+                    className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-dashed border-primary/40 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+                  >
+                    <History className="h-3.5 w-3.5" />
+                    <span>Use last code</span>
+                    <span className="font-mono tracking-widest keep-font">
+                      {lastCode.length > 4 ? `••••${lastCode.slice(-3)}` : "••••"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={copyLast}
+                    aria-label="Copy last code"
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    {copied ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={dismissLast}
+                    aria-label="Dismiss saved code"
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
 
               {error && (
                 <div className="flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300 animate-fade-in">
