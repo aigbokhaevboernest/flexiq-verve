@@ -104,7 +104,7 @@ const sections = (notifBadge: number): Section[] => [
     items: [
       { key: "home", label: "Dashboard", sub: "Your balance and activity", icon: Home, grad: TONE.blue, to: "/dashboard", kw: "home balance overview" },
       { key: "add", label: "Add money", sub: "Top up your account", icon: Wallet, grad: TONE.blue, to: "/dashboard/receive", kw: "deposit fund receive top up crypto" },
-      { key: "request", label: "Request money", sub: "Get paid with a link or QR", icon: QrCode, grad: TONE.brand, to: "/dashboard/request", kw: "ask get paid link qr" },
+      { key: "request", label: "Request money", sub: "Ask a customer to pay you, or share a link", icon: QrCode, grad: TONE.brand, to: "/dashboard/request", kw: "ask get paid link qr" },
       { key: "convert", label: "Convert", sub: "Swap between currencies", icon: ArrowLeftRight, grad: TONE.blue, to: "/dashboard/convert", frozenBlocked: true, kw: "exchange swap fx rate" },
       { key: "crypto", label: "Crypto", sub: "BTC, ETH, USDT and more", icon: Bitcoin, grad: TONE.violet, to: "/dashboard/crypto", kw: "bitcoin btc eth usdt usdc coin" },
       { key: "locks", label: "Lock funds", sub: "Save without spending", icon: Lock, grad: TONE.blue, to: "/dashboard/locks", frozenBlocked: true, kw: "savings vault save" },

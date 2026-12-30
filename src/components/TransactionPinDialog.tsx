@@ -57,7 +57,8 @@ export const TransactionPinDialog = ({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onVerified: () => void;
+  /** Called with the PIN that was just checked, for callers whose server also checks it. */
+  onVerified: (pin: string) => void;
   title?: string;
   amount?: string | number;
   recipient?: string;
@@ -114,7 +115,7 @@ export const TransactionPinDialog = ({
     if (r === "ok") {
       clearTxFails(user.id);
       onOpenChange(false);
-      onVerified();
+      onVerified(pin);
       return;
     }
     if (r === "none") {
