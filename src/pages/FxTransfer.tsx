@@ -12,6 +12,7 @@ import { ArrowDownUp, TrendingUp, Lock, Zap } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { formatMoney } from "@/hooks/useAccount";
 import { planDeduction } from "@/hooks/useTotalBalance";
+import { debitPrimary } from "@/lib/debitPrimary";
 import { useSendFrom, type SendWallet } from "@/hooks/useSendFrom";
 import { SendFromPicker } from "@/components/SendFromPicker";
 import { useAuth } from "@/hooks/useAuth";
@@ -241,7 +242,14 @@ const FxTransfer = () => {
       return toast({ title: "Insufficient funds", variant: "destructive" });
     }
 
-    if (!pay.wallet) await (supabase as any).from("profiles").update(plan.patch).eq("id", user.id);
+    if (!pay.wallet) {
+      const r = await debitPrimary(pay.cost);
+      if (r.error) {
+        await (supabase as any).from("transactions").update({ status: "failed" }).eq("id", txId);
+        qc.invalidateQueries({ queryKey: ["transactions"] });
+        return toast({ title: "Insufficient funds", description: r.error, variant: "destructive" });
+      }
+    }
     qc.invalidateQueries({ queryKey: ["profile"] });
     qc.invalidateQueries({ queryKey: ["transactions"] });
     qc.invalidateQueries({ queryKey: ["recent-tx"] });

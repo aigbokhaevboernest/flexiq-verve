@@ -1,3 +1,4 @@
+import { debitPrimary } from "@/lib/debitPrimary";
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -70,7 +71,10 @@ const Bills = () => {
     const txId = pendingTxId;
     setPendingTxId(null); // clear immediately so closing the gate won't cancel a successful verify
     const amt = Number(amount);
-    await (supabase as any).from("profiles").update({ balance: Number((account as any).balance) - amt }).eq("id", user.id);
+    const paid = await debitPrimary(amt);
+    if (paid.error) {
+      return toast({ title: "Payment failed", description: paid.error, variant: "destructive" });
+    }
     await (supabase as any).from("transactions").update({ status: "completed" }).eq("id", txId);
     qc.invalidateQueries({ queryKey: ["profile"] });
     qc.invalidateQueries({ queryKey: ["transactions"] });

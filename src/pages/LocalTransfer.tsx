@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { formatMoney, currencySymbol } from "@/hooks/useAccount";
 import { planDeduction } from "@/hooks/useTotalBalance";
+import { debitPrimary } from "@/lib/debitPrimary";
 import { useSendFrom, type SendWallet } from "@/hooks/useSendFrom";
 import { readPayRequest, clearPayRequest } from "@/lib/payRequest";
 import { blockIfOffline } from "@/lib/offline";
@@ -456,7 +457,7 @@ const LocalTransfer = () => {
     // A wallet is debited atomically (checks owner and balance); otherwise the combined balance
     const { error: debitErr } = wallet
       ? await (supabase as any).rpc("debit_currency_wallet", { p_wallet_id: wallet.id, p_amount: amt })
-      : await (supabase as any).from("profiles").update(plan.patch).eq("id", user.id);
+      : await (async () => { const r = await debitPrimary(amt); return { error: r.error ? { message: r.error } : null }; })();
     if (debitErr) {
       await (supabase as any).from("transactions").update({ status: "failed" }).eq("id", txId);
       refreshAll();

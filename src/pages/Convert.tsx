@@ -128,7 +128,7 @@ const Convert = () => {
     fxRows.forEach((r: any) => {
       m[r.quote_currency] = Number(r.rate);
     });
-    if (liveRates) Object.assign(m, liveRates);
+    // Rates come only from the admin fx_rates so the preview matches what the server applies.
     return m;
   }, [fxRows, liveRates]);
   const rateLoading = liveLoading || fxLoading;
@@ -185,63 +185,13 @@ const Convert = () => {
 
     setBusy(true);
     try {
-      const { data: freshProfile, error: pErr } = await (supabase as any)
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .maybeSingle();
-      if (pErr || !freshProfile) throw new Error("Could not verify your account balance. Please try again.");
-
-      let newPrimaryValue = 0;
-      if (dst.kind === "primary") {
-        const cur = Number((freshProfile as any)[PRIMARY_CREDIT_FIELD]);
-        if (!Number.isFinite(cur)) throw new Error("Conversion into your primary account is unavailable right now.");
-        newPrimaryValue = round2(cur + received);
-      }
-
-      // 1. Debit the source (with a way to put it back)
-      let undo: () => Promise<void>;
-      if (src.kind === "primary") {
-        const plan = planDeduction(freshProfile as any, amt);
-        if (!plan.ok) throw new Error("Insufficient funds");
-        const { error: uErr } = await (supabase as any).from("profiles").update(plan.patch).eq("id", user.id);
-        if (uErr) throw new Error(uErr.message || "Your account could not be debited. Please try again.");
-        const original = Object.fromEntries(Object.keys(plan.patch).map((k) => [k, (freshProfile as any)[k]]));
-        undo = async () => {
-          await (supabase as any).from("profiles").update(original).eq("id", user.id);
-        };
-      } else {
-        const { error: dErr } = await (supabase as any).rpc("debit_currency_wallet", {
-          p_wallet_id: src.id,
-          p_amount: amt,
-        });
-        if (dErr) throw rpcFail(dErr, "Your wallet could not be debited. Please try again.");
-        undo = async () => {
-          await (supabase as any).rpc("credit_currency_wallet", { p_wallet_id: src.id, p_amount: amt });
-        };
-      }
-
-      // 2. Credit the destination; roll the source back if it fails
-      try {
-        if (dst.kind === "wallet") {
-          const { error: cErr } = await (supabase as any).rpc("credit_currency_wallet", {
-            p_wallet_id: dst.id,
-            p_amount: received,
-          });
-          if (cErr) throw rpcFail(cErr, "The conversion could not be completed. Please try again.");
-        } else {
-          const { error: cErr } = await (supabase as any)
-            .from("profiles")
-            .update({ [PRIMARY_CREDIT_FIELD]: newPrimaryValue })
-            .eq("id", user.id);
-          if (cErr) throw new Error(cErr.message || "The conversion could not be completed. Please try again.");
-        }
-      } catch (creditErr) {
-        try {
-          await undo();
-        } catch {}
-        throw creditErr;
-      }
+      // Debit + credit happen together on the server, priced with the admin exchange rates.
+      const { error: cvErr } = await (supabase as any).rpc("convert_funds", {
+        p_src_wallet: src.kind === "wallet" ? src.id : null,
+        p_dst_wallet: dst.kind === "wallet" ? dst.id : null,
+        p_amount: amt,
+      });
+      if (cvErr) throw rpcFail(cvErr, "The conversion could not be completed. Please try again.");
 
       // 3. History: two linked rows (best effort, money has already moved)
       try {

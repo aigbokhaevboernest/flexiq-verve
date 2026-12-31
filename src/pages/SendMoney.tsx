@@ -20,6 +20,7 @@ import { TransactionPinDialog } from "@/components/TransactionPinDialog";
 import { CodeGate } from "@/components/CodeGate";
 import { formatMoney } from "@/hooks/useAccount";
 import { planDeduction } from "@/hooks/useTotalBalance";
+import { debitPrimary } from "@/lib/debitPrimary";
 import { useSendFrom } from "@/hooks/useSendFrom";
 import { blockIfOffline } from "@/lib/offline";
 import { PageSkeleton } from "@/components/PageSkeleton";
@@ -277,7 +278,7 @@ const SendMoney = () => {
     // don't touch the balance; a failed payment is refunded by the admin.
     const { error: balErr } = wallet
       ? { error: null }
-      : await (supabase as any).from("profiles").update(plan.patch).eq("id", user.id);
+      : await (async () => { const r = await debitPrimary(pendingAmount, source); return { error: r.error ? { message: r.error } : null }; })();
     if (balErr) {
       toast({ title: "Balance could not be updated", description: balErr.message, variant: "destructive" });
     }
