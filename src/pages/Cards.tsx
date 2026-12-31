@@ -3,6 +3,10 @@ import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import {
@@ -11,6 +15,7 @@ import {
   Eye,
   EyeOff,
   Globe,
+  Clock,
   Plus,
   ShieldAlert,
   ShieldCheck,
@@ -53,6 +58,15 @@ const getCardStatus = (c: any, accountFrozen: boolean) => {
       desc: "This card has been removed. Contact support for help.",
       color: "#ef4444",
       Icon: Ban,
+      locked: true,
+    };
+  if (c?.status === "pending")
+    return {
+      key: "pending",
+      label: "Awaiting activation",
+      desc: "Your card is being reviewed. It will become active once an administrator activates it.",
+      color: "#f59e0b",
+      Icon: Clock,
       locked: true,
     };
   if (c?.frozen || (c?.status && c.status !== "active"))
@@ -145,44 +159,79 @@ const Cards = () => {
     qc.invalidateQueries({ queryKey: cardsKey });
   };
 
-  const newCard = async () => {
-    if (!user || creating) return;
-    setCreating(true);
-    const num = "4" + Array.from({ length: 15 }, () => Math.floor(Math.random() * 10)).join("");
-    const cvv = String(Math.floor(Math.random() * 1000)).padStart(3, "0");
-    const exp = `${String(Math.floor(Math.random() * 12) + 1).padStart(2, "0")}/${String(new Date().getFullYear() + 4).slice(-2)}`;
-    const firstName = ((profile as any)?.first_name || "").trim();
-    const lastName = ((profile as any)?.last_name || "").trim();
-    // The card carries the full name (first + last), not just the first name
-    const holder = `${firstName} ${lastName}`.trim().toUpperCase();
-    const { error } = await (supabase as any).from("cards").insert({
-      user_id: user.id,
-      card_number: num,
-      cvv,
-      expiry: exp,
-      card_holder: holder,
-      card_type: "virtual",
-      status: "active",
-    });
-    if (error) {
-      setCreating(false);
-      return toast.error("Could not create card", { description: error.message });
-    }
-    qc.invalidateQueries({ queryKey: cardsKey });
-    toast.success("Virtual card created");
+  const emptyForm = {
+    full_name: "",
+    phone: "",
+    address: "",
+    city: "",
+    postal_code: "",
+    country: "",
+    purpose: "",
+  };
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState(emptyForm);
 
-    // Confirmation email (best-effort: never blocks or fails the card creation)
+  const { data: applications = [] } = useQuery<any[]>({
+    queryKey: ["card-applications", user?.id],
+    enabled: !!user,
+    queryFn: async () => {
+      const { data } = await (supabase as any)
+        .from("card_applications")
+        .select("id,status,admin_note,created_at")
+        .eq("user_id", user!.id)
+        .order("created_at", { ascending: false })
+        .limit(5);
+      return data || [];
+    },
+  });
+  const pendingApp = applications.find((a) => a.status === "pending");
+  const lastApp = applications[0];
+
+  const openForm = () => {
+    const p: any = profile || {};
+    setForm({
+      ...emptyForm,
+      full_name: `${p.first_name || ""} ${p.last_name || ""}`.trim(),
+      phone: p.phone || "",
+      address: p.address || "",
+      city: p.city || "",
+      postal_code: p.postal_code || "",
+      country: p.country || "",
+    });
+    setFormOpen(true);
+  };
+
+  const newCard = openForm;
+
+  const submitApplication = async () => {
+    if (!user || creating) return;
+    const f = form;
+    if (Object.values(f).some((v) => !String(v).trim())) {
+      return toast.error("Please fill in every field");
+    }
+    setCreating(true);
+    const { error } = await (supabase as any).rpc("apply_virtual_card", {
+      p_full_name: f.full_name,
+      p_phone: f.phone,
+      p_address: f.address,
+      p_city: f.city,
+      p_postal_code: f.postal_code,
+      p_country: f.country,
+      p_purpose: f.purpose,
+    });
+    setCreating(false);
+    if (error) return toast.error("Could not send your request", { description: error.message });
+    setFormOpen(false);
+    qc.invalidateQueries({ queryKey: ["card-applications", user.id] });
+    toast.success("Request sent", { description: "An administrator will review it and you'll be notified." });
     try {
-      const last4 = num.slice(-4);
       const em = (profile as any)?.email || user.email || "";
       if (em) {
         await sendEmail({
           email: em,
-          first_name: firstName,
-          subject: "Virtual Card Created — Flexiq Verve",
-          message: `Your new virtual card ending in ${last4} has been created successfully and is ready to use.
-
-You can view your card details and freeze or unfreeze it at any time from the Cards page on your dashboard.
+          first_name: ((profile as any)?.first_name || "").trim(),
+          subject: "Virtual Card Request Received — Flexiq Verve",
+          message: `We have received your virtual card request. An administrator will review it and you will be notified once it has been approved.
 
 For more information or complaints, please contact support@flexiqverve.com or make use of the Live Chat on your dashboard for assistance.
 
@@ -191,8 +240,53 @@ Flexiq Verve Support Team`,
         });
       }
     } catch {}
-    setCreating(false);
   };
+
+  const setF = (k: keyof typeof emptyForm) => (e: any) => setForm((x) => ({ ...x, [k]: e.target.value }));
+
+  const requestDialog = (
+    <Dialog open={formOpen} onOpenChange={(o) => !creating && setFormOpen(o)}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Request a virtual card</DialogTitle>
+          <DialogDescription>
+            Fill in the form below. An administrator reviews every request before a card is issued.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <div><Label>Full name</Label><Input value={form.full_name} onChange={setF("full_name")} maxLength={120} /></div>
+          <div><Label>Phone</Label><Input value={form.phone} onChange={setF("phone")} maxLength={40} /></div>
+          <div><Label>Address</Label><Input value={form.address} onChange={setF("address")} maxLength={250} /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>City</Label><Input value={form.city} onChange={setF("city")} maxLength={80} /></div>
+            <div><Label>Postal code</Label><Input value={form.postal_code} onChange={setF("postal_code")} maxLength={20} /></div>
+          </div>
+          <div><Label>Country</Label><Input value={form.country} onChange={setF("country")} maxLength={80} /></div>
+          <div>
+            <Label>What will you use this card for?</Label>
+            <Textarea value={form.purpose} onChange={setF("purpose")} maxLength={500} rows={3} placeholder="e.g. online shopping, subscriptions" />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setFormOpen(false)} disabled={creating}>Cancel</Button>
+          <Button onClick={submitApplication} disabled={creating} className="bg-gradient-primary">
+            {creating ? "Sending…" : "Submit request"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+
+  const applicationNotice = pendingApp ? (
+    <Card className="flex items-center gap-3 rounded-2xl border-amber-500/40 bg-amber-500/10 p-4 text-sm">
+      <Clock className="h-5 w-5 shrink-0 text-amber-500" />
+      <span>Your virtual card request is waiting for admin approval.</span>
+    </Card>
+  ) : lastApp?.status === "rejected" ? (
+    <Card className="rounded-2xl border-red-500/40 bg-red-500/10 p-4 text-sm">
+      Your last card request was declined{lastApp.admin_note ? `: ${lastApp.admin_note}` : "."}
+    </Card>
+  ) : null;
 
   if (isLoading) {
     return (
@@ -217,10 +311,14 @@ Flexiq Verve Support Team`,
 
   if (!active) {
     return (
-      <Card className="rounded-3xl p-10 text-center">
-        <p className="text-muted-foreground">No cards yet.</p>
-        <Button onClick={newCard} disabled={creating} className="mt-4 gap-2 bg-gradient-primary"><Plus className="h-4 w-4" />Create card</Button>
-      </Card>
+      <div className="space-y-4">
+        {applicationNotice}
+        <Card className="rounded-3xl p-10 text-center">
+          <p className="text-muted-foreground">No cards yet.</p>
+          <Button onClick={newCard} disabled={creating || !!pendingApp} className="mt-4 gap-2 bg-gradient-primary"><Plus className="h-4 w-4" />Request a card</Button>
+        </Card>
+        {requestDialog}
+      </div>
     );
   }
 
@@ -236,10 +334,13 @@ Flexiq Verve Support Team`,
           <h1 className="font-display text-2xl font-bold sm:text-3xl">Cards</h1>
           <p className="mt-1 text-sm text-muted-foreground">Manage your virtual and physical cards.</p>
         </div>
-        <Button onClick={newCard} disabled={creating} className="gap-2 rounded-2xl bg-gradient-primary shadow-glow">
-          <Plus className="h-4 w-4" /> New virtual card
+        <Button onClick={newCard} disabled={creating || !!pendingApp} className="gap-2 rounded-2xl bg-gradient-primary shadow-glow">
+          <Plus className="h-4 w-4" /> Request virtual card
         </Button>
       </div>
+
+      {applicationNotice}
+      {requestDialog}
 
       <div className="grid gap-6 lg:grid-cols-[1.1fr,1fr]">
         {/* Left: card stack + quick actions */}
