@@ -40,8 +40,9 @@ export const NewRequestForm = ({ onSent }: { onSent: () => void }) => {
   const value = Number(amount);
   const amountOk = /^\d{1,9}(\.\d{1,2})?$/.test(amount) && value > 0;
   const whoOk = !!who && who !== "none" && who !== "checking";
-  const sameCurrency = !whoOk || !(who as any).currency || (who as any).currency === currency;
-  const canSend = amountOk && whoOk && sameCurrency && !busy;
+  const theirCurrency = whoOk ? String((who as any).currency || currency) : currency;
+  const converts = whoOk && theirCurrency !== currency;
+  const canSend = amountOk && whoOk && !busy;
 
   const send = async () => {
     if (!canSend || blockIfOffline()) return;
@@ -91,8 +92,10 @@ Flexiq Verve Support Team`,
             <UserCheck className="h-3.5 w-3.5" /> {(who as any).name}
           </p>
         )}
-        {whoOk && !sameCurrency && (
-          <p className="text-xs text-destructive">This account uses a different currency, so you can't request money from it here.</p>
+        {converts && (
+          <p className="text-xs text-muted-foreground">
+            Their account is in {theirCurrency}. You request in {currency}; they pay the {theirCurrency} equivalent, converted when they accept.
+          </p>
         )}
       </div>
       <div className="space-y-1.5">

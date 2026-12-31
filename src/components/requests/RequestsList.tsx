@@ -21,6 +21,8 @@ export type PayReq = {
   currency: string;
   note: string | null;
   status: "pending" | "paid" | "declined" | "cancelled" | "expired";
+  pay_amount: number;
+  pay_currency: string;
   created_at: string;
   expires_at: string;
 };
@@ -90,7 +92,14 @@ export const RequestsList = () => {
     refreshAll();
     if (error) return toast({ title: "Payment failed", description: error.message, variant: "destructive" });
     if (res?.ok) {
-      return toast({ title: "Payment sent", description: `${formatMoney(Number(req.amount), req.currency)} sent to ${req.counterpart_name}.` });
+      const paidAmt = Number(res.paid_amount ?? req.amount);
+      const paidCcy = String(res.paid_currency ?? req.currency);
+      return toast({
+        title: "Payment sent",
+        description: paidCcy === req.currency
+          ? `${formatMoney(paidAmt, paidCcy)} sent to ${req.counterpart_name}.`
+          : `${formatMoney(paidAmt, paidCcy)} charged. ${req.counterpart_name} received ${formatMoney(Number(req.amount), req.currency)}.`,
+      });
     }
     if (res?.reason === "locked") {
       const mins = Math.max(1, Math.ceil(Number(res.seconds || 900) / 60));
@@ -136,6 +145,11 @@ export const RequestsList = () => {
               {when(r.created_at)}{r.note ? ` · ${r.note}` : ""}
               {r.status === "pending" ? ` · ${daysLeft(r.expires_at)}d left` : ""}
             </p>
+            {r.direction === "incoming" && r.status === "pending" && r.pay_currency !== r.currency && (
+              <p translate="no" className="notranslate mt-0.5 text-xs font-medium text-primary">
+                You pay about {formatMoney(Number(r.pay_amount), r.pay_currency)}
+              </p>
+            )}
           </div>
         </div>
         <div className="shrink-0 text-right">
@@ -189,7 +203,7 @@ export const RequestsList = () => {
         onOpenChange={setPinOpen}
         onVerified={(pin) => void pay(pin)}
         title="Enter your PIN to pay"
-        amount={paying ? formatMoney(Number(paying.amount), paying.currency) : undefined}
+        amount={paying ? formatMoney(Number(paying.pay_amount ?? paying.amount), paying.pay_currency || paying.currency) : undefined}
         recipient={paying?.counterpart_name}
       />
     </div>
