@@ -43,8 +43,9 @@ export const useRequests = () => {
   // New requests and answers show up without a refresh (the database only sends rows this user may see)
   useEffect(() => {
     if (!user) return;
+    // Two parts of the page use this hook, so each needs its own channel name
     const ch = supabase
-      .channel(`payreq-${user.id}`)
+      .channel(`payreq-${user.id}-${Math.random().toString(36).slice(2, 10)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "payment_requests" }, () => {
         qc.invalidateQueries({ queryKey: requestsKey(user.id) });
       })
