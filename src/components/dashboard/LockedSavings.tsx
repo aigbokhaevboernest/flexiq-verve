@@ -21,7 +21,7 @@ type LockRow = {
   name: string | null;
   amount: number;
   currency: string;
-  annual_rate: number;
+  annual_rate: number; // flat rate for the whole lock period (not per year)
   duration_days: number;
   maturity_at: string;
   created_at: string;
@@ -186,7 +186,8 @@ const LockedSavings = () => {
   const src = sources.find((s) => s.key === srcKey) || sources[0];
   const plan = plans.find((p) => p.duration_days === planDays);
   const amt = Number(amount);
-  const estInterest = plan && amt > 0 ? (amt * plan.annual_rate * plan.duration_days) / 36500 : 0;
+  // Flat interest on the locked amount for the whole period
+  const estInterest = plan && amt > 0 ? (amt * plan.annual_rate) / 100 : 0;
 
   const onAmountChange = (raw: string) => {
     const cleaned = raw.replace(/[^0-9.]/g, "");
@@ -474,7 +475,7 @@ const LockedSavings = () => {
                   >
                     <span className="block text-sm font-semibold">{durationLabel(p.duration_days)}</span>
                     <span className="block text-xs text-muted-foreground">
-                      {p.annual_rate}% p.a. · {p.label}
+                      {p.annual_rate}% of amount · {p.label}
                     </span>
                   </button>
                 ))}
@@ -572,7 +573,7 @@ const LockedSavings = () => {
               <DialogHeader>
                 <DialogTitle>{selected.name || `${durationLabel(selected.duration_days)} lock`}</DialogTitle>
                 <DialogDescription>
-                  {selected.annual_rate}% p.a. · {durationLabel(selected.duration_days)}
+                  {durationLabel(selected.duration_days)} lock
                 </DialogDescription>
               </DialogHeader>
 
