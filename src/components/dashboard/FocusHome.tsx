@@ -35,7 +35,9 @@ type HeroProps = {
   isFrozen: boolean;
   /** Opens the dashboard style chooser */
   onSwitch: () => void;
-  /** The quick action buttons (Send, Add money, Bills, Convert) */
+  /** This month's money in / out line shown under the balance */
+  monthLine?: ReactNode;
+  /** The quick action buttons (Send, Add money, Request, Convert) */
   children: ReactNode;
 };
 
@@ -50,6 +52,7 @@ export const FocusHome = ({
   onToggleHidden,
   isFrozen,
   onSwitch,
+  monthLine,
   children,
 }: HeroProps) => (
   <>
@@ -119,6 +122,8 @@ export const FocusHome = ({
             </div>
           )}
         </div>
+
+        {monthLine && <div className="flex justify-center text-white">{monthLine}</div>}
 
         <p className="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm capitalize text-white/70">
           <Landmark className="h-3.5 w-3.5" />

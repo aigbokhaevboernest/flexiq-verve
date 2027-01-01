@@ -20,6 +20,7 @@ import {
   Snowflake,
   TrendingUp,
   Wallet,
+  HandCoins,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
@@ -33,6 +34,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/EmptyState";
+import AttentionStrip from "@/components/dashboard/AttentionStrip";
 import AccountCarousel from "@/components/dashboard/AccountCarousel";
 import { SendChooserModal } from "@/components/dashboard/SendChooserModal";
 import FitAmount from "@/components/FitAmount";
@@ -64,8 +66,7 @@ const quickActions: Array<{
 }> = [
   { icon: Send, label: "Send", to: "/dashboard/send", action: "send" },
   { icon: Wallet, label: "Add money", to: "/dashboard/receive", allowWhenFrozen: true },
-  { icon: FileText, label: "Bills", to: "/dashboard/bills", disabled: true
-},
+  { icon: HandCoins, label: "Request", to: "/dashboard/request" },
   { icon: ArrowLeftRight, label: "Convert", to: "/dashboard/convert" },
 ];
 
@@ -245,6 +246,34 @@ const DashboardHome = () => {
       return (data || []) as any[];
     },
   });
+
+  // This month's money in / out, for the line under the balance
+  const { data: monthRows } = useQuery({
+    queryKey: ["month-stats", user?.id],
+    enabled: !!user,
+    queryFn: async () => {
+      const start = new Date();
+      start.setDate(1);
+      start.setHours(0, 0, 0, 0);
+      const { data } = await supabase
+        .from("transactions")
+        .select("amount,type,status,currency,description,metadata")
+        .eq("user_id", user!.id)
+        .gte("created_at", start.toISOString());
+      return (data || []) as any[];
+    },
+  });
+  const monthStats = useMemo(
+    () => (monthRows ? sumTransactions(monthRows, (profile as any)?.currency || null) : undefined),
+    [monthRows, profile],
+  );
+  const monthLine = monthStats ? (
+    <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs opacity-80" translate="no">
+      <span>↓ {hidden ? "••••" : formatMoney(monthStats.inSum, ((profile as any)?.currency as string) || "USD")} in</span>
+      <span>↑ {hidden ? "••••" : formatMoney(Math.abs(monthStats.outSum), ((profile as any)?.currency as string) || "USD")} out</span>
+      <span className="opacity-70">this month</span>
+    </p>
+  ) : null;
 
   const stats = useMemo(
     () => (statRows ? sumTransactions(statRows, (profile as any)?.currency || null) : undefined),
@@ -447,6 +476,7 @@ const DashboardHome = () => {
           onToggleHidden={() => setHidden((h) => !h)}
           isFrozen={isFrozen}
           onSwitch={switchStyle}
+          monthLine={monthLine}
         >
           {quickActions.map((a, i) => {
             const blocked = (isFrozen && !a.allowWhenFrozen) || a.disabled;
@@ -485,6 +515,7 @@ const DashboardHome = () => {
         </FocusHome>
 
         <div className="relative mt-6 space-y-6">
+          <AttentionStrip />
           {/* Money in / out / net as three chips */}
           <Link to="/dashboard/transactions" className="grid grid-cols-3 gap-2.5">
             {[
@@ -514,8 +545,12 @@ const DashboardHome = () => {
               {cardLast4 ? `Card •••• ${cardLast4}` : "Your cards"}
             </span>
             {card && (
-              <span className={`text-xs font-semibold ${cardActive ? "text-success" : "text-muted-foreground"}`}>
-                {cardActive ? "Active" : "Inactive"}
+              <span
+                className={`text-xs font-semibold ${
+                  card.status === "pending" ? "rounded-full bg-amber-500/15 px-2.5 py-1 text-amber-600" : cardActive ? "text-success" : "text-muted-foreground"
+                }`}
+              >
+                {card.status === "pending" ? "Awaiting activation" : cardActive ? "Active" : "Inactive"}
               </span>
             )}
             <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -641,6 +676,8 @@ const DashboardHome = () => {
         </h1>
       </div>
 
+      <AttentionStrip />
+
       {isFrozen && (
         <div
           className="flex items-center gap-3 rounded-2xl px-5 py-4"
@@ -746,6 +783,7 @@ const DashboardHome = () => {
                       </div>
                     )}
                   </div>
+                  {monthLine}
 
                   </div>
 
@@ -869,6 +907,7 @@ const DashboardHome = () => {
             // Label drawn on the card itself (same wording as the Cards page)
             const cardOverlay = (c: any): string | null => {
               if (isFrozen) return "Account frozen";
+              if (c?.status === "pending") return "Awaiting activation";
               if (c?.status === "blocked") return "Card blocked";
               if (c?.status === "deleted") return "Card removed";
               if (c?.frozen === true || (!!c?.status && c.status !== "active")) return "Card frozen";

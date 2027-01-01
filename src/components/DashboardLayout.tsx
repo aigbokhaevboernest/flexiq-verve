@@ -783,7 +783,7 @@ export const DashboardLayout = () => {
             overflow-x-clip keeps the slide from creating a sideways scrollbar. */}
         <main
           className={`overflow-x-clip p-4 sm:p-6 lg:p-8 ${
-            hideBottomNav ? "pb-8 sm:pb-8" : "pb-28 sm:pb-28 md:pb-6"
+            hideBottomNav ? "pb-8 sm:pb-8" : "pb-40 sm:pb-40 md:pb-6"
           }`}
         >
           <AnnouncementBanner className="mb-4 rounded-2xl" />

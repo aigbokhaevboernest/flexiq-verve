@@ -49,7 +49,7 @@ const GRAD = "linear-gradient(180deg, hsl(var(--card-surface-dark)) 0%, hsl(var(
 
 const MiniActions = ({ onCard }: { onCard: boolean }) => (
   <div className="grid grid-cols-4 gap-0.5 text-center text-[5px] font-semibold">
-    {["Send", "Add money", "Bills", "Convert"].map((l, i) => (
+    {["Send", "Add money", "Request", "Convert"].map((l, i) => (
       <div key={l}>
         <div
           className={`mx-auto mb-0.5 h-[18px] w-[18px] rounded-full ${
