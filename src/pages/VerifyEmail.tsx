@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Loader2, MailCheck } from "lucide-react";
+import { Loader2, MailCheck, MessageCircleMore } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/BrandLogo";
 import { supabase } from "@/integrations/supabase/client";
@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useQueryClient } from "@tanstack/react-query";
 import { emailVerifiedKey } from "@/components/EmailVerifiedGate";
 import { OtpBoxes } from "@/components/OtpBoxes";
+import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
 
 // Same look as the signup / login pages
 const BG_IMAGE = "/login-bg.JPG";
@@ -23,6 +24,8 @@ const VerifyEmail = () => {
   const location = useLocation();
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  // No floating chat bubble here: the small chat icon below opens the chat instead
+  useHiddenLiveChat();
 
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -131,6 +134,14 @@ const VerifyEmail = () => {
     if (next.length === CODE_LENGTH) void verify(next);
   };
 
+  const handleChat = async () => {
+    if (await openLiveChat()) return;
+    toast({
+      title: "Live chat isn't available right now",
+      description: "Please try again in a moment, or email support@flexiqverve.com.",
+    });
+  };
+
   const startEdit = () => {
     setNewEmail("");
     setChangeError("");
@@ -176,6 +187,16 @@ const VerifyEmail = () => {
         className="fixed inset-0"
         style={{ background: "linear-gradient(180deg, rgba(8,14,32,0.72) 0%, rgba(8,14,32,0.62) 50%, rgba(8,14,32,0.84) 100%)" }}
       />
+
+      {/* Live chat icon (same as signup and login) */}
+      <button
+        type="button"
+        onClick={() => void handleChat()}
+        aria-label="Open live chat"
+        className="fixed right-4 top-[max(1rem,env(safe-area-inset-top))] z-20 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition active:scale-95"
+      >
+        <MessageCircleMore className="h-5 w-5" />
+      </button>
 
       <div
         className={`relative z-10 w-full max-w-[22rem] transition-all ease-in duration-[280ms] ${
