@@ -21,6 +21,7 @@ import {
   TrendingUp,
   Wallet,
   HandCoins,
+  Lock,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
@@ -82,7 +83,7 @@ const cardTheme = {
   tile: "bg-white/15 hover:bg-white/20",
   iconChip: "bg-white/20 text-white",
   skeleton: "bg-white/25",
-  // Darker shade of the theme colour behind "View currency wallet"
+  // Darker shade of the theme colour behind "Lock funds"
   footer:
     "bg-[hsl(var(--card-surface-dark))] border-t border-white/15 hover:bg-[hsl(var(--card-surface-darker))]",
 };
@@ -358,6 +359,7 @@ const DashboardHome = () => {
   };
 
   const goToWallets = () => navigate("/dashboard/wallets");
+  const goToLocks = () => navigate("/dashboard/locks");
 
   // Money in/out and recent transactions, shown under both home styles
   const renderActivity = () => (
@@ -858,16 +860,16 @@ const DashboardHome = () => {
                 <div
                   role="link"
                   tabIndex={0}
-                  onClick={goToWallets}
+                  onClick={goToLocks}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") goToWallets();
+                    if (e.key === "Enter") goToLocks();
                   }}
                   className={`flex shrink-0 cursor-pointer items-center justify-center gap-2 px-6 text-sm font-medium leading-none transition-colors ${cardTheme.footer} ${
                     isFrozen ? "h-9" : "h-11"
                   }`}
                 >
-                  <WalletCards className="h-4 w-4 shrink-0" />
-                  <span>View currency wallet</span>
+                  <Lock className="h-4 w-4 shrink-0" />
+                  <span>Lock funds</span>
                   <motion.span
                     className="flex shrink-0"
                     animate={{ x: [0, 4, 0] }}
