@@ -21,7 +21,7 @@ export const lockCreatedEmail = (p: {
 `Your funds have been locked successfully.
 
 ${p.name ? `Goal: ${p.name}\n` : ""}Amount locked: ${money(p.amount, p.currency)}
-Period: ${p.days} days at ${p.rate}% p.a.
+Period: ${p.days} days at ${p.rate}% of the amount locked
 Interest at maturity: ${money(p.interest, p.currency)}
 Unlock date: ${date(p.maturityAt)}
 ${p.ref ? `Reference: ${p.ref}\n` : ""}

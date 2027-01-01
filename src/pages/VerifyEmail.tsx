@@ -16,17 +16,12 @@ const COOLDOWN = 60;
 const CODE_LENGTH = 6;
 const EXIT_MS = 280;
 
-const maskEmail = (email?: string | null) => {
-  if (!email) return "your email";
-  const [name, domain] = email.split("@");
-  if (!domain) return email;
-  return `${name.slice(0, 2)}${"*".repeat(Math.max(1, name.length - 2))}@${domain}`;
-};
+const showEmail = (email?: string | null) => email || "your email";
 
 const VerifyEmail = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
 
   const [code, setCode] = useState("");
@@ -34,6 +29,11 @@ const VerifyEmail = () => {
   const [verifying, setVerifying] = useState(false);
   const [sending, setSending] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // Fix a mistyped email without starting over
+  const [editing, setEditing] = useState(false);
+  const [newEmail, setNewEmail] = useState("");
+  const [changing, setChanging] = useState(false);
+  const [changeError, setChangeError] = useState("");
   // Signup already sent the first code, so start the resend timer right away
   const cameFromSignup = !!(location.state as any)?.sent;
   const [cooldown, setCooldown] = useState(cameFromSignup ? COOLDOWN : 0);
@@ -67,7 +67,7 @@ const VerifyEmail = () => {
       }
       if (data?.ok) {
         setCooldown(COOLDOWN);
-        if (!silent) toast({ title: "Code sent", description: `We emailed a new code to ${maskEmail(user?.email)}.` });
+        if (!silent) toast({ title: "Code sent", description: `We emailed a new code to ${showEmail(user?.email)}.` });
       } else if (data?.retryAfter) {
         setCooldown(data.retryAfter);
       } else {
@@ -131,9 +131,42 @@ const VerifyEmail = () => {
     if (next.length === CODE_LENGTH) void verify(next);
   };
 
-  const useDifferentEmail = async () => {
-    await signOut();
-    leaveTo("/signup");
+  const startEdit = () => {
+    setNewEmail("");
+    setChangeError("");
+    setEditing(true);
+  };
+
+  const saveEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (changing) return;
+    const value = newEmail.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+      setChangeError("Enter a valid email address.");
+      return;
+    }
+    setChanging(true);
+    setChangeError("");
+    try {
+      const { data, error: fnErr } = await supabase.functions.invoke("change-signup-email", { body: { email: value } });
+      if (fnErr) throw fnErr;
+      if (!data?.ok) {
+        setChangeError(data?.error || "We couldn't change your email. Please try again.");
+        return;
+      }
+      // Pick up the corrected email in this session, then send a fresh code to it
+      await supabase.auth.refreshSession();
+      setEditing(false);
+      setCode("");
+      setError("");
+      setCooldown(0);
+      toast({ title: "Email updated", description: `We are sending a new code to ${data.email}.` });
+      await sendCode(true);
+    } catch {
+      setChangeError("We couldn't change your email. Please try again.");
+    } finally {
+      setChanging(false);
+    }
   };
 
   return (
@@ -177,7 +210,7 @@ const VerifyEmail = () => {
             <h1 className="font-display text-xl font-bold tracking-tight text-white">Confirm your email</h1>
             <p className="mt-2 text-sm leading-relaxed text-white/60">
               We sent a 6-digit code to{" "}
-              <span className="font-medium text-white/90">{maskEmail(user?.email)}</span>. It expires in 10 minutes.
+              <span className="break-all font-medium text-white/90">{showEmail(user?.email)}</span>. It expires in 10 minutes.
             </p>
           </div>
 
@@ -225,13 +258,64 @@ const VerifyEmail = () => {
             <span className="mx-2 text-white/25">·</span>
             <button
               type="button"
-              onClick={() => void useDifferentEmail()}
-              disabled={verifying || leaving}
+              onClick={startEdit}
+              disabled={verifying || leaving || changing}
               className="font-medium text-[hsl(205_80%_72%)] hover:underline"
             >
-              Wrong email?
+              Wrong email? Change it
             </button>
           </p>
+
+          {editing && (
+            <form onSubmit={saveEmail} className="relative mt-4 space-y-3 border-t border-white/10 pt-4" noValidate>
+              <label htmlFor="new-email" className="block text-xs font-medium text-white/70">
+                Correct email address
+              </label>
+              <input
+                id="new-email"
+                type="email"
+                autoFocus
+                autoComplete="email"
+                value={newEmail}
+                onChange={(e) => {
+                  setNewEmail(e.target.value);
+                  setChangeError("");
+                }}
+                disabled={changing}
+                placeholder="name@example.com"
+                className="h-11 w-full rounded-xl border border-white/15 bg-white/5 px-3 text-sm text-white placeholder:text-white/30 focus:border-[hsl(205_80%_72%)] focus:outline-none"
+              />
+              {changeError && (
+                <p role="alert" className="text-xs text-red-300">
+                  {changeError}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <Button
+                  type="submit"
+                  disabled={changing || !newEmail.trim()}
+                  className="h-11 flex-1 rounded-xl bg-gradient-to-b from-[hsl(212_72%_55%)] to-[hsl(212_72%_46%)] text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  {changing ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Saving…
+                    </span>
+                  ) : (
+                    "Save and send code"
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={changing}
+                  onClick={() => setEditing(false)}
+                  className="h-11 rounded-xl text-white/70 hover:bg-white/10 hover:text-white"
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          )}
         </div>
 
       </div>
