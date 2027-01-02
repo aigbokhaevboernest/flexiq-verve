@@ -47,7 +47,9 @@
        var hide =
          !support &&
          (p.indexOf("/dashboard") === 0 ||
-           p === "/login" || p === "/signup" || p === "/pin" || p === "/pending");
+           p === "/login" || p === "/signup" || p === "/pin" || p === "/pending" ||
+           p === "/verify-email" || p === "/forgot-password" || p === "/reset-password" ||
+           p === "/login-code");
        if (hide) {
          document.documentElement.classList.add("chat-hidden");
          // Tell Chatwoot not to draw the bubble at all on first load

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Loader2, MailCheck, MessageCircleMore } from "lucide-react";
+import { Loader2, MailCheck, MessageCircleMore, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/BrandLogo";
 import { supabase } from "@/integrations/supabase/client";
@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useQueryClient } from "@tanstack/react-query";
 import { emailVerifiedKey } from "@/components/EmailVerifiedGate";
 import { OtpBoxes } from "@/components/OtpBoxes";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { openLiveChat, useHiddenLiveChat } from "@/lib/liveChat";
 
 // Same look as the signup / login pages
@@ -22,7 +23,7 @@ const showEmail = (email?: string | null) => email || "your email";
 const VerifyEmail = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const queryClient = useQueryClient();
   // No floating chat bubble here: the small chat icon below opens the chat instead
   useHiddenLiveChat();
@@ -142,6 +143,13 @@ const VerifyEmail = () => {
     });
   };
 
+  // X: stop confirming, sign out and go back to the login page
+  const cancelScreen = async () => {
+    if (verifying || changing || leaving) return;
+    await signOut();
+    leaveTo("/login");
+  };
+
   const startEdit = () => {
     setNewEmail("");
     setChangeError("");
@@ -224,6 +232,16 @@ const VerifyEmail = () => {
             style={{ background: "radial-gradient(circle, rgba(74,144,226,0.35) 0%, transparent 70%)" }}
           />
 
+          <button
+            type="button"
+            onClick={() => void cancelScreen()}
+            disabled={verifying || changing || leaving}
+            aria-label="Cancel and go back to login"
+            className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/80 transition hover:bg-white/20 hover:text-white active:scale-95 disabled:opacity-40"
+          >
+            <X className="h-4 w-4" />
+          </button>
+
           <div className="relative mb-6 text-center">
             <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-gradient-to-br from-white/15 to-white/5 text-white shadow-lg shadow-black/30">
               <MailCheck className="h-7 w-7" />
@@ -287,35 +305,46 @@ const VerifyEmail = () => {
             </button>
           </p>
 
-          {editing && (
-            <form onSubmit={saveEmail} className="relative mt-4 space-y-3 border-t border-white/10 pt-4" noValidate>
-              <label htmlFor="new-email" className="block text-xs font-medium text-white/70">
-                Correct email address
-              </label>
-              <input
-                id="new-email"
-                type="email"
-                autoFocus
-                autoComplete="email"
-                value={newEmail}
-                onChange={(e) => {
-                  setNewEmail(e.target.value);
-                  setChangeError("");
-                }}
-                disabled={changing}
-                placeholder="name@example.com"
-                className="h-11 w-full rounded-xl border border-white/15 bg-white/5 px-3 text-sm text-white placeholder:text-white/30 focus:border-[hsl(205_80%_72%)] focus:outline-none"
-              />
-              {changeError && (
-                <p role="alert" className="text-xs text-red-300">
-                  {changeError}
-                </p>
-              )}
-              <div className="flex gap-2">
+          {/* Slides up from the bottom; slides back down when closed */}
+          <Sheet open={editing} onOpenChange={(o) => !changing && setEditing(o)}>
+            <SheetContent
+              side="bottom"
+              className="mx-auto w-full max-w-[26rem] rounded-t-3xl border-white/10 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 text-white data-[state=closed]:duration-300 data-[state=open]:duration-300"
+              style={{ backgroundColor: "rgb(23,35,63)" }}
+            >
+              <SheetHeader className="text-left">
+                <SheetTitle className="text-lg font-bold text-white">Change your email</SheetTitle>
+                <SheetDescription className="text-sm text-white/60">
+                  Enter the correct address and we'll send a new code to it.
+                </SheetDescription>
+              </SheetHeader>
+              <form onSubmit={saveEmail} className="mt-4 space-y-3" noValidate>
+                <label htmlFor="new-email" className="block text-xs font-medium text-white/70">
+                  Correct email address
+                </label>
+                <input
+                  id="new-email"
+                  type="email"
+                  autoFocus
+                  autoComplete="email"
+                  value={newEmail}
+                  onChange={(e) => {
+                    setNewEmail(e.target.value);
+                    setChangeError("");
+                  }}
+                  disabled={changing}
+                  placeholder="name@example.com"
+                  className="h-12 w-full rounded-xl border border-white/15 bg-white/5 px-3 text-base text-white placeholder:text-white/30 focus:border-[hsl(205_80%_72%)] focus:outline-none"
+                />
+                {changeError && (
+                  <p role="alert" className="text-xs text-red-300">
+                    {changeError}
+                  </p>
+                )}
                 <Button
                   type="submit"
                   disabled={changing || !newEmail.trim()}
-                  className="h-11 flex-1 rounded-xl bg-gradient-to-b from-[hsl(212_72%_55%)] to-[hsl(212_72%_46%)] text-sm font-semibold text-white disabled:opacity-50"
+                  className="h-12 w-full rounded-xl bg-gradient-to-b from-[hsl(212_72%_55%)] to-[hsl(212_72%_46%)] text-base font-semibold text-white disabled:opacity-50"
                 >
                   {changing ? (
                     <span className="inline-flex items-center gap-2">
@@ -325,18 +354,9 @@ const VerifyEmail = () => {
                     "Save and send code"
                   )}
                 </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={changing}
-                  onClick={() => setEditing(false)}
-                  className="h-11 rounded-xl text-white/70 hover:bg-white/10 hover:text-white"
-                >
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          )}
+              </form>
+            </SheetContent>
+          </Sheet>
         </div>
 
       </div>
